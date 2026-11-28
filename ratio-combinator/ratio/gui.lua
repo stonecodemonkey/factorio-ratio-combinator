@@ -1,0 +1,416 @@
+-- The Ratio program editor (spec 5.5, 3.3): a custom frame that replaces the
+-- arithmetic combinator window. Edits do nothing until Apply.
+local entity = require("ratio/entity")
+local program = require("ratio/program")
+local compiler = require("ratio/compiler")
+local resolver = require("ratio/resolver")
+local runtime = require("ratio/runtime")
+local examples = require("ratio/examples")
+
+local M = {}
+
+M.FRAME = "ratio_editor"
+local PREFIX = "ratio_"
+local WIDTH, HEIGHT, SIDE = 560, 440, 300
+local RED, GREY, YELLOW = { 1, 0.45, 0.4 }, { 0.7, 0.7, 0.7 }, { 1, 0.85, 0.4 }
+
+local EXAMPLE_NAMES = {}
+for name in pairs(examples) do EXAMPLE_NAMES[#EXAMPLE_NAMES + 1] = name end
+table.sort(EXAMPLE_NAMES)
+
+function M.init_storage()
+  storage.editors = storage.editors or {}
+  storage.watched = storage.watched or {}
+end
+
+-- Units with at least one open editor; program.run fills rec.watch for these.
+local function recount()
+  local w = {}
+  for _, ed in pairs(storage.editors) do w[ed.unit] = true end
+  storage.watched = w
+end
+
+------------------------------------------------------------------------
+-- Formatting
+------------------------------------------------------------------------
+local KIND_WORD = {
+  item = "item", fluid = "fluid", virtual = "virtual", recipe = "recipe", entity = "entity",
+  ["space-location"] = "location", ["asteroid-chunk"] = "asteroid", quality = "quality",
+}
+
+-- The shortest Ratio literal that names this signal, such as #iron-plate@rare.
+function M.literal(id)
+  local t, name, q = id.type or "item", id.name, id.quality or "normal"
+  local key = t .. "/" .. name .. "/" .. q
+  local suffix = q == "normal" and "" or ("@" .. q)
+  if t == "virtual" and name:match("^signal%-%w$") then
+    local short = name:sub(-1)
+    if resolver.signal(nil, short, q) == key then return "#" .. short .. suffix end
+  end
+  if resolver.signal(nil, name, q) == key then return "#" .. name .. suffix end
+  return "#" .. (KIND_WORD[t] or t) .. ":" .. name .. suffix
+end
+
+local function signal_name(key)
+  local _, name, q = runtime.parse(key)
+  if not name then return key end
+  if q == "normal" then return name end
+  return name .. "@" .. q
+end
+
+local BUNDLE_SHOWN = 6
+
+local function format_value(v, kind)
+  if v == nil then return "–" end
+  if type(v) ~= "table" then return runtime.show(v, kind) end
+  local entries = {}
+  for k, n in pairs(v) do entries[#entries + 1] = { k, n } end
+  if #entries == 0 then return "(empty)" end
+  table.sort(entries, function(a, b)
+    if math.abs(a[2]) ~= math.abs(b[2]) then return math.abs(a[2]) > math.abs(b[2]) end
+    return a[1] < b[1]
+  end)
+  local parts = {}
+  for i = 1, math.min(#entries, BUNDLE_SHOWN) do
+    local n = entries[i][2]
+    if type(n) == "boolean" then n = n and 1 or 0 end
+    parts[i] = signal_name(entries[i][1]) .. " " .. runtime.show(n, "Number")
+  end
+  local text = table.concat(parts, "\n")
+  if #entries > BUNDLE_SHOWN then
+    text = text .. "\n… " .. (#entries - BUNDLE_SHOWN) .. " more"
+  end
+  return text
+end
+
+-- Character range of a 1-based line in text, for text-box.select.
+local function line_range(text, line)
+  local start, n = 1, 1
+  while n < line do
+    local nl = text:find("\n", start, true)
+    if not nl then return nil end
+    start = nl + 1
+    n = n + 1
+  end
+  local stop = (text:find("\n", start, true) or (#text + 1)) - 1
+  return start, math.max(stop, start)
+end
+
+------------------------------------------------------------------------
+-- Building the window
+------------------------------------------------------------------------
+local function titlebar(frame, unit)
+  local bar = frame.add({ type = "flow", direction = "horizontal" })
+  bar.drag_target = frame
+  bar.style.horizontal_spacing = 8
+  bar.add({ type = "label", style = "frame_title", caption = { "ratio-gui.title", unit }, ignored_by_interaction = true })
+  local drag = bar.add({ type = "empty-widget", style = "draggable_space_header", ignored_by_interaction = true })
+  drag.style.horizontally_stretchable = true
+  drag.style.height = 24
+  bar.add({
+    type = "sprite-button", name = PREFIX .. "close", style = "frame_action_button",
+    sprite = "utility/close", tooltip = { "ratio-gui.close" },
+  })
+end
+
+local function toolbar(parent)
+  local bar = parent.add({ type = "flow", direction = "horizontal" })
+  bar.style.vertical_align = "center"
+  bar.style.horizontal_spacing = 8
+  bar.add({ type = "button", name = PREFIX .. "apply", caption = { "ratio-gui.apply" }, tooltip = { "ratio-gui.apply-tooltip" } })
+  bar.add({ type = "button", name = PREFIX .. "revert", caption = { "ratio-gui.revert" }, tooltip = { "ratio-gui.revert-tooltip" } })
+  bar.add({ type = "choose-elem-button", name = PREFIX .. "pick", elem_type = "signal", tooltip = { "ratio-gui.pick-tooltip" } })
+  local items = { { "ratio-gui.examples" } }
+  for i, name in ipairs(EXAMPLE_NAMES) do items[i + 1] = name end
+  bar.add({ type = "drop-down", name = PREFIX .. "example", items = items, selected_index = 1, tooltip = { "ratio-gui.examples-tooltip" } })
+end
+
+function M.close(player)
+  local ed = storage.editors[player.index]
+  if ed then
+    local rec = storage.combinators[ed.unit]
+    if rec and ed.source and ed.source.valid then
+      -- Keep unapplied edits so closing the window by accident loses nothing.
+      rec.drafts = rec.drafts or {}
+      local text = ed.source.text
+      rec.drafts[player.index] = (text ~= (rec.source or "")) and text or nil
+    end
+    storage.editors[player.index] = nil
+    recount()
+  end
+  local frame = player.gui.screen[M.FRAME]
+  if frame then frame.destroy() end
+end
+
+function M.open(player, rec)
+  M.close(player)
+  local unit = rec.entity.unit_number
+  local frame = player.gui.screen.add({ type = "frame", name = M.FRAME, direction = "vertical" })
+  frame.auto_center = true
+  titlebar(frame, unit)
+
+  local body = frame.add({ type = "flow", direction = "horizontal" })
+  body.style.horizontal_spacing = 12
+
+  local left = body.add({ type = "frame", style = "inside_shallow_frame_with_padding", direction = "vertical" })
+  toolbar(left)
+  local draft = rec.drafts and rec.drafts[player.index]
+  local box = left.add({ type = "text-box", name = PREFIX .. "source", text = draft or rec.source or "" })
+  box.word_wrap = false
+  box.style.width = WIDTH
+  box.style.height = HEIGHT
+  box.style.top_margin = 8
+  local err = left.add({ type = "label", name = PREFIX .. "error" })
+  err.style.single_line = false
+  err.style.maximal_width = WIDTH
+  err.style.top_margin = 4
+
+  local right = body.add({ type = "frame", style = "inside_shallow_frame_with_padding", direction = "vertical" })
+  right.add({ type = "label", style = "caption_label", caption = { "ratio-gui.values" } })
+  local pane = right.add({ type = "scroll-pane", horizontal_scroll_policy = "never" })
+  pane.style.width = SIDE
+  pane.style.height = HEIGHT + 36
+  local values = pane.add({ type = "table", column_count = 2, draw_horizontal_line_after_headers = false })
+  values.style.horizontal_spacing = 12
+  values.style.vertical_spacing = 4
+
+  local footer = frame.add({ type = "label" })
+  footer.style.top_margin = 6
+
+  storage.editors[player.index] = {
+    unit = unit, frame = frame, source = box, error = err, values = values, footer = footer,
+    note = draft and { "ratio-gui.draft-note" } or nil,
+  }
+  recount()
+  player.opened = frame
+  M.refresh(player.index)
+end
+
+------------------------------------------------------------------------
+-- Refreshing (every 10 ticks while open)
+------------------------------------------------------------------------
+local function add_row(values, name, colour)
+  local a = values.add({ type = "label", caption = name })
+  a.style.font = "default-semibold"
+  if colour then a.style.font_color = colour end
+  local b = values.add({ type = "label", caption = "" })
+  b.style.single_line = false
+  b.style.maximal_width = SIDE - 110
+  return b
+end
+
+local function heading(values, caption)
+  local h = values.add({ type = "label", style = "caption_label", caption = caption })
+  h.style.top_margin = 6
+  values.add({ type = "empty-widget" })
+end
+
+-- Rebuild the rows when the running program or its shows/alerts list changes
+-- shape. The key uses the source text, not the program: storage cannot hold functions.
+local function rows(ed, rec, prog)
+  local parts = { prog and "ok" or "none", rec.source or "" }
+  for _, s in ipairs(rec.shows or {}) do parts[#parts + 1] = "s" .. s[1] end
+  for _, a in ipairs(rec.alerts or {}) do parts[#parts + 1] = "a" .. a[1] .. a[2] end
+  local key = table.concat(parts, "\n|")
+  if ed.rows_key == key and ed.values.valid then return ed.rows end
+
+  ed.values.clear()
+  local r = { lets = {}, mems = {}, shows = {}, alerts = {} }
+  if prog then
+    if #prog.lets > 0 then
+      heading(ed.values, { "ratio-gui.lets" })
+      for i, d in ipairs(prog.lets) do r.lets[i] = add_row(ed.values, d.name) end
+    end
+    if #prog.mems > 0 then
+      heading(ed.values, { "ratio-gui.mems" })
+      for i, d in ipairs(prog.mems) do r.mems[i] = add_row(ed.values, d.name) end
+    end
+  end
+  if rec.shows and #rec.shows > 0 then
+    heading(ed.values, { "ratio-gui.shows" })
+    for i, s in ipairs(rec.shows) do r.shows[i] = add_row(ed.values, s[1]) end
+  end
+  if rec.alerts and #rec.alerts > 0 then
+    heading(ed.values, { "ratio-gui.alerts" })
+    for i, a in ipairs(rec.alerts) do
+      r.alerts[i] = add_row(ed.values, a[2], a[1] == "error" and RED or YELLOW)
+    end
+  end
+  if not prog or (#prog.lets == 0 and #prog.mems == 0 and #r.shows == 0 and #r.alerts == 0) then
+    local l = ed.values.add({ type = "label", caption = { "ratio-gui.no-values" } })
+    l.style.font_color = GREY
+    l.style.single_line = false
+  end
+  ed.rows, ed.rows_key = r, key
+  return r
+end
+
+local function set_caption(el, caption)
+  if el.valid and el.caption ~= caption then el.caption = caption end
+end
+
+local function count_keys(map)
+  local c = 0
+  for _ in pairs(map or {}) do c = c + 1 end
+  return c
+end
+
+function M.refresh(player_index)
+  local ed = storage.editors[player_index]
+  if not ed then return end
+  local player = game.get_player(player_index)
+  local rec = storage.combinators[ed.unit]
+  if not (player and ed.frame.valid) then
+    storage.editors[player_index] = nil
+    recount()
+    return
+  end
+  if not (rec and rec.entity.valid) then
+    M.close(player)
+    return
+  end
+
+  local prog = program.program(ed.unit)
+  local r = rows(ed, rec, prog)
+  if prog then
+    local w = rec.watch or {}
+    for i, d in ipairs(prog.lets) do
+      if r.lets[i] then set_caption(r.lets[i], format_value(w[i], d.kind)) end
+    end
+    for i, d in ipairs(prog.mems) do
+      if r.mems[i] then set_caption(r.mems[i], format_value((rec.mem or {})[d.name], d.kind)) end
+    end
+  end
+  for i, s in ipairs(rec.shows or {}) do
+    if r.shows[i] then set_caption(r.shows[i], s[2] or "") end
+  end
+  for i, a in ipairs(rec.alerts or {}) do
+    if r.alerts[i] then set_caption(r.alerts[i], a[1]) end
+  end
+
+  -- Error line: the running program's error, or else a note from the last action.
+  if rec.error then
+    ed.error.caption = { "ratio-gui.error", rec.error }
+    ed.error.style.font_color = RED
+  elseif ed.note then
+    ed.error.caption = ed.note
+    ed.error.style.font_color = GREY
+  else
+    ed.error.caption = ""
+  end
+
+  local budget = rec.budget or settings.global["ratio-op-budget"].value
+  local unapplied = ed.source.text ~= (rec.source or "")
+  ed.footer.caption = {
+    "", { "ratio-status." .. (rec.status or "ok") },
+    "   ", { "ratio-gui.ops", tostring(rec.last_ops or 0), tostring(budget) },
+    "   ", { "ratio-gui.outputs", count_keys(rec.last_out.red), count_keys(rec.last_out.green) },
+    unapplied and { "", "   ", { "ratio-gui.unapplied" } } or "",
+  }
+end
+
+function M.refresh_all()
+  for index in pairs(storage.editors) do M.refresh(index) end
+end
+
+------------------------------------------------------------------------
+-- Events
+------------------------------------------------------------------------
+local function editor_of(e)
+  local ed = storage.editors[e.player_index]
+  if not ed then return end
+  local rec = storage.combinators[ed.unit]
+  if not (rec and rec.entity.valid) then return end
+  return ed, rec, game.get_player(e.player_index)
+end
+
+local function apply(ed, rec, player)
+  local text = ed.source.text:gsub("\r", "")
+  local _, err = compiler.compile(text, resolver)
+  rec.source = text
+  rec.watch = nil
+  if rec.drafts then rec.drafts[player.index] = nil end
+  program.forget(ed.unit)
+  -- Compile now so the status and values are right before the next tick runs.
+  program.compiled(ed.unit, rec)
+  if err then
+    rec.status = "error"
+    rec.error = compiler.format_error(err)
+    ed.note = nil
+    local a, b
+    if (err.line or 0) > 0 then a, b = line_range(text, err.line) end
+    if a then
+      ed.source.focus()
+      ed.source.select(a, b)
+    end
+  else
+    rec.error = nil
+    ed.note = { "ratio-gui.applied" }
+  end
+end
+
+function M.on_click(e)
+  local name = e.element.valid and e.element.name
+  if not (name and name:sub(1, #PREFIX) == PREFIX) then return end
+  if name == PREFIX .. "close" then
+    M.close(game.get_player(e.player_index))
+    return
+  end
+  local ed, rec, player = editor_of(e)
+  if not ed then return end
+  if name == PREFIX .. "apply" then
+    apply(ed, rec, player)
+  elseif name == PREFIX .. "revert" then
+    ed.source.text = rec.source or ""
+    if rec.drafts then rec.drafts[player.index] = nil end
+    ed.note = { "ratio-gui.reverted" }
+  else
+    return
+  end
+  M.refresh(e.player_index)
+end
+
+function M.on_elem_changed(e)
+  if not (e.element.valid and e.element.name == PREFIX .. "pick") then return end
+  local ed = editor_of(e)
+  local id = e.element.elem_value
+  if not (ed and id) then return end
+  local text = ed.source.text
+  local sep = (text == "" or text:match("%s$")) and "" or " "
+  ed.source.text = text .. sep .. M.literal(id)
+  e.element.elem_value = nil
+  ed.source.focus()
+  ed.note = { "ratio-gui.picked" }
+  M.refresh(e.player_index)
+end
+
+function M.on_selection_changed(e)
+  if not (e.element.valid and e.element.name == PREFIX .. "example") then return end
+  local ed = editor_of(e)
+  local i = e.element.selected_index
+  e.element.selected_index = 1
+  if not ed or i < 2 then return end
+  local name = EXAMPLE_NAMES[i - 1]
+  ed.source.text = examples[name]
+  ed.note = { "ratio-gui.example-loaded", name }
+  M.refresh(e.player_index)
+end
+
+function M.on_closed(e)
+  if e.element and e.element.valid and e.element.name == M.FRAME then
+    M.close(game.get_player(e.player_index))
+  end
+end
+
+-- Close every editor showing this unit (the combinator was removed).
+function M.forget(unit)
+  for index, ed in pairs(storage.editors or {}) do
+    if ed.unit == unit then
+      local player = game.get_player(index)
+      if player then M.close(player) else storage.editors[index] = nil end
+    end
+  end
+  recount()
+end
+
+return M

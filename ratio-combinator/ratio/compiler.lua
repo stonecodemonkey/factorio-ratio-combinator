@@ -42,8 +42,18 @@ function M.compile(source, resolver)
   if not ok2 then
     return nil, { line = 0, col = 0, msg = "error while computing consts: " .. tostring(run) }
   end
+  -- Names and display kinds of lets (in the order ctx.watch fills) and mems.
+  local lets, mems = {}, {}
+  for i, d in ipairs(result.info.lets) do
+    lets[i] = { name = d.name, kind = check.kind(d.ty), line = d.line or 0 }
+  end
+  for i, d in ipairs(result.info.mems) do
+    mems[i] = { name = d.name, kind = check.kind(d.ty), line = d.line or 0 }
+  end
   return {
     run = run,
+    lets = lets,
+    mems = mems,
     mem_sigs = result.info.mem_sigs,
     estimate = result.info.est,
     uses_random = result.info.uses_random,

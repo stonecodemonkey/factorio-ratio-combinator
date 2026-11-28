@@ -7,6 +7,8 @@ local selftest = require("ratio/selftest")
 local compiler = require("ratio/compiler")
 local examples = require("ratio/examples")
 local resolver = require("ratio/resolver")
+local gui = require("ratio/gui")
+local display = require("ratio/display")
 
 -- pcall availability is one of the things the self-test checks; don't depend on it.
 local safe_call = pcall or function(f, ...) return true, f(...) end
@@ -16,10 +18,13 @@ local safe_call = pcall or function(f, ...) return true, f(...) end
 ------------------------------------------------------------------------
 script.on_init(function()
   entity.init_storage()
+  gui.init_storage()
 end)
 
 script.on_configuration_changed(function()
   entity.init_storage()
+  gui.init_storage()
+  display.reset_viewers()
   for unit, rec in pairs(storage.combinators) do
     if not entity.ensure(rec) then entity.unregister(unit) end
   end
@@ -57,6 +62,9 @@ script.on_event(defines.events.on_entity_cloned, function(e)
 end)
 
 local function remove(unit)
+  local rec = storage.combinators[unit]
+  if rec then display.forget(rec) end
+  gui.forget(unit)
   entity.unregister(unit)
   program.forget(unit)
 end
@@ -110,15 +118,38 @@ script.on_nth_tick(60, function()
   end
 end)
 
+-- Status, icons, alt-mode text and open editors (spec 3.3 on_nth_tick(10)).
+script.on_nth_tick(10, function()
+  for _, rec in pairs(storage.combinators) do
+    display.refresh(rec)
+  end
+  gui.refresh_all()
+end)
+
 ------------------------------------------------------------------------
 -- GUI, blueprints and paste
 ------------------------------------------------------------------------
 script.on_event(defines.events.on_gui_opened, function(e)
-  if e.entity and e.entity.valid and e.entity.name == entity.HOST then
-    local player = game.get_player(e.player_index)
-    player.opened = nil
-    player.print("[Ratio] The program editor arrives in milestone 3. For now use /ratio-info and /ratio-set-source.")
+  local rec = entity.get(e.entity)
+  if rec then
+    gui.open(game.get_player(e.player_index), rec)
   end
+end)
+
+script.on_event(defines.events.on_gui_closed, gui.on_closed)
+script.on_event(defines.events.on_gui_click, gui.on_click)
+script.on_event(defines.events.on_gui_elem_changed, gui.on_elem_changed)
+script.on_event(defines.events.on_gui_selection_state_changed, gui.on_selection_changed)
+
+script.on_event(defines.events.on_player_removed, function(e)
+  storage.editors[e.player_index] = nil
+  display.reset_viewers()
+end)
+
+script.on_event(defines.events.on_player_created, function() display.reset_viewers() end)
+
+script.on_event(defines.events.on_runtime_mod_setting_changed, function(e)
+  if e.setting == "ratio-alt-text" then display.reset_viewers() end
 end)
 
 script.on_event(defines.events.on_player_setup_blueprint, blueprint.on_setup_blueprint)
@@ -187,6 +218,7 @@ end)
 
 local function set_source(player, rec, source, label)
   rec.source = source
+  rec.watch = nil
   program.forget(rec.entity.unit_number)
   local _, err = compiler.compile(source, resolver)
   if err then
@@ -225,4 +257,60 @@ commands.add_command("ratio-selftest", "Builds a test rig to your right and meas
   local player = cmd.player_index and game.get_player(cmd.player_index)
   if not player then return end
   selftest.start(player, cmd.parameter == "keep")
+end)
+
+-- Test kit for the robot-ghost test (spec 13.6). A mod command, so unlike /c
+-- it does not disable achievements.
+local KIT_EQUIPMENT = {
+  { "fusion-reactor-equipment", 2 },
+  { "exoskeleton-equipment", 4 },
+  { "personal-roboport-mk2-equipment", 4 },
+  { "battery-mk3-equipment", 8 },
+}
+local KIT_ITEMS = {
+  { "construction-robot", 50 },
+  { entity.HOST, 10 },
+  { "constant-combinator", 5 },
+  { "blueprint", 1 },
+}
+
+commands.add_command("ratio-kit", "Gives you a mech armor with fusion reactors, roboports, exoskeletons and batteries, plus robots and Ratio combinators for testing.", function(cmd)
+  local player = cmd.player_index and game.get_player(cmd.player_index)
+  if not player then return end
+  if not player.character then
+    player.print("[Ratio] You need a character for the kit. Leave remote view or the map editor first.")
+    return
+  end
+
+  -- Wear the armor if the armor slot is free; otherwise it goes in the main inventory.
+  local armor_inv = player.get_inventory(defines.inventory.character_armor)
+  local main = player.get_inventory(defines.inventory.character_main)
+  local armor, worn = nil, false
+  if armor_inv and armor_inv.is_empty() then
+    armor_inv.insert({ name = "mech-armor" })
+    armor, worn = armor_inv[1], true
+  elseif main.insert({ name = "mech-armor" }) > 0 then
+    armor = main.find_item_stack("mech-armor")
+  end
+  if not (armor and armor.valid_for_read) then
+    player.print("[Ratio] No room for the armor.")
+    return
+  end
+  local grid = armor.grid or armor.create_grid()
+  local placed, wanted = 0, 0
+  for _, eq in ipairs(KIT_EQUIPMENT) do
+    for _ = 1, eq[2] do
+      wanted = wanted + 1
+      if grid.put({ name = eq[1] }) then placed = placed + 1 end
+    end
+  end
+
+  local missing = {}
+  for _, it in ipairs(KIT_ITEMS) do
+    local got = player.insert({ name = it[1], count = it[2] })
+    if got < it[2] then missing[#missing + 1] = it[1] .. " x" .. (it[2] - got) end
+  end
+  player.print(string.format("[Ratio] Kit given: mech armor (%d of %d equipment fitted)%s, 50 construction robots, 10 Ratio combinators, 5 constant combinators, a blueprint.",
+    placed, wanted, worn and ", worn" or " in your inventory"))
+  if #missing > 0 then player.print("[Ratio] No room for: " .. table.concat(missing, ", ")) end
 end)

@@ -1,4 +1,4 @@
--- Map settings (spec 3.6).
+-- Map and per-player settings (spec 3.6).
 data:extend({
   {
     type = "int-setting",
@@ -17,5 +17,12 @@ data:extend({
     minimum_value = 1000,
     maximum_value = 1000000,
     order = "b",
+  },
+  {
+    type = "bool-setting",
+    name = "ratio-alt-text",
+    setting_type = "runtime-per-user",
+    default_value = true,
+    order = "c",
   },
 })

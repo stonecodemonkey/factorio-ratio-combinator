@@ -334,5 +334,47 @@ test("error positions point at the problem", function()
   eq(e.col, 13)
 end)
 
+---------------------------------------------------------------------------
+-- Editor support (milestone 3)
+---------------------------------------------------------------------------
+test("editor: lets and mems are listed with their kinds", function()
+  local prog = compile([[
+input c = red_in
+let total = sum(c)
+let wait = 2s
+mem n = 0
+n += 1
+out #A = total]])
+  eq(#prog.lets, 2)
+  local kinds = {}
+  for _, d in ipairs(prog.lets) do kinds[d.name] = d.kind end
+  eq(kinds, { total = "Number", wait = "Duration" })
+  eq(#prog.mems, 1)
+  eq(prog.mems[1].name, "n")
+end)
+
+test("editor: ctx.watch receives let values only when asked", function()
+  local prog = compile([[
+input c = red_in
+let total = sum(c)
+let twice = total * 2
+out #A = twice]])
+  local function run(watch)
+    local ctx = {
+      ops = 0, budget = 1e9, tick = 0, state = {}, shows = {}, alerts = {}, warn = false,
+      red = { [I("coal")] = 5, [I("wood")] = 2 }, green = {}, watch = watch,
+      rand = function(n) return n end,
+    }
+    assert(prog.run(ctx))
+    return ctx
+  end
+  local w = {}
+  run(w)
+  local by = {}
+  for i, d in ipairs(prog.lets) do by[d.name] = w[i] end
+  eq(by, { total = 7, twice = 14 })
+  eq(run(nil).watch, nil)
+end)
+
 print(string.format("%d passed, %d failed", passed, failed))
 return failed

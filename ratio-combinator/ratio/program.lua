@@ -75,6 +75,7 @@ function M.run(rec, unit, budget)
   local ctx = {
     ops = 0, budget = budget, tick = game.tick, state = rec.mem,
     shows = {}, alerts = {}, warn = false,
+    watch = (storage.watched and storage.watched[unit]) and {} or nil,
   }
   ctx.red = read(host, "red", ctx)
   ctx.green = read(host, "green", ctx)
@@ -85,6 +86,7 @@ function M.run(rec, unit, budget)
 
   local committed = c.prog.run(ctx)
   rec.last_ops = ctx.ops
+  if ctx.watch and #ctx.watch > 0 then rec.watch = ctx.watch end
   if not committed then
     rec.status = "over_budget" -- outputs and state hold (spec 2.8)
     return ctx.ops
@@ -104,6 +106,12 @@ function M.run(rec, unit, budget)
     end
   end
   return ctx.ops
+end
+
+-- The compiled program for an editor's live-values panel, or nil.
+function M.program(unit)
+  local c = cache[unit]
+  return c and c.prog
 end
 
 function M.estimate(unit)

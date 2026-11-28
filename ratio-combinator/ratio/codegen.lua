@@ -194,6 +194,14 @@ function M.generate(ast, info)
     checkpoint("  ")
   end
 
+  -- Live values for an open editor (spec 5.5): only when the editor asks.
+  if #info.lets > 0 then
+    emit("  local W = ctx.watch")
+    emit("  if W then")
+    for i, d in ipairs(info.lets) do emit(fmt("    W[%d] = L_%s", i, d.name)) end
+    emit("  end")
+  end
+
   -- Actions.
   emit("  local OR, OG = {}, {}")
   for _, d in ipairs(info.mems) do
