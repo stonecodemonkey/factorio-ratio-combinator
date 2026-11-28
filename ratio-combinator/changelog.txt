@@ -10,7 +10,7 @@ Date: 2026-11-28
     - Time without clock circuits: prev, delta, rose, fell, changed, since, held, pulse, latch, rate and smooth, plus every blocks for sampled work.
     - Units that catch mistakes: durations (5s, 2min) and rates (30/s), converted with in.
     - Game data built in: recipes, machines, production planning, stack sizes, rockets, spoil times, quality odds, production statistics, the logistic network, rocket silos, space platforms and recycling.
-    - Programs travel with blueprints, copy and paste, and cloning.
+    - Programs travel with blueprints, copy and paste, and cloning. Opening a ghost shows its program in the editor, and Apply saves changes to the ghost.
     - Alt-mode shows each combinator's first four show lines.
     - Commands: /ratio-info shows the hovered combinator's program, status and values. /ratio-load loads a library script into it.
   Info:

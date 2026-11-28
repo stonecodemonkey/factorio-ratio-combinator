@@ -7,6 +7,7 @@ local resolver = require("ratio/resolver")
 local runtime = require("ratio/runtime")
 local library = require("ratio/library")
 local builtins = require("ratio/builtins")
+local blueprint = require("ratio/blueprint")
 
 local M = {}
 
@@ -19,6 +20,14 @@ local RED, GREY, YELLOW = { 1, 0.45, 0.4 }, { 0.7, 0.7, 0.7 }, { 1, 0.85, 0.4 }
 function M.init_storage()
   storage.editors = storage.editors or {}
   storage.watched = storage.watched or {}
+  storage.ghost_records = storage.ghost_records or {}
+end
+
+-- The record an editor shows: a built combinator's, or a ghost's. A ghost
+-- record lives only while an editor has it open; the ghost's tags hold the
+-- program, so Apply writes there and the program runs once it is built.
+local function record(unit)
+  return storage.combinators[unit] or (storage.ghost_records and storage.ghost_records[unit])
 end
 
 -- Units with at least one open editor; program.run fills rec.watch for these.
@@ -155,7 +164,7 @@ end
 function M.close(player)
   local ed = storage.editors[player.index]
   if ed then
-    local rec = storage.combinators[ed.unit]
+    local rec = record(ed.unit)
     if rec and ed.source and ed.source.valid then
       -- Keep unapplied edits so closing the window by accident loses nothing.
       rec.drafts = rec.drafts or {}
@@ -164,6 +173,8 @@ function M.close(player)
     end
     storage.editors[player.index] = nil
     recount()
+    -- A ghost record goes when its last editor closes; its tags keep the program.
+    if rec and rec.ghost and not storage.watched[ed.unit] then storage.ghost_records[ed.unit] = nil end
   end
   local frame = player.gui.screen[M.FRAME]
   if frame then frame.destroy() end
@@ -214,11 +225,29 @@ function M.open(player, rec)
   storage.editors[player.index] = {
     unit = unit, frame = frame, source = box, error = err, values = values, footer = footer,
     side_title = side_title, values_pane = pane, ref_pane = ref,
-    note = draft and { "ratio-gui.draft-note" } or nil,
+    note = draft and { "ratio-gui.draft-note" } or (rec.ghost and { "ratio-gui.ghost-note" }) or nil,
   }
   recount()
   player.opened = frame
   M.refresh(player.index)
+end
+
+-- Opens the editor on a ghost of a Ratio combinator, showing the program in
+-- its tags.
+function M.open_ghost(player, ghost)
+  M.close(player)
+  storage.ghost_records = storage.ghost_records or {}
+  local unit = ghost.unit_number
+  local rec = storage.ghost_records[unit]
+  if not (rec and rec.entity.valid) then
+    rec = {
+      entity = ghost, ghost = true, status = "ghost",
+      source = (ghost.tags or {})[blueprint.TAG] or "",
+      last_out = { red = {}, green = {} },
+    }
+    storage.ghost_records[unit] = rec
+  end
+  M.open(player, rec)
 end
 
 ------------------------------------------------------------------------
@@ -294,7 +323,7 @@ function M.refresh(player_index)
   local ed = storage.editors[player_index]
   if not ed then return end
   local player = game.get_player(player_index)
-  local rec = storage.combinators[ed.unit]
+  local rec = record(ed.unit)
   if not (player and ed.frame.valid) then
     storage.editors[player_index] = nil
     recount()
@@ -305,7 +334,7 @@ function M.refresh(player_index)
     return
   end
 
-  local prog = program.program(ed.unit)
+  local prog = not rec.ghost and program.program(ed.unit) or nil
   local r = rows(ed, rec, prog)
   if prog then
     local w = rec.watch or {}
@@ -342,6 +371,10 @@ function M.refresh(player_index)
 
   local budget = rec.budget or settings.global["ratio-op-budget"].value
   local unapplied = ed.source.text ~= (rec.source or "")
+  if rec.ghost then
+    ed.footer.caption = { "", { "ratio-status.ghost" }, unapplied and { "", "   ", { "ratio-gui.unapplied" } } or "" }
+    return
+  end
   ed.footer.caption = {
     "", { "ratio-status." .. (rec.status or "ok") },
     "   ", { "ratio-gui.ops", tostring(rec.last_ops or 0), tostring(budget) },
@@ -360,7 +393,7 @@ end
 local function editor_of(e)
   local ed = storage.editors[e.player_index]
   if not ed then return end
-  local rec = storage.combinators[ed.unit]
+  local rec = record(ed.unit)
   if not (rec and rec.entity.valid) then return end
   return ed, rec, game.get_player(e.player_index)
 end
@@ -371,11 +404,18 @@ local function apply(ed, rec, player)
   rec.source = text
   rec.watch = nil
   if rec.drafts then rec.drafts[player.index] = nil end
-  program.forget(ed.unit)
-  -- Compile now so the status and values are right before the next tick runs.
-  program.compiled(ed.unit, rec)
+  if rec.ghost then
+    -- Saved in the ghost's tags; the built combinator picks it up from there.
+    local tags = rec.entity.tags or {}
+    tags[blueprint.TAG] = text
+    rec.entity.tags = tags
+  else
+    program.forget(ed.unit)
+    -- Compile now so the status and values are right before the next tick runs.
+    program.compiled(ed.unit, rec)
+  end
   if err then
-    rec.status = "error"
+    if not rec.ghost then rec.status = "error" end
     rec.error = compiler.format_error(err)
     ed.note = nil
     local a, b
@@ -386,7 +426,7 @@ local function apply(ed, rec, player)
     end
   else
     rec.error = nil
-    ed.note = { "ratio-gui.applied" }
+    ed.note = { rec.ghost and "ratio-gui.ghost-applied" or "ratio-gui.applied" }
   end
 end
 
@@ -439,10 +479,10 @@ function M.on_selection_changed(e)
   local i = e.element.selected_index
   e.element.selected_index = 1
   if not ed or i < 2 then return end
-  local e = library[i - 1]
-  if not e then return end
-  ed.source.text = e.source
-  ed.note = { "ratio-gui.example-loaded", e.title }
+  local entry = library[i - 1]
+  if not entry then return end
+  ed.source.text = entry.source
+  ed.note = { "ratio-gui.example-loaded", entry.title }
   M.refresh(e.player_index)
 end
 

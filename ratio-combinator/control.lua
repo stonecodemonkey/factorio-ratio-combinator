@@ -140,6 +140,8 @@ script.on_event(defines.events.on_gui_opened, function(e)
   local rec = entity.get(e.entity)
   if rec then
     gui.open(game.get_player(e.player_index), rec)
+  elseif entity.is_ghost(e.entity) then
+    gui.open_ghost(game.get_player(e.player_index), e.entity)
   end
 end)
 
@@ -161,12 +163,27 @@ end)
 
 script.on_event(defines.events.on_player_setup_blueprint, blueprint.on_setup_blueprint)
 
+-- The program of a Ratio combinator, or of its ghost (from its tags).
+local function source_of(ent)
+  local rec = entity.get(ent)
+  if rec then return rec.source or "" end
+  if entity.is_ghost(ent) then return (ent.tags or {})[blueprint.TAG] or "" end
+end
+
 script.on_event(defines.events.on_entity_settings_pasted, function(e)
+  local source = source_of(e.source)
+  if entity.is_ghost(e.destination) then
+    if source then
+      local tags = e.destination.tags or {}
+      tags[blueprint.TAG] = source
+      e.destination.tags = tags
+    end
+    return
+  end
   local drec = entity.get(e.destination)
   if not drec then return end
-  local srec = entity.get(e.source)
-  if srec then
-    drec.source = srec.source
+  if source then
+    drec.source = source
   else
     -- Settings from a vanilla combinator: clear them so the host emits nothing itself.
     local cb = e.destination.get_control_behavior()

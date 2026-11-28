@@ -84,4 +84,10 @@ function M.get(entity)
   end
 end
 
+-- True for a ghost of a Ratio combinator. Its program is in its tags
+-- (blueprint.TAG) until it is built.
+function M.is_ghost(entity)
+  return entity ~= nil and entity.valid and entity.name == "entity-ghost" and entity.ghost_name == M.HOST
+end
+
 return M
