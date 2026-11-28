@@ -10,7 +10,7 @@ import sys
 from lupa import lua52
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-MOD = ROOT / "mod" / "ratio-combinator"
+MOD = ROOT / "ratio-combinator"
 TESTS = ROOT / "tests"
 
 

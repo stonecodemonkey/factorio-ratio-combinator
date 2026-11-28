@@ -1,0 +1,65 @@
+# Ratio combinator
+
+A Factorio mod: a programmable combinator that runs Ratio, a small signal-flow language. The spec is [docs/ratio-spec.md](docs/ratio-spec.md) and it is the source of truth. Section 13.5 lists the milestones, 13.6 has every in-game measurement and API answer, and 13.7 is the roadmap.
+
+## Layout
+
+- `ratio-combinator/` is the mod, exactly as Factorio loads it, and it is the root of a release zip.
+  - `control.lua` holds the events and commands.
+  - `ratio/` holds the compiler, which is pure Lua: lexer, parser, check, codegen, runtime and compiler.
+  - `ratio/` also holds the game side: program, wires, entity, gui, display, resolver and space.
+  - The in-game test tools are there too: selftest, probe, probe_space, buildtest, buildtest_space and loadtest.
+- `tests/` runs the compiler and runtime outside the game, using a mock resolver.
+- `docs/` holds the spec and its images, the original .docx, and load-test notes.
+- `../_shared/data-raw-dump.json` is the game's prototype dump. Look recipe and entity data up there instead of guessing.
+
+## Target
+
+Factorio 2.1 with Space Age only (`info.json` depends on base >= 2.1 and space-age). Don't add 2.0 fallbacks or branches for a game without Space Age. Check API facts at https://lua-api.factorio.com/latest/; when a member's behaviour is undocumented, fetch the class page rather than guessing.
+
+Keep documents as local Markdown in `docs/`, not online docs.
+
+## Development
+
+- `%APPDATA%\Factorio\mods\ratio-combinator` is a junction to `ratio-combinator/` here, so edits are live.
+- Changes to `info.json`, `data.lua`, `settings.lua` or `locale/` need a full Factorio restart. Changes to control-side Lua only need a save and reload.
+- Factorio forbids `require` inside event handlers and commands, so keep every `require` at the top of the file.
+- Map-setting defaults don't reach an existing install. `%APPDATA%\Factorio\mods\mod-settings.dat` keeps the old values, and new games start from it. To change them, use the main menu (Settings > Mod settings > Map); changing them inside a game affects only that save.
+- Bash heredocs on this machine turn backslash escapes into real characters. For scripts that contain backslashes or non-ASCII text, write a .py file and run it.
+
+## Tests
+
+```
+python -m pip install -r tests/requirements.txt   # lupa: Lua 5.2, as Factorio uses
+python tests/run_tests.py
+```
+
+These cover the compiler and runtime, including every spec example tick by tick. `run_tests.py` does not syntax-check the game-side files, so also compile every `ratio-combinator/**/*.lua` with lupa's `load()`.
+
+## In-game tests
+
+The user tests in fresh saves with no factory. Any in-game check that needs a setup gets a mod command that builds it: it prepares the ground, then places, powers, wires and stocks everything. Its results go to `%APPDATA%\Factorio\script-output\`, which Claude reads directly, along with `%APPDATA%\Factorio\factorio-current.log`. Ask the user only to type the command and report what they see.
+
+| Command | What it does | Output |
+| --- | --- | --- |
+| `/ratio-selftest` | Builds a rig and measures latency, overflow and similar | `ratio-selftest.txt` |
+| `/ratio-probe` | Reads the game data Ratio uses | `ratio-probe.txt` |
+| `/ratio-probe space` | Creates a platform and a silo; reports hub requests, silo reads and travel direction | `ratio-probe-space.txt` |
+| `/ratio-buildtest [clear]` | Builds a test factory for examples 6, 7 and 10 | read in game |
+| `/ratio-buildtest space`, then `travel`, `deliver`, `fill`, `report`, `goto fulgora` / `goto nauvis` | Builds a platform and a Fulgora station for examples 5 and 8 | `ratio-buildtest-space.txt` (appended) |
+| `/ratio-loadtest run` | Performance suite with 100 to 2,000 combinators | `ratio-loadtest.txt` |
+| `/ratio-kit`, `/ratio-load <example>`, `/ratio-info`, `/ratio-set-source` | Test helpers | — |
+
+The test commands change the player's force: they unlock recipes, space platforms and Fulgora. Use them only in test saves. They can also trigger Space Age trigger technologies.
+
+## API facts learned the hard way
+
+- `get_signals` reports the network as of the end of the previous tick, and script-written outputs have the same latency as vanilla.
+- Hub: `set_requests` turns the item signals on its input into a `circuit_controlled` section. The hub reads and writes the same wire, so use `output_networks` / `input_networks` to keep its contents off its request wire.
+- Silo: `read_launched` sends a 1-tick pulse of `#signal-R`. `launch_rocket()` with no arguments works; with a platform destination it returned false.
+- Platform: `space_connection`, `distance` and `space_location` are writable, so scripts can simulate a trip. A trip needs asteroids destroyed every tick, because the test platform has no turrets. `speed` is per tick; the hub's speed signal is 60 times it.
+- In remote view, `player.teleport` moves only the camera; call `exit_remote_view()` first. A planet the force hasn't discovered renders black until `unlock_space_location` and `chart` are called.
+- A fresh game has no recycling recipes researched, so inserters won't feed a recycler until they are enabled.
+- `LuaProfiler`: `restart()` only resumes the clock, `reset()` starts a new sample, and `divide()` does nothing while the profiler is running.
+- Measured costs: an op is about 0.2 µs, a slot write about 4 to 5 µs inside the game, a full 30-signal read about 8 µs. See spec 2.7 and 13.6.
+- `goto` is a reserved word in Lua 5.2.
