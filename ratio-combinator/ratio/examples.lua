@@ -26,7 +26,7 @@ out #A = 1 when sum(chest) == 0       -- scalar sugar for {#A: 1}
 ]==],
 
   collections = [==[
--- Spec 8.2, without the sig.stack lines (milestone 5).
+-- Spec 8.2: collections and aggregations.
 input chest = red_in
 const target = {#inserter: 200, #fast-inserter: 100, #transport-belt: 400, #iron-gear-wheel: 500}
 
@@ -36,6 +36,9 @@ let next_job = argmax(need)
 show "Kinds short" count(short)
 show "Items short" sum(short)
 out red top(need, 3) each 1
+
+let slots = sum(chest each ceil(it / sig.stack))
+warn "Mall chest over 90%" when slots > 0.9 * 48
 
 let modules = chest where sig.base == #quality-module-3 or sig.base == #speed-module-3
 let tiers   = modules by sig.quality
@@ -88,6 +91,26 @@ every 1s:
     let sampled = c[#A]
     show "A, sampled each second" sampled
     out #S = sampled
+]==],
+
+  gamedata = [==[
+-- Milestone 5 test: game-data read-outs, with the expected value in brackets.
+-- Needs no wires; open the editor to see every line.
+const gear = recipe(#iron-gear-wheel)
+const am2  = machine(#assembling-machine-2)
+show "Gear assemblers for 20/s (13.33)" machines(gear, 20/s, am2)
+show "With speed: 0.3 (10.26)" machines(gear, 20/s, am2, speed: 0.3)
+show "Plates/min for 20 gears/s (2400)" inputs_for(gear, 20/s)[#iron-plate] in /min
+show "Foundry base productivity (0.50)" machine(#foundry).base_prod
+show "Legendary per 1000, normal at 24.8%" quality_odds(0.248)[#quality:legendary] * 1000
+show "Normal share at 10% (0.90)" quality_odds(0.1)[#quality:normal]
+show "Best quality unlocked" best_quality
+show "Robots in the network" logistics.robots
+show "Iron plates per rocket" #iron-plate.per_rocket
+show "Rockets for 10k plates" rockets_for({#iron-plate: 10k})
+show "Yumako spoil time, min (60)" #yumako.spoil_time in min
+show "Gears made here, per min" made({#iron-gear-wheel: 1})[#iron-gear-wheel] in /min
+show "Circuits used here, per min" used({#electronic-circuit: 1})[#electronic-circuit] in /min
 ]==],
 
   dispatch = [==[

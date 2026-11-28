@@ -827,9 +827,141 @@ function R.silo(ctx, field)
   return ctx.silo(field) == true
 end
 
+local LOGISTICS_DEFAULT = { exists = false, robots = 0, idle_robots = 0 }
+function R.logistics(ctx, field)
+  local v
+  if ctx.logistics then v = ctx.logistics(field) end
+  if field == "contents" then
+    v = v or {}
+    local n = 0
+    for _ in pairs(v) do n = n + 1 end
+    ctx.ops = ctx.ops + n
+    return v
+  end
+  if v == nil then return LOGISTICS_DEFAULT[field] end
+  return v
+end
+
+function R.best_quality(ctx)
+  if ctx.best_quality then return ctx.best_quality() end
+  return "normal"
+end
+
+---------------------------------------------------------------------------
+-- Game data (spec 7.2-7.5). A Recipe is a recipe name and a Machine an
+-- "entity/quality" key; "" is the empty one. The resolver caches prototype
+-- data, and the Bundles it returns are shared, so nothing here changes them.
+---------------------------------------------------------------------------
+local EMPTY_RECIPE = { ingredients = {}, products = {}, time = 0, main_amount = 0 }
+local EMPTY_MACHINE = { speed = 0, slots = 0, base_prod = 0 }
+local function rdata(r) return (r ~= "" and res.recipe(r)) or EMPTY_RECIPE end
+local function mdata(m) return (m ~= "" and res.machine(m)) or EMPTY_MACHINE end
+
+function R.recipe(k)
+  if k == "" then return "" end
+  return res.recipe_of(k) or ""
+end
+function R.machine(k)
+  if k == "" then return "" end
+  return res.machine_of(k) or ""
+end
+function R.rfield(r, f) return rdata(r)[f] end
+function R.mfield(m, f) return mdata(m)[f] end
+
+-- Productivity counts the machine's own (a foundry's 50%) plus prod:.
+local function per_machine(md, speed, prod)
+  return md.speed * (1 + speed) * (1 + md.base_prod + prod)
+end
+
+-- Machines for `rate` of the main product (spec 7.3 formula).
+function R.machines(ctx, r, rate, m, speed, prod)
+  ctx.ops = ctx.ops + 1
+  local d = rdata(r)
+  local per = d.main_amount * per_machine(mdata(m), speed, prod)
+  if per <= 0 then return 0 end
+  return rate * d.time / per
+end
+
+function R.inputs_for(ctx, r, rate)
+  local d = rdata(r)
+  if d.main_amount <= 0 then return {} end
+  local f = rate / d.main_amount
+  return map(ctx, d.ingredients, function(v) return v * f end)
+end
+
+function R.output_of(ctx, r, n, m, speed, prod)
+  local d = rdata(r)
+  if d.time <= 0 then return {} end
+  local f = n * per_machine(mdata(m), speed, prod) / d.time
+  return map(ctx, d.products, function(v) return v * f end)
+end
+
+function R.rockets_for(ctx, b)
+  local total, n = 0, 0
+  for k, v in pairs(b) do
+    local per = res.per_rocket(k)
+    if v > 0 and per > 0 then total = total + ceil(v / per) end
+    n = n + 1
+  end
+  ctx.ops = ctx.ops + n
+  return total
+end
+
+function R.stacks(ctx, b)
+  local out, n = {}, 0
+  for k, v in pairs(b) do
+    local size = res.stack(k)
+    if size > 0 then
+      local s = ceil(v / size)
+      if s ~= 0 then out[k] = s end
+    end
+    n = n + 1
+  end
+  ctx.ops = ctx.ops + n
+  return out
+end
+
+-- This surface's production ("input") or consumption ("output") per tick, for
+-- the keys of b. ctx.flow reads the statistics; it costs 5 ops a signal.
+function R.flow(ctx, b, category)
+  local out, n = {}, 0
+  for k in pairs(b) do
+    local v = ctx.flow and ctx.flow(k, category) or 0
+    if v ~= 0 then out[k] = v end
+    n = n + 1
+  end
+  ctx.ops = ctx.ops + 5 * n
+  return out
+end
+
+-- Expected share of output at each tier, keyed by quality signals.
+function R.quality_odds(ctx, chance, from)
+  ctx.ops = ctx.ops + 5
+  local out = {}
+  for q, share in pairs(res.quality_odds(from, chance)) do
+    if share ~= 0 then out[R.qsig(q)] = share end
+  end
+  return out
+end
+
+-- Signal properties.
+function R.sstack(k) if k == "" then return 0 end return res.stack(k) end
+function R.sper_rocket(k) if k == "" then return 0 end return res.per_rocket(k) end
+function R.sspoil(k) if k == "" then return 0 end return res.spoil(k) end
+function R.skind(k)
+  if k == "" then return "" end
+  local t = parse(k)
+  return t
+end
+
 ---------------------------------------------------------------------------
 -- show formatting (display only)
 ---------------------------------------------------------------------------
+local KIND_WORD = {
+  item = "item", fluid = "fluid", virtual = "virtual", recipe = "recipe", entity = "entity",
+  ["space-location"] = "location", ["asteroid-chunk"] = "asteroid", quality = "quality",
+}
+
 local function fmtnum(v)
   if v == floor(v) and abs(v) < 1e15 then return string.format("%d", v) end
   return string.format("%.2f", v)
@@ -846,6 +978,9 @@ function R.show(v, kind)
   end
   if kind == "Bool" then return v and "yes" or "no" end
   if kind == "Quality" then return v end
+  if kind == "Recipe" then return v == "" and "none" or v end
+  if kind == "Machine" then return v == "" and "none" or (v:match("^(.*)/normal$") or v:gsub("/", "@")) end
+  if kind == "Kind" then return KIND_WORD[v] or "none" end
   if kind == "Bundle" then
     local n = 0
     for _ in pairs(v) do n = n + 1 end

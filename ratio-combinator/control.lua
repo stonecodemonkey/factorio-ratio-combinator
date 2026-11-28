@@ -9,6 +9,8 @@ local examples = require("ratio/examples")
 local resolver = require("ratio/resolver")
 local gui = require("ratio/gui")
 local display = require("ratio/display")
+local probe = require("ratio/probe")
+local buildtest = require("ratio/buildtest")
 
 -- pcall availability is one of the things the self-test checks; don't depend on it.
 local safe_call = pcall or function(f, ...) return true, f(...) end
@@ -263,6 +265,19 @@ commands.add_command("ratio-selftest", "Builds a test rig to your right and meas
   local player = cmd.player_index and game.get_player(cmd.player_index)
   if not player then return end
   selftest.start(player, cmd.parameter == "keep")
+end)
+
+commands.add_command("ratio-probe", "Writes the game data Ratio reads (quality rolls, machines, recipes, statistics) to script-output/ratio-probe.txt. Stand in a logistic network for the full report.", function(cmd)
+  local player = cmd.player_index and game.get_player(cmd.player_index)
+  if not player then return end
+  local ok, err = safe_call(probe.run, player)
+  if not ok then player.print("[Ratio] Probe failed: " .. tostring(err)) end
+end)
+
+commands.add_command("ratio-buildtest", "Builds a powered, stocked test factory to your right for the game-data tests (examples 6, 7 and 10, a roboport, read-outs). /ratio-buildtest clear removes it.", function(cmd)
+  local player = cmd.player_index and game.get_player(cmd.player_index)
+  if not player then return end
+  if cmd.parameter == "clear" then buildtest.clear(player) else buildtest.build(player) end
 end)
 
 -- Test kit for the robot-ghost test (spec 13.6). A mod command, so unlike /c

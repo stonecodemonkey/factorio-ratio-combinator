@@ -91,6 +91,77 @@ local function silo_reader(rec, host)
   end
 end
 
+-- The logistic network covering the combinator, looked up once a second (spec 7.2).
+local NETWORK_RECHECK = 60
+local function network(rec, host)
+  local tick = game.tick
+  local net = rec.net
+  if not rec.net_tick or tick - rec.net_tick >= NETWORK_RECHECK or (net and not net.valid) then
+    net = host.surface.find_logistic_network_by_position(host.position, host.force)
+    rec.net, rec.net_tick = net, tick
+  end
+  if net and net.valid then return net end
+end
+
+local function logistics_reader(rec, host)
+  return function(field)
+    local net = network(rec, host)
+    if field == "exists" then return net ~= nil end
+    if not net then return nil end
+    if field == "robots" then return net.all_logistic_robots end
+    if field == "idle_robots" then return net.available_logistic_robots end
+    if field == "contents" then
+      local b = {}
+      for _, c in ipairs(net.get_contents()) do
+        local k = "item/" .. c.name .. "/" .. (c.quality or "normal")
+        b[k] = (b[k] or 0) + c.count
+      end
+      return b
+    end
+  end
+end
+
+-- Production statistics of this surface, per tick (spec 7.4). get_flow_count
+-- with one_minute precision gives a per-minute value for items and fluids.
+local function flow_reader(host)
+  local stats = {}
+  return function(key, category)
+    local t, name, q = runtime.parse(key)
+    if t ~= "item" and t ~= "fluid" then return 0 end
+    local s = stats[t]
+    if not s then
+      if t == "item" then
+        s = host.force.get_item_production_statistics(host.surface)
+      else
+        s = host.force.get_fluid_production_statistics(host.surface)
+      end
+      stats[t] = s
+    end
+    local id = t == "item" and { name = name, quality = q } or name
+    local ok, v = pcall(s.get_flow_count, {
+      name = id, category = category, precision_index = defines.flow_precision_index.one_minute,
+    })
+    if not ok or type(v) ~= "number" then return 0 end
+    return v / 3600
+  end
+end
+
+-- The highest quality the force has unlocked, checked once a second (spec 7.5).
+local function best_quality_reader(rec, host)
+  return function()
+    local tick = game.tick
+    if rec.bq and rec.bq_tick and tick - rec.bq_tick < 60 then return rec.bq end
+    local best = "normal"
+    local q = prototypes.quality["normal"]
+    while q do
+      if host.force.is_quality_unlocked(q) then best = q.name end
+      q = q.next
+    end
+    rec.bq, rec.bq_tick = best, tick
+    return best
+  end
+end
+
 local function seed_for(unit)
   local s = (unit * 2654435761 + 12345) % 4294967296
   if s < 1000 then s = s + 1000 end -- seeds 0-341 all behave alike (LuaRandomGenerator docs)
@@ -127,7 +198,11 @@ function M.run(rec, unit, budget)
     if not rec.rng then rec.rng = game.create_random_generator(seed_for(unit)) end
     return rec.rng(1, n)
   end
-  if c.prog.uses_silo then ctx.silo = silo_reader(rec, host) end
+  local p = c.prog
+  if p.uses_silo then ctx.silo = silo_reader(rec, host) end
+  if p.uses_logistics then ctx.logistics = logistics_reader(rec, host) end
+  if p.uses_flow then ctx.flow = flow_reader(host) end
+  if p.uses_best_quality then ctx.best_quality = best_quality_reader(rec, host) end
 
   local committed = c.prog.run(ctx)
   rec.last_ops = ctx.ops

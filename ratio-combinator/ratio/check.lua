@@ -13,6 +13,8 @@ end
 local function num(dim) return { t = "num", dim = dim } end
 local N, DUR = num("n"), num("t")
 local BOOL, SIGNAL, QUAL = { t = "bool" }, { t = "signal" }, { t = "quality" }
+local RECIPE, MACHINE, KIND = { t = "recipe" }, { t = "machine" }, { t = "kind" }
+local OTHER_NAME = { recipe = "Recipe", machine = "Machine", kind = "Kind" }
 local function bundle(el) return { t = "bundle", el = el } end
 local EMPTY_EL = { t = "num", dim = "n", empty = true }
 
@@ -26,7 +28,7 @@ local function tname(ty)
   if ty.t == "bundle" then
     return "Bundle of " .. (ty.el.t == "bool" and "Bools" or (DIM_NAME[ty.el.dim] .. "s"))
   end
-  return ty.t
+  return OTHER_NAME[ty.t] or ty.t
 end
 M.tname = tname
 
@@ -36,6 +38,7 @@ function M.kind(ty)
   if ty.t == "bool" then return "Bool" end
   if ty.t == "signal" then return "Signal" end
   if ty.t == "quality" then return "Quality" end
+  if OTHER_NAME[ty.t] then return OTHER_NAME[ty.t] end
   return "Bundle"
 end
 
@@ -52,8 +55,29 @@ local function shape(ty, el) if ty.t == "bundle" then return bundle(el) end retu
 
 -- Built-ins that belong to later milestones come from the catalogue.
 local function later(kind, name) return builtins.later(kind, name) end
-local GLOBALS = { tick = N, now = DUR }
-local RECORDS = { silo = { exists = BOOL, ready = BOOL } }
+local GLOBALS = { tick = N, now = DUR, best_quality = QUAL }
+local RECORDS = {
+  silo = { exists = BOOL, ready = BOOL },
+  logistics = { exists = BOOL, contents = bundle(N), robots = N, idle_robots = N },
+}
+-- Fields of Recipe and Machine values, and properties of a Signal (spec 7.3, 4.3).
+local FIELDS = {
+  recipe = { ingredients = bundle(N), products = bundle(N), time = DUR },
+  machine = { speed = N, slots = N, base_prod = N },
+}
+local SIGNAL_PROPS = { quality = QUAL, base = SIGNAL, stack = N, per_rocket = N, spoil_time = DUR, kind = KIND }
+-- The words sig.kind is compared with, and the SignalID type each stands for.
+local KIND_WORDS = {
+  item = "item", fluid = "fluid", virtual = "virtual", recipe = "recipe", entity = "entity",
+  location = "space-location", asteroid = "asteroid-chunk", quality = "quality",
+}
+M.KIND_WORDS = KIND_WORDS
+-- Named arguments some functions take, and their types.
+local NAMED = {
+  machines = { speed = N, prod = N },
+  output_of = { speed = N, prod = N },
+  quality_odds = { from = QUAL },
+}
 
 local function arith_dim(op, a, b)
   if op == "+" or op == "-" then return a == b and a or nil end
@@ -226,6 +250,62 @@ local function of_quality(result)
 end
 B.rank, B.level, B.next = of_quality(N), of_quality(N), of_quality(QUAL)
 
+-- Game data (spec 7.2-7.5). A signal literal is checked against the prototypes
+-- now; a signal computed at runtime that names no recipe or machine gives an
+-- empty one.
+B.recipe = function(node, tys, env)
+  nargs(node, tys, 1)
+  want_type(node, tys, 1, SIGNAL)
+  local a = node.args[1]
+  if a.k == "sig" and not env.res.recipe_of(a.key) then fail(a, "there is no recipe called '" .. a.name .. "'") end
+  return RECIPE
+end
+B.machine = function(node, tys, env)
+  nargs(node, tys, 1)
+  want_type(node, tys, 1, SIGNAL)
+  local a = node.args[1]
+  if a.k == "sig" and not env.res.machine_of(a.key) then fail(a, "'" .. a.name .. "' is not a crafting machine") end
+  return MACHINE
+end
+B.machines = function(node, tys)
+  nargs(node, tys, 3)
+  want_type(node, tys, 1, RECIPE)
+  want_scalar(node, tys, 2, "r")
+  want_type(node, tys, 3, MACHINE)
+  return N
+end
+B.inputs_for = function(node, tys)
+  nargs(node, tys, 2)
+  want_type(node, tys, 1, RECIPE)
+  want_scalar(node, tys, 2, "r")
+  return bundle(num("r"))
+end
+B.output_of = function(node, tys)
+  nargs(node, tys, 3)
+  want_type(node, tys, 1, RECIPE)
+  want_scalar(node, tys, 2, "n")
+  want_type(node, tys, 3, MACHINE)
+  return bundle(num("r"))
+end
+local function counts(node, tys)
+  nargs(node, tys, 1)
+  want_bundle(node, tys, 1)
+  if numdim(el_of(tys[1])) ~= "n" then fail(node.args[1], "'" .. node.name .. "' needs a Bundle of counts, not a " .. tname(tys[1])) end
+end
+B.rockets_for = function(node, tys) counts(node, tys); return N end
+B.stacks = function(node, tys) counts(node, tys); return bundle(N) end
+local function flow(node, tys, env)
+  counts(node, tys)
+  env.info.uses_flow = true
+  return bundle(num("r"))
+end
+B.made, B.used = flow, flow
+B.quality_odds = function(node, tys)
+  nargs(node, tys, 1)
+  want_scalar(node, tys, 1, "n")
+  return bundle(N)
+end
+
 -- Built-ins whose arguments are not ordinary values.
 local RAW = {}
 RAW.quality = function(node, env)
@@ -297,7 +377,7 @@ end
 function M.implemented(kind, name)
   if kind == "fn" then return (B[name] or RAW[name] or T[name]) ~= nil end
   if kind == "global" then return (GLOBALS[name] or RECORDS[name]) ~= nil end
-  if kind == "prop" then return name == "quality" or name == "base" end
+  if kind == "prop" then return SIGNAL_PROPS[name] ~= nil end
   return false
 end
 
@@ -317,7 +397,7 @@ end
 function M.check(ast, res)
   local info = {
     lets = {}, consts = {}, mems = {}, mem_sigs = {}, ports = {}, updates = {}, uses_random = false, est = 0,
-    sites = 0, everys = {}, warnings = {}, uses_silo = false,
+    sites = 0, everys = {}, warnings = {}, uses_silo = false, uses_logistics = false,
   }
   local env = { info = info, res = res }
   local decls, ndecls = {}, 0
@@ -365,6 +445,9 @@ function M.check(ast, res)
     mult = saved
     if d.k == "mem" and ty.t == "bundle" and ty.el.empty then ty = bundle(N) end
     if d.k == "mem" and (ty.t == "bundle" and ty.el.t == "bool") then ty = bundle(N) end
+    if d.k == "mem" and OTHER_NAME[ty.t] then
+      fail(d, "a mem cell cannot hold a " .. tname(ty) .. "; keep the Signal in the mem and look it up in a let")
+    end
     d.ty = ty
     busy[name] = nil
     if d.k == "let" then info.lets[#info.lets + 1] = d
@@ -391,7 +474,7 @@ function M.check(ast, res)
       return BOOL, "num"
     end
     if ta.t == "quality" then return BOOL, "quality" end
-    if ta.t == "signal" or ta.t == "bool" then
+    if ta.t == "signal" or ta.t == "bool" or ta.t == "kind" then
       if op ~= "==" and op ~= "!=" then fail(n, tname(ta) .. " values can only be compared with == and !=") end
       return BOOL, "eq"
     end
@@ -432,6 +515,7 @@ function M.check(ast, res)
         if GLOBALS[n.name] then
           if scope.const then fail(n, "a const or a mem's starting value cannot use '" .. n.name .. "'") end
           n.global = n.name
+          if n.name == "best_quality" then info.uses_best_quality = true end
           return GLOBALS[n.name]
         end
         if later("global", n.name) then fail(n, "'" .. n.name .. "' arrives in milestone " .. later("global", n.name)) end
@@ -496,13 +580,25 @@ function M.check(ast, res)
         end
         return ty
       end
-      if next(n.named) then fail(n, "'" .. name .. "' takes no named arguments") end
+      local allowed = NAMED[name]
+      if next(n.named) and not allowed then fail(n, "'" .. name .. "' takes no named arguments") end
       if RAW[name] then return RAW[name](n, env) end
       local b = B[name]
       if not b then fail(n, "unknown function '" .. name .. "'") end
       local tys = {}
       for i, a in ipairs(n.args) do tys[i] = ex(a, scope) end
-      return b(n, tys, env)
+      local ty = b(n, tys, env)
+      if allowed then
+        for key, e in pairs(n.named) do
+          local want = allowed[key]
+          if not want then fail(e, "'" .. name .. "' has no argument called " .. key .. ":") end
+          local got = ex(e, scope)
+          if got.t ~= want.t or got.dim ~= want.dim then
+            fail(e, "'" .. key .. ":' needs a " .. tname(want) .. ", not a " .. tname(got))
+          end
+        end
+      end
+      return ty
     end
     if k == "bundle" then
       local el
@@ -555,7 +651,26 @@ function M.check(ast, res)
       return plain(ta)
     end
     if k == "cmp" then
-      local ty, mode = cmp_type(n, n.op, ex(n.a, scope), ex(n.b, scope))
+      -- A bare kind word (item, fluid, ...) is a Kind value only next to a Kind:
+      -- check the other side first, then decide.
+      local function word(x) return x.k == "name" and not decls[x.name] and KIND_WORDS[x.name] end
+      local function side(x, other_ty)
+        if other_ty.t == "kind" and word(x) then
+          x.kindlit = KIND_WORDS[x.name]
+          x.ty = KIND
+          return KIND
+        end
+        return ex(x, scope)
+      end
+      local ta, tb
+      if word(n.a) and not word(n.b) then
+        tb = ex(n.b, scope)
+        ta = side(n.a, tb)
+      else
+        ta = ex(n.a, scope)
+        tb = side(n.b, ta)
+      end
+      local ty, mode = cmp_type(n, n.op, ta, tb)
       n.mode = mode
       return ty
     end
@@ -605,16 +720,26 @@ function M.check(ast, res)
         if not rec[n.name] then fail(n, "'" .. n.a.name .. "' has no field '" .. n.name .. "'") end
         n.record = n.a.name
         info.uses_silo = info.uses_silo or n.record == "silo"
+        info.uses_logistics = info.uses_logistics or n.record == "logistics"
         return rec[n.name]
       end
       local ta = ex(n.a, scope)
+      local fields = FIELDS[ta.t]
+      if fields then
+        if not fields[n.name] then
+          local names = {}
+          for f in pairs(fields) do names[#names + 1] = "." .. f end
+          table.sort(names)
+          fail(n, "a " .. tname(ta) .. " has no field '." .. n.name .. "'; it has " .. table.concat(names, ", "))
+        end
+        return fields[n.name]
+      end
       if ta.t == "signal" then
-        if n.name == "quality" then return QUAL end
-        if n.name == "base" then return SIGNAL end
         if later("prop", n.name) then fail(n, "'." .. n.name .. "' arrives in milestone " .. later("prop", n.name)) end
+        if SIGNAL_PROPS[n.name] then return SIGNAL_PROPS[n.name] end
         fail(n, "'." .. n.name .. "' is not a property of a Signal")
       end
-      fail(n, "'." .. n.name .. "' needs a Signal on its left, not a " .. tname(ta))
+      fail(n, "'." .. n.name .. "' needs a Signal, a Recipe or a Machine on its left, not a " .. tname(ta))
     end
     if k == "clause" then
       local tb = ex(n.a, scope)

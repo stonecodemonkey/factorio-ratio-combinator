@@ -48,6 +48,10 @@ local function runner(src, budget)
       shows = {}, alerts = {}, warn = false, red = red or {}, green = green or {},
       rand = function(n) return n end,
       silo = function(field) return env.silo ~= nil and env.silo[field] == true end,
+      -- env.flow[key] = { input = per tick, output = per tick }
+      flow = function(key, category) return env.flow and env.flow[key] and env.flow[key][category] or 0 end,
+      logistics = function(field) if env.logistics then return env.logistics[field] end end,
+      best_quality = function() return env.best_quality or "normal" end,
     }
     runtime.prepare_state(ctx, hidden, held)
     if not prog.run(ctx) then return nil, nil, ctx end
@@ -198,6 +202,7 @@ test("all examples compile, or name the milestone that brings their features", f
   local runnable = {
     copy = true, swap = true, shortfall = true, collections = true, stock = true, station = true,
     dispatch = true, launches = true, oil = true, timers = true,
+    upcycle = true, mall = true, bottleneck = true, gamedata = true,
   }
   for name, src in pairs(examples) do
     local prog, err = compiler.compile(src, mock)
@@ -333,11 +338,11 @@ test("static rules", function()
   has(compile_error("let max = 1").msg, "built-in name")
   has(compile_error("when 1 > 0\nout #A = 1").msg, "cannot start with 'when'")
   has(compile_error("  out #A = 1").msg, "unexpected indentation")
-  has(compile_error("let x = recipe(#coal)").msg, "milestone 5")
+  has(compile_error("let x = recycle(#coal)").msg, "milestone 6")
   has(compile_error("let x = here").msg, "milestone 6")
   has(compile_error("input c = red_in\nlet x = c.stack").msg, "needs a Signal")
   has(compile_error("let x = #coal.colour").msg, "is not a property")
-  has(compile_error("let x = #coal.stack").msg, "milestone 5")
+  has(compile_error("let x = #coal.colour").msg, "is not a property")
 end)
 
 test("error positions point at the problem", function()
@@ -654,6 +659,193 @@ test("built-in catalogue matches the checker", function()
   for _, name in ipairs(check.function_names()) do
     if not builtins.by_kind.fn[name] then error("the checker has '" .. name .. "' but the catalogue does not") end
   end
+end)
+
+---------------------------------------------------------------------------
+-- Game data (milestone 5)
+---------------------------------------------------------------------------
+test("spec 7.3: recipes, machines and machine counts", function()
+  local _, _, ctx = runner([[
+const gear = recipe(#iron-gear-wheel)
+const am2  = machine(#assembling-machine-2)
+let need   = machines(gear, 20/s, am2, speed: 0.3)
+let plates = inputs_for(gear, 20/s)
+show "Gear assemblers" ceil(need)
+show "Plates/min" plates[#iron-plate] in /min
+show "exact" need
+show "time" gear.time in s
+show "slots" am2.slots
+show "speed" am2.speed
+]])()
+  eq(ctx.shows[1][2], "11", "20 x 0.5 / (0.75 x 1.3) = 10.26")
+  eq(ctx.shows[2][2], "2400")
+  eq(ctx.shows[3][2], "10.26")
+  eq(ctx.shows[4][2], "0.50")
+  eq(ctx.shows[5][2], "2")
+  eq(ctx.shows[6][2], "0.75")
+end)
+
+test("machines: quality speed, base productivity and output_of", function()
+  local r = runner([[
+const gear = recipe(#iron-gear-wheel)
+out red #A = machines(gear, 16/s, machine(#foundry)) * 100
+out red #B = machines(gear, 16/s, machine(#foundry@rare), prod: 0.5) * 1000
+out green output_of(gear, 3, machine(#assembling-machine-3)) in /min
+out green #C = machine(#foundry).base_prod * 10
+]])
+  local red, green = r()
+  -- 16 x 0.5 / (1 x 4 x 1.5) = 1.333; rare is 1.6x speed and prod 0.5 + 0.5 = 2: 8 / 12.8 = 0.625
+  eq(red, { [V("A")] = 133, [V("B")] = 625 })
+  -- 3 x 1.25 / 0.5 s = 7.5 gears/s = 450/min
+  eq(green, { [I("iron-gear-wheel")] = 450, [V("C")] = 5 })
+end)
+
+test("recipe values: runtime lookup, none, fluids and main product", function()
+  local r = runner([[
+input c = red_in
+let r = recipe(argmax(c))
+out red r.ingredients
+out green inputs_for(recipe(#basic-oil-processing), 9/s) in /s
+show "name" r
+show "products" sum(r.products)
+]])
+  local red, green, ctx = r({ [I("transport-belt")] = 5 })
+  eq(red, { [I("iron-plate")] = 1, [I("iron-gear-wheel")] = 1 })
+  eq(green, { ["fluid/crude-oil/normal"] = 20 }, "100 crude per 45 gas")
+  eq(ctx.shows[1][2], "transport-belt")
+  eq(ctx.shows[2][2], "2")
+  red, _, ctx = r({})
+  eq(red, {}, "recipe(none) is empty")
+  eq(ctx.shows[1][2], "none")
+  red = r({ [I("coal")] = 5 })
+  eq(red, {}, "an item with no recipe gives an empty recipe")
+end)
+
+test("signal properties, stacks and rockets_for", function()
+  local r = runner([[
+input c = red_in
+out red stacks(c)
+out green #R = rockets_for(c)
+out green #S = #yumako.spoil_time in min
+out green #T = #iron-plate.stack
+out green #P = #iron-gear-wheel.per_rocket
+out green c where sig.kind == fluid
+out green #K = count(c where item == sig.kind)
+]])
+  local c = { [I("iron-plate")] = 250, [I("iron-gear-wheel")] = 401, [I("coal")] = 10, ["fluid/water/normal"] = 7 }
+  local red, green = r(c)
+  eq(red, { [I("iron-plate")] = 3, [I("iron-gear-wheel")] = 5, [I("coal")] = 1 }, "fluids have no stacks")
+  eq(green, { [V("R")] = 4, [V("S")] = 60, [V("T")] = 100, [V("P")] = 400, ["fluid/water/normal"] = 7, [V("K")] = 3 })
+end)
+
+test("quality_odds and best_quality", function()
+  local r, env = runner([[
+out red quality_odds(0.1) * 10000
+out green quality_odds(0.5, from: epic) * 100
+out green #Q = rank(best_quality)
+]])
+  local red, green = r()
+  eq(red, { [Q("normal")] = 9000, [Q("uncommon")] = 900, [Q("rare")] = 90, [Q("epic")] = 9, [Q("legendary")] = 1 })
+  eq(green, { [Q("epic")] = 50, [Q("legendary")] = 50 })
+  env.best_quality = "rare"
+  _, green = r()
+  eq(green[V("Q")], 2)
+end)
+
+test("spec 7.2: logistics record", function()
+  local r, env = runner([[
+let free_bots = logistics.idle_robots / max(1, logistics.robots)
+warn "Bots under 10% idle" when logistics.exists and free_bots < 0.1
+out red logistics.contents
+out green #E = logistics.exists
+]])
+  local red, green, ctx = r()
+  eq(red, {}); eq(green, {}); eq(#ctx.alerts, 0)
+  env.logistics = { exists = true, robots = 100, idle_robots = 5, contents = { [I("coal")] = 30 } }
+  red, green, ctx = r()
+  eq(red, { [I("coal")] = 30 })
+  eq(green, { [V("E")] = 1 })
+  eq(ctx.alerts[1][2], "Bots under 10% idle")
+end)
+
+test("game data static rules", function()
+  has(compile_error("let x = recipe(#coal)").msg, "no recipe called 'coal'")
+  has(compile_error("let x = machine(#iron-plate)").msg, "not a crafting machine")
+  has(compile_error("mem r = recipe(#iron-gear-wheel)").msg, "cannot hold a Recipe")
+  has(compile_error("let x = recipe(#iron-gear-wheel).colour").msg, "no field '.colour'")
+  has(compile_error("let x = machines(recipe(#iron-gear-wheel), 5, machine(#foundry))").msg, "needs a Rate")
+  has(compile_error("let x = machines(recipe(#iron-gear-wheel), 5/s, machine(#foundry), speeed: 1)").msg, "no argument called speeed:")
+  has(compile_error("let x = quality_odds(0.1, from: 3)").msg, "needs a Quality")
+  has(compile_error("let x = 5 + made({#coal: 1})").msg, "units")
+  has(compile_error("input c = red_in\nlet x = c where sig.kind == 5").msg, "cannot compare")
+  has(compile_error("input c = red_in\nlet x = c where sig.kind < fluid").msg, "only be compared with == and !=")
+end)
+
+test("example 6: production bottleneck detection", function()
+  local run, env = runner(examples.bottleneck)
+  env.unit = 0
+  env.flow = {
+    [I("electronic-circuit")] = { input = 1 / 60, output = 2 / 60 }, -- 60/min made, 120/min used
+    [I("iron-gear-wheel")] = { input = 1, output = 0.5 },
+  }
+  local function buffers(t)
+    return { [I("electronic-circuit")] = 10000 - t, [I("iron-gear-wheel")] = 5000 - t / 10, [I("iron-plate")] = 1000 + t }
+  end
+  run(buffers(0), {}, 0) -- first sample: no trend yet
+  local r, _, ctx = run(buffers(300), {}, 300)
+  -- circuits drain 1/tick: 9700 ticks to empty; gears 0.1/tick: 49,700
+  eq(r, { [I("electronic-circuit")] = 1 })
+  eq(ctx.shows[1][2], "2.69", "9700 ticks in minutes")
+  eq(ctx.shows[2][2], "60", "120 - 60 per minute")
+  eq(ctx.alerts[1][2], "Bottleneck under 10 min")
+  r, _, ctx = run(buffers(301), {}, 301)
+  eq(r, { [I("electronic-circuit")] = 1 }, "held between samples")
+  eq(ctx.shows[1][2], "2.69")
+end)
+
+test("example 7: quality upcycling controller", function()
+  local run = runner(examples.upcycle)
+  local function ing(q, n)
+    return { [I("speed-module-2", q)] = 4 * n, [I("advanced-circuit", q)] = 5 * n, [I("processing-unit", q)] = 5 * n, [I("tungsten-carbide", q)] = n }
+  end
+  local stock = ing("rare", 5)
+  for k, v in pairs(ing("uncommon", 9)) do stock[k] = v end
+  for k, v in pairs(ing("epic", 4)) do stock[k] = v end -- 4 crafts: not enough
+  local crafted = { [I("speed-module-3")] = 3, [I("speed-module-3", "rare")] = 2, [I("speed-module-3", "legendary")] = 10, [I("coal")] = 1 }
+  local red, green, ctx = run(stock, crafted)
+  eq(red, { [I("speed-module-3", "rare")] = 1 })
+  eq(green, { [I("speed-module-3")] = 1, [I("speed-module-3", "rare")] = 1 })
+  eq(ctx.shows[1][2], "2")
+  eq(ctx.shows[2][2], "24.80", "0.248 x 10% to go past epic, per 1000")
+  crafted[I("speed-module-3", "legendary")] = 50
+  red = run(stock, crafted)
+  eq(red, {}, "goal met: the assembler idles")
+end)
+
+test("example 10: automatic mall management", function()
+  local run = runner(examples.mall)
+  local full = {
+    [I("transport-belt")] = 400, [I("underground-belt")] = 100, [I("splitter")] = 50, [I("inserter")] = 200,
+    [I("fast-inserter")] = 100, [I("long-handed-inserter")] = 50, [I("small-electric-pole")] = 200,
+    [I("medium-electric-pole")] = 100, [I("pipe")] = 200, [I("pipe-to-ground")] = 50, [I("assembling-machine-2")] = 20,
+  }
+  local chest = {}
+  for k, v in pairs(full) do chest[k] = v end
+  chest[I("transport-belt")] = 0
+  chest[I("inserter")] = 160 -- 20% short: below the 25% threshold
+  local red, green = run(chest)
+  eq(red, {}, "tick 1: job is chosen this tick")
+  local ctx
+  red, green, ctx = run(chest)
+  eq(red, { [I("transport-belt")] = 1 })
+  eq(green, { [I("iron-plate")] = 10, [I("iron-gear-wheel")] = 10 })
+  eq(ctx.shows[1][2], "0")
+  eq(ctx.shows[2][2], "1", "queue")
+  chest[I("transport-belt")] = 400
+  run(chest)
+  red, green = run(chest)
+  eq(red, {}, "finished, nothing else 25% short")
+  eq(green, {})
 end)
 
 ---------------------------------------------------------------------------

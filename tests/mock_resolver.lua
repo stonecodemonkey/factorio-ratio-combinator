@@ -14,11 +14,12 @@ local ITEMS = set({
   "transport-belt", "underground-belt", "splitter", "small-electric-pole", "medium-electric-pole",
   "pipe", "pipe-to-ground", "assembling-machine-2", "assembling-machine-3", "quality-module-3",
   "speed-module-3", "piercing-rounds-magazine", "explosive-rocket", "low-density-structure",
+  "copper-cable", "speed-module-2", "processing-unit", "foundry", "yumako", "tungsten-carbide",
 })
 local FLUIDS = set({ "water", "crude-oil", "heavy-oil", "light-oil", "petroleum-gas" })
 local VIRTUAL = {}
 for c in ("ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"):gmatch(".") do VIRTUAL["signal-" .. c] = true end
-local ENTITIES = set({ "assembling-machine-2", "assembling-machine-3", "rocket-silo" })
+local ENTITIES = set({ "assembling-machine-2", "assembling-machine-3", "rocket-silo", "foundry" })
 local LOCATIONS = set({ "nauvis", "vulcanus", "fulgora", "gleba", "aquilo" })
 -- name -> { rank, level, next }
 local QUALITIES = {
@@ -29,8 +30,10 @@ local QUALITIES = {
   legendary = { 4, 5, nil },
 }
 
+local RECIPE_SIGNALS = set({ "basic-oil-processing" })
+for name in pairs(ITEMS) do RECIPE_SIGNALS[name] = true end
 local TABLES = {
-  item = ITEMS, fluid = FLUIDS, virtual = VIRTUAL, recipe = ITEMS, entity = ENTITIES,
+  item = ITEMS, fluid = FLUIDS, virtual = VIRTUAL, recipe = RECIPE_SIGNALS, entity = ENTITIES,
   location = LOCATIONS, asteroid = {}, quality = QUALITIES,
 }
 local TYPE = {
@@ -61,6 +64,87 @@ function M.quality_exists(name) return QUALITIES[name] ~= nil end
 function M.rank(q) return QUALITIES[q] and QUALITIES[q][1] or 0 end
 function M.level(q) return QUALITIES[q] and QUALITIES[q][2] or 0 end
 function M.next(q) return QUALITIES[q] and QUALITIES[q][3] or nil end
+
+---------------------------------------------------------------------------
+-- Game data (milestone 5)
+---------------------------------------------------------------------------
+local function I(n) return "item/" .. n .. "/normal" end
+local function F(n) return "fluid/" .. n .. "/normal" end
+-- name -> { ingredients, products, seconds, main product key }
+local RECIPES = {
+  ["iron-gear-wheel"] = { { [I("iron-plate")] = 2 }, { [I("iron-gear-wheel")] = 1 }, 0.5 },
+  ["electronic-circuit"] = { { [I("iron-plate")] = 1, [I("copper-cable")] = 3 }, { [I("electronic-circuit")] = 1 }, 0.5 },
+  ["transport-belt"] = { { [I("iron-plate")] = 1, [I("iron-gear-wheel")] = 1 }, { [I("transport-belt")] = 2 }, 0.5 },
+  ["inserter"] = { { [I("electronic-circuit")] = 1, [I("iron-gear-wheel")] = 1, [I("iron-plate")] = 1 }, { [I("inserter")] = 1 }, 0.5 },
+  ["speed-module-3"] = { { [I("speed-module-2")] = 4, [I("advanced-circuit")] = 5, [I("processing-unit")] = 5, [I("tungsten-carbide")] = 1 }, { [I("speed-module-3")] = 1 }, 60 },
+  ["basic-oil-processing"] = { { [F("crude-oil")] = 100 }, { [F("petroleum-gas")] = 45 }, 5, F("petroleum-gas") },
+}
+-- entity -> { crafting speed, module slots, base productivity }
+local MACHINES = {
+  ["assembling-machine-2"] = { 0.75, 2, 0 },
+  ["assembling-machine-3"] = { 1.25, 4, 0 },
+  ["foundry"] = { 4, 4, 0.5 },
+}
+local STACK = { ["iron-plate"] = 100, ["iron-gear-wheel"] = 100, coal = 50, inserter = 50, ["transport-belt"] = 100, ["speed-module-3"] = 50, ["iron-ore"] = 50 }
+local PER_ROCKET = { ["iron-plate"] = 1000, ["iron-gear-wheel"] = 400, coal = 1000, ["piercing-rounds-magazine"] = 400, ["explosive-rocket"] = 100 }
+local SPOIL = { yumako = 216000 }
+
+local function parse(key) return key:match("^([^/]+)/(.+)/([^/]+)$") end
+
+local recipe_cache = {}
+function M.recipe_of(key)
+  local t, name = parse(key)
+  if (t == "item" or t == "fluid" or t == "recipe") and RECIPES[name] then return name end
+end
+function M.recipe(name)
+  local r = RECIPES[name]
+  if not r then return nil end
+  if not recipe_cache[name] then
+    local main = r[4] or I(name)
+    recipe_cache[name] = { ingredients = r[1], products = r[2], time = r[3] * 60, main_amount = r[2][main] or 0 }
+  end
+  return recipe_cache[name]
+end
+
+function M.machine_of(key)
+  local t, name, q = parse(key)
+  if (t == "item" or t == "entity") and MACHINES[name] then return name .. "/" .. q end
+end
+function M.machine(mkey)
+  local name, q = mkey:match("^(.+)/([^/]+)$")
+  local m = MACHINES[name]
+  if not m then return nil end
+  -- +30% crafting speed per quality level, as the game's tiers do
+  return { speed = m[1] * (1 + 0.3 * M.level(q)), slots = m[2], base_prod = m[3] }
+end
+
+local function item_value(tbl, key)
+  local t, name = parse(key)
+  if t ~= "item" then return 0 end
+  return tbl[name] or 0
+end
+function M.stack(key) return item_value(STACK, key) end
+function M.per_rocket(key) return item_value(PER_ROCKET, key) end
+function M.spoil(key) return item_value(SPOIL, key) end
+
+-- The 2.0 roll rule: one tier up with the chance, then 10% for each further tier.
+function M.quality_odds(from, chance)
+  if chance < 0 then chance = 0 elseif chance > 1 then chance = 1 end
+  local out = {}
+  if not M.next(from) then
+    out[from] = 1
+    return out
+  end
+  out[from] = 1 - chance
+  local q, p = M.next(from), chance
+  while q do
+    local up = M.next(q) and 0.1 or 0
+    out[q] = p * (1 - up)
+    p = p * up
+    q = M.next(q)
+  end
+  return out
+end
 
 function M.order_string(key)
   local t, name, q = key:match("^([^/]+)/(.+)/([^/]+)$")

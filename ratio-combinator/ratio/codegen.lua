@@ -24,6 +24,11 @@ local TEMPORAL = {
   prev = true, delta = true, rose = true, fell = true, changed = true, since = true, held = true,
   pulse = true, latch = true, rate = true, smooth = true,
 }
+local GAME = {
+  recipe = true, machine = true, machines = true, inputs_for = true, output_of = true, rockets_for = true,
+  stacks = true, made = true, used = true, quality_odds = true,
+}
+local SIGNAL_PROP = { quality = "R.squal", base = "R.sbase", stack = "R.sstack", per_rocket = "R.sper_rocket", spoil_time = "R.sspoil", kind = "R.skind" }
 
 function M.generate(ast, info)
   local lines = {}
@@ -62,8 +67,10 @@ function M.generate(ast, info)
     return fmt("R.%s(ctx, %d, %s, %s)", name, i, num_of(a[1]), num_of(a[2]))
   end
 
+  local GAME_GEN -- gen_game, defined below
   local function gen_call(n)
     local name, a = n.name, n.args
+    if GAME[name] then return GAME_GEN(n) end
     if TEMPORAL[name] then
       local code = gen_temporal(n)
       if hoist then
@@ -98,6 +105,30 @@ function M.generate(ast, info)
     error("codegen: no generator for function " .. name)
   end
 
+  -- Game data (spec 7.2-7.5); these count their own ops.
+  local function gen_game(n)
+    local name, a, named = n.name, n.args, n.named
+    local function opt(key, default)
+      if named[key] then return num_of(named[key]) end
+      return default
+    end
+    if name == "recipe" or name == "machine" then return fmt("R.%s(%s)", name, g(a[1])) end
+    if name == "machines" then
+      return fmt("R.machines(ctx, %s, %s, %s, %s, %s)", g(a[1]), num_of(a[2]), g(a[3]), opt("speed", "0"), opt("prod", "0"))
+    end
+    if name == "inputs_for" then return fmt("R.inputs_for(ctx, %s, %s)", g(a[1]), num_of(a[2])) end
+    if name == "output_of" then
+      return fmt("R.output_of(ctx, %s, %s, %s, %s, %s)", g(a[1]), num_of(a[2]), g(a[3]), opt("speed", "0"), opt("prod", "0"))
+    end
+    if name == "rockets_for" or name == "stacks" then return fmt("R.%s(ctx, %s)", name, g(a[1])) end
+    if name == "made" then return fmt("R.flow(ctx, %s, \"input\")", g(a[1])) end
+    if name == "used" then return fmt("R.flow(ctx, %s, \"output\")", g(a[1])) end
+    if name == "quality_odds" then
+      return fmt("R.quality_odds(ctx, %s, %s)", num_of(a[1]), named.from and g(named.from) or '"normal"')
+    end
+  end
+  GAME_GEN = gen_game
+
   g = function(n)
     local k = n.k
     if k == "num" then return lit_num(n.v) end
@@ -109,6 +140,8 @@ function M.generate(ast, info)
     if k == "sigvar" then return "sig" end
     if k == "port" then return "P_" .. n.port end
     if k == "name" then
+      if n.kindlit then return fmt("%q", n.kindlit) end
+      if n.global == "best_quality" then return "R.best_quality(ctx)" end
       if n.global then return "ctx.tick" end
       local d = n.decl
       if d.k == "input" then return "P_" .. d.port end
@@ -184,8 +217,10 @@ function M.generate(ast, info)
     if k == "prop" then
       op1()
       if n.record then return fmt("R.%s(ctx, %q)", n.record, n.name) end
-      if n.name == "quality" then return fmt("R.squal(%s)", g(n.a)) end
-      return fmt("R.sbase(%s)", g(n.a))
+      local t = n.a.ty.t
+      if t == "recipe" then return fmt("R.rfield(%s, %q)", g(n.a), n.name) end
+      if t == "machine" then return fmt("R.mfield(%s, %q)", g(n.a), n.name) end
+      return fmt("%s(%s)", SIGNAL_PROP[n.name], g(n.a))
     end
     if k == "clause" then
       local saved = acc

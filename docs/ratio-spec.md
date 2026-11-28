@@ -275,6 +275,8 @@ The helpers are wired with `LuaWireConnector.connect_to(target, false, defines.w
 | `ratio/codegen.lua` | Syntax tree to Lua source text |
 | `ratio/runtime.lua` | Bundle operations, built-ins and the op counter: the only things generated code can call |
 | `ratio/builtins.lua` | The built-in catalogue: names, milestones and reference text, shared by the checker and the reference panel |
+| `ratio/resolver.lua` | Signal names, signal order and cached prototype data (recipes, machines, items, quality rolls) |
+| `ratio/probe.lua` | `/ratio-probe`: writes the game data Ratio reads to `script-output/ratio-probe.txt` |
 | `ratio/signals.lua` | The ordered signal table and cached prototype data, built in `on_init` and `on_configuration_changed` |
 | `ratio/entity.lua` | Building, removing and wiring the host and helpers |
 | `ratio/gui.lua` | The editor window |
@@ -404,6 +406,8 @@ Two exceptions to the union rule keep common formulas safe:
 ### 4.3 Signals and quality
 
 A Signal is the API's `SignalID`: a type (item, fluid, virtual, recipe, entity, space-location, asteroid-chunk, quality), a name and, for items, a quality. `#iron-plate` means normal quality. Properties are read with `.`: `sig.quality`, `sig.base` (same signal at normal quality), `sig.stack`, `sig.per_rocket`, `sig.spoil_time`, `sig.kind`.
+
+`sig.kind` is the one value of a small Kind type. It can only be compared, with `==` or `!=`, against one of the kind words `item`, `fluid`, `virtual`, `recipe`, `entity`, `location`, `asteroid` and `quality`: `chest where sig.kind == fluid`. The words are not reserved. They mean a kind only next to a Kind value, so a program can still use `item` as a name. `.stack`, `.per_rocket` and `.spoil_time` are 0 for signals that are not items.
 
 ### 4.4 Coercions
 
@@ -715,7 +719,7 @@ Chests, tanks, train stops and roboports already publish their contents on wires
 | `sig.stack` | Number | Stack size of an item signal | `LuaItemPrototype.stack_size` | ✓ |
 | `stacks(b)` | Bundle | `b each ceil(it / sig.stack)`: slots used | — | — |
 | `logistics.exists` | Bool | The combinator is inside a logistic network's area | `LuaSurface.find_logistic_network_by_position(position, force)` | ✓ |
-| `logistics.contents` | Bundle | Items in the network's storage and provider chests | `LuaLogisticNetwork.get_contents()` | ✓ |
+| `logistics.contents` | Bundle | Items in the network's storage and provider chests, by quality | `LuaLogisticNetwork.get_contents()`, an array of `ItemWithQualityCount` (`name`, `quality`, `count`) | ✓ |
 | `logistics.robots` | Number | All logistic robots in the network | `LuaLogisticNetwork.all_logistic_robots` | ✓ |
 | `logistics.idle_robots` | Number | Robots available for a job | `LuaLogisticNetwork.available_logistic_robots` | ✓ |
 
@@ -732,19 +736,19 @@ warn "Bots under 10% idle" when logistics.exists and free_bots < 0.1
 
 | Built-in | Type | Meaning | Reads | Status |
 | --- | --- | --- | --- | --- |
-| `recipe(s)` | Recipe | The recipe of that name (`#gear` resolves via recipe kind if no item matches) | `prototypes.recipe[name]` | (verify) |
+| `recipe(s)` | Recipe | The recipe with the signal's name (an item, fluid or recipe signal). A literal with no recipe is a compile error; a runtime signal with none, or `none`, gives an empty recipe | `prototypes.recipe[name]` | ✓ |
 | `r.ingredients` | Bundle | Inputs per craft | `LuaRecipePrototype.ingredients` | ✓ |
-| `r.products` | Bundle | Expected outputs per craft, probabilities applied | `LuaRecipePrototype.products` | ✓ |
+| `r.products` | Bundle | Expected outputs per craft: `amount` (or the middle of `amount_min`–`amount_max`) × `independent_probability` × the width of its `shared_probability` band (`max - min`; scrap gives gears for 0–0.2), plus `extra_count_fraction` | `LuaRecipePrototype.products` (`ItemProduct` / `FluidProduct`) | ✓ |
 | `r.time` | Duration | Craft time at crafting speed 1 | `LuaRecipePrototype.energy` (seconds) | ✓ |
-| `machine(s)` | Machine | An entity prototype that crafts | `prototypes.entity[name]` | (verify) |
-| `m.speed` | Number | Crafting speed | `LuaEntityPrototype.get_crafting_speed(quality)` | ✓ |
+| `machine(s)` | Machine | The crafting machine an item places (`item.place_result`), or an entity signal's entity, at the signal's quality. A literal that is not a crafting machine is a compile error | `prototypes.entity[name]` | ✓ |
+| `m.speed` | Number | Crafting speed at the machine's quality | `LuaEntityPrototype.get_crafting_speed(quality)` | ✓ |
 | `m.slots` | Number | Module slots; 0 when the API returns `nil` (no module support) | `LuaEntityPrototype.module_inventory_size` | ✓ |
-| `m.base_prod` | Number | Built-in productivity (foundry 0.5, for example) | `LuaEntityPrototype.effect_receiver.base_effect` | ✓ (`Effect` fields: verify) |
+| `m.base_prod` | Number | Built-in productivity (foundry 0.5, for example) | `LuaEntityPrototype.effect_receiver.base_effect.productivity` | ✓ (a number: foundry, electromagnetic plant and biochamber 0.5, probed) |
 | `machines(r, rate, m, speed:, prod:)` | Number | Fractional machine count to make `rate` of the main product | Computed | — |
 | `inputs_for(r, rate)` | Bundle of Rate | Ingredient rates needed for `rate` of the main product | Computed | — |
 | `output_of(r, n, m, speed:, prod:)` | Bundle of Rate | Product rates of `n` machines | Computed | — |
 
-`speed:` is the total speed bonus from modules and beacons (default 0) and `prod:` the productivity bonus (default 0), both as fractions. The machine count uses the standard formula:
+`speed:` is the total speed bonus from modules and beacons (default 0) and `prod:` the productivity bonus (default 0), both as fractions. The machine's own `base_prod` is added to `prod:`. The main product is the recipe's `main_product`, else the product named like the recipe, else the first product. Productivity is applied to every product; `ignored_by_productivity` is not modelled. The machine count uses the standard formula:
 
 ```latex
 \text{machines} = \frac{\text{rate} \times \text{time}}{\text{amount} \times \text{speed}_m (1 + \text{speed bonus}) \times (1 + \text{productivity})}
@@ -772,6 +776,8 @@ show "Plates/min" plates[#iron-plate] in /min        -- 2400
 
 `smooth` moves `1 - e^(-Δt / w)` of the way from its last value to `x` on each run, where Δt is the game ticks since its last run. After `w` of a constant input it is 63% of the way there. On its first run it returns `x`. Bundle entries that have decayed below 10⁻⁶ are dropped.
 
+`get_flow_count` takes the item as an `ItemWithQualityID` (`{name, quality}`), so each quality is read separately. Without `sample_index` it returns the average over the precision period, "per-minute for all other types" than electric networks; Ratio divides by 3,600 to get its per-tick Rate. Signals other than items and fluids give nothing.
+
 The statistics API is read one item at a time, so `made` and `used` cost 5 ops per signal in `b`. The values in `b` are ignored; only its keys choose which items to read. This replaces draft 1's whole-surface Bundle, which would need about 1,500 API calls a tick.
 
 ```text
@@ -796,7 +802,7 @@ Quality appears in four places:
 | `rank(q)` | Number | Position in the quality chain: 0 for normal, 1 for the next tier, and so on | Counted along `LuaQualityPrototype.next` | ✓ |
 | `next(q)` | Quality | The tier above, capped at the highest unlocked tier | `LuaQualityPrototype.next` | ✓ |
 | `best_quality` | Quality | Highest tier this force has unlocked | `LuaForce.is_quality_unlocked(quality)` | ✓ |
-| `quality_odds(chance, from: q)` | Bundle | Expected share of output at each tier for a given quality chance | Computed from `LuaQualityPrototype.next_probability` ("the probability multiplier of getting the next level") | ✓ (the game's exact roll rule: test in game) |
+| `quality_odds(chance, from: q)` | Bundle | Expected share of output at each tier for a given quality chance (0.248 = 24.8%); `from:` defaults to `normal`. Every tier counts as unlocked | `LuaQualityPrototype.get_roll_chances(quality_effect)`, new in 2.1: "Computes probabilities of rolling various qualities given a quality effect". The game does the roll, so Ratio does not re-implement the rule | ✓ (`quality_effect` equals the chance: 0.1 leaves 0.9 at normal, probed) |
 
 ```text
 input chest = both_in
@@ -1440,7 +1446,7 @@ That is 51 functions and 7 globals. Functions with Bundle arguments apply elemen
 | 2. Language core | Lexer, parser, checker and code generator for `input`, `const`, `let`, `mem`, `out`, `when`, Bundles and clauses; the op counter | The examples in sections 2–8 compile and give the expected outputs in a test map |
 | 3. Editor | GUI frame, Apply and Revert, errors, live values, signal picker, alt-mode text, status (done) | A program can be written and fixed without leaving the game |
 | 4. Time | Temporal built-ins and `every` blocks; the reference panel (section 5.5); compile warnings; the `silo` record, brought forward from milestone 6 because example 4 needs it (done) | Examples 1, 2, 4 and 9 run correctly (done: compiler tests and in game, section 13.6) |
-| 5. Game data | Recipes, machines, quality, stacks, logistics, `made` and `used` | Examples 3, 6, 7 and 10 run correctly |
+| 5. Game data | Recipes, machines, quality, stacks, logistics, `made` and `used`; `/ratio-probe` to read the game data back and `/ratio-buildtest` to build a test factory (done) | Examples 3, 6, 7 and 10 run correctly (done: compiler tests and in game, section 13.6) |
 | 6. Space Age | Test the hub's `set_requests` and the silo's `read_launched` first; then `platform`, recycling built-ins, and `request` only if `set_requests` does not take wire signals | Examples 5 and 8 run correctly on a platform and on Fulgora |
 | 7. Performance | Profiling with 100, 500 and 2,000 combinators; budget defaults; caching | The default budgets keep a 500-combinator test map at 60 UPS on a mid-range PC |
 
@@ -1506,13 +1512,25 @@ The compiler tests (47, including spec examples 1, 2, 4 and 9 tick by tick) pass
 | `every` phases on separate combinators | Work as specified | 9.5 |
 | Reference panel and compile warnings | Panel opens, scrolls and greys later entries; the edge warning shows in yellow | 5.5 |
 
+**Answered in milestone 5 by `/ratio-probe` and the `/ratio-buildtest` factory (2.1.25, Nov 28, 2026)**
+
+| Question | Answer | Spec section |
+| --- | --- | --- |
+| How a quality chance maps to `get_roll_chances` | `quality_effect` equals the chance: 0.1 from normal gives normal 0.9, uncommon 0.09, rare 0.009, and so on. Each tier past the first is 10% (`chain_probability` 0.1); `next_probability` is 1 | 7.5 |
+| `Effect.productivity` | A number. Foundry, electromagnetic plant and biochamber 0.5; other machines have an empty `base_effect` | 7.3 |
+| Crafting speed by quality | Rare is 1.6 × normal (+30% a level) | 7.3 |
+| `get_flow_count` | Takes `{name, quality}` or a plain name; the one-minute value is items per minute (a 1.5/s gear assembler reads 90) | 7.4 |
+| Product amounts | Split outputs use `shared_probability` bands (uranium-235 0.007, scrap gears 0.2); Ratio now applies them | 7.3 |
+| Space Age recipe data | Speed module 3 also takes 1 tungsten carbide | 10 (example 7) |
+| `get_contents`, robot counts, `is_quality_unlocked` | As documented | 7.2, 7.5 |
+
+| Examples 6, 7 and 10 and the `gamedata` read-outs, in the `/ratio-buildtest` factory | All run as specified: the bottleneck names the draining circuits, the upcycler picks rare, the robot-fed mall builds belts then inserters and idles when full, and every read-out matches its expected value | 7.2–7.5, 10 |
+
 **Still to test (milestone noted)**
 
-1. Fields of the `Effect` concept, for `m.base_prod` (milestone 5) (7.3).
-2. The quality roll rule behind `quality_odds` (milestone 5) (7.5).
-3. What the hub's `set_requests` option and the silo's `read_launched` / `launched_signal` do; the docs list them without descriptions (milestone 6) (7.6).
-4. Whether a platform hub accepts an extra manual logistic section, needed only if item 3 rules out wires (milestone 6) (7.6).
-5. The direction-of-travel rule for `platform.progress` and `platform.destination` (milestone 6) (7.6).
+1. What the hub's `set_requests` option and the silo's `read_launched` / `launched_signal` do; the docs list them without descriptions (milestone 6) (7.6).
+2. Whether a platform hub accepts an extra manual logistic section, needed only if item 1 rules out wires (milestone 6) (7.6).
+3. The direction-of-travel rule for `platform.progress` and `platform.destination` (milestone 6) (7.6).
 
 ### 13.7 Roadmap
 

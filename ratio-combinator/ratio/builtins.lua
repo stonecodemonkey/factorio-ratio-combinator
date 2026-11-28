@@ -6,7 +6,7 @@
 -- m: the milestone that brings it.
 local M = {}
 
-M.CURRENT = 4
+M.CURRENT = 5
 
 M.GROUPS = { "Maths", "Aggregates", "Signals and quality", "Temporal", "Game data", "Globals" }
 
@@ -54,7 +54,7 @@ add(G, "prop", "base", "sig.base", 2, "The same signal at normal quality.", "che
 add(G, "prop", "stack", "sig.stack", 5, "Stack size of an item.", "chest each ceil(it / sig.stack)")
 add(G, "prop", "per_rocket", "sig.per_rocket", 5, "Items of this kind per rocket.", "need / sig.per_rocket")
 add(G, "prop", "spoil_time", "sig.spoil_time", 5, "Spoil time of a fresh item (a Duration).", "sig.spoil_time in min")
-add(G, "prop", "kind", "sig.kind", 5, "The signal's kind: item, fluid, virtual, ...", "sig.kind")
+add(G, "prop", "kind", "sig.kind", 5, "The signal's kind, compared with a kind word: item, fluid, virtual, recipe, entity, location, asteroid or quality.", "chest where sig.kind == fluid")
 
 G = "Temporal"
 add(G, "fn", "prev", "prev(x)", 4, "x as it was on the last run. On the first run, x itself.", "prev(stock)")
@@ -89,7 +89,7 @@ add(G, "global", "silo", "silo.exists, silo.ready", 4, "The rocket silo wired di
 add(G, "global", "here", "here", 6, "This surface's location, such as #location:fulgora.", "here == #location:nauvis")
 add(G, "global", "best_quality", "best_quality", 5, "The highest quality this force has unlocked.", "rank(best_quality)")
 add(G, "global", "platform", "platform.at, .moving, ...", 6, "The space platform this combinator is on.", "platform.moving")
-add(G, "global", "logistics", "logistics.contents, ...", 5, "The logistic network this combinator is in.", "logistics.idle_robots")
+add(G, "global", "logistics", "logistics.exists, .contents, .robots, .idle_robots", 5, "The logistic network this combinator is in: whether there is one, its items, and its logistic robots (all, and idle).", "logistics.idle_robots / max(1, logistics.robots)")
 
 M.list = L
 
@@ -103,7 +103,5 @@ function M.later(kind, name)
   if e and e.m > M.CURRENT then return e.m end
 end
 
--- Fields of the record globals that exist so far.
-M.RECORD_FIELDS = { silo = { exists = true, ready = true } }
 
 return M
