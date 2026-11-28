@@ -491,7 +491,8 @@ The editor is a custom GUI frame that replaces the arithmetic combinator window 
 - **Errors:** a label under the source, and the error's line selected in the text box (`select` takes 1-based positions, ✓), such as "Line 4, col 12: cannot emit a Rate. Did you mean `x in /min`?".
 - **Live values:** a side panel listing each `let` and `mem` with its current value, refreshed every 10 ticks while the window is open.
 - **Footer:** estimated cost, measured cost last tick, and status.
-- **Buttons:** Apply (compile and run), Revert (reload the running source), and a reference panel listing every built-in with a one-line example.
+- **Buttons:** Apply (compile and run) and Revert (reload the running source).
+- **Reference panel:** lists every built-in with its arguments, a one-line description and an example, grouped by topic. Built-ins from later milestones are greyed out with the milestone they arrive in. The list is generated from the compiler's own built-in table so it cannot drift. It is not part of milestone 3: it is added once it helps with testing, and each later milestone adds its built-ins' entries.
 
 Edits do nothing until Apply, so a half-typed program never runs. Apply sends a GUI event, which every client processes in the same tick, so multiplayer edits stay in sync.
 
@@ -1419,8 +1420,8 @@ That is 51 functions and 7 globals. Functions with Bundle arguments apply elemen
 | --- | --- | --- |
 | 1. Entity and I/O | Prototypes, helpers and wiring; build, remove, blueprint and paste events; a fixed test program that copies input to output | The "test in game" items in section 13.6 are answered: latency, overflow, `get_signals` timing, `set_slot` in a new game, tags through ghosts, `pcall`. Helpers survive save, load, undo and robot building |
 | 2. Language core | Lexer, parser, checker and code generator for `input`, `const`, `let`, `mem`, `out`, `when`, Bundles and clauses; the op counter | The examples in sections 2–8 compile and give the expected outputs in a test map |
-| 3. Editor | GUI frame, Apply and Revert, errors, live values, signal picker, alt-mode text, status | A program can be written and fixed without leaving the game |
-| 4. Time | Temporal built-ins and `every` blocks | Examples 1, 2, 4 and 9 run correctly |
+| 3. Editor | GUI frame, Apply and Revert, errors, live values, signal picker, alt-mode text, status (done) | A program can be written and fixed without leaving the game |
+| 4. Time | Temporal built-ins and `every` blocks; the reference panel (section 5.5) once it helps with testing | Examples 1, 2, 4 and 9 run correctly |
 | 5. Game data | Recipes, machines, quality, stacks, logistics, `made` and `used` | Examples 3, 6, 7 and 10 run correctly |
 | 6. Space Age | Test the hub's `set_requests` and the silo's `read_launched` first; then `platform`, `silo`, recycling built-ins, and `request` only if `set_requests` does not take wire signals | Examples 5 and 8 run correctly on a platform and on Fulgora |
 | 7. Performance | Profiling with 100, 500 and 2,000 combinators; budget defaults; caching | The default budgets keep a 500-combinator test map at 60 UPS on a mid-range PC |
