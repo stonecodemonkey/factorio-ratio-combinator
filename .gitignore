@@ -5,3 +5,6 @@ __pycache__/
 
 # Release builds
 *.zip
+
+# Release output
+dist/

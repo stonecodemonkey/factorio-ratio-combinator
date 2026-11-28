@@ -1,0 +1,20 @@
+---------------------------------------------------------------------------------------------------
+Version: 1.0.0
+Date: 2026-11-28
+  Major Features:
+    - The Ratio combinator: a programmable combinator that runs Ratio, a small signal-flow language. It has the same footprint, connectors and one-tick latency as a vanilla combinator.
+    - The editor: write a program, press Apply, and watch every let, mem and show value live. A Reference panel lists every built-in function with an example.
+    - A library of 13 ready-made scripts in the editor's Load script list: latch, clock, delay, counter, memory, average, top-up, pick, balance, train limit, cracking, asteroids and Gleba harvest on demand.
+  Features:
+    - Whole-wire maths on bundles, with where, each and by, and the aggregates sum, count, avg, min, max, argmin, argmax, top, bottom, any and all.
+    - Time without clock circuits: prev, delta, rose, fell, changed, since, held, pulse, latch, rate and smooth, plus every blocks for sampled work.
+    - Units that catch mistakes: durations (5s, 2min) and rates (30/s), converted with in.
+    - Game data built in: recipes, machines, production planning, stack sizes, rockets, spoil times, quality odds, production statistics, the logistic network, rocket silos, space platforms and recycling.
+    - Programs travel with blueprints, copy and paste, and cloning.
+    - Alt-mode shows each combinator's first four show lines.
+    - Commands: /ratio-info shows the hovered combinator's program, status and values. /ratio-load loads a library script into it.
+  Info:
+    - Requires Factorio 2.1 and Space Age.
+    - Map settings: an op budget per combinator (default 2,500 a tick) and a total-ops warning (default 25,000).
+    - Map-setting defaults apply to new installs only. If you ran an earlier build of this mod, mod-settings.dat keeps your old values; change them in the main menu under Settings > Mod settings > Map.
+    - The language manual and the full specification are on the homepage.

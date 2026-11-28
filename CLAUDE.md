@@ -8,7 +8,7 @@ A Factorio mod: a programmable combinator that runs Ratio, a small signal-flow l
   - `control.lua` holds the events and commands.
   - `ratio/` holds the compiler, which is pure Lua: lexer, parser, check, codegen, runtime and compiler.
   - `ratio/` also holds the game side: program, wires, entity, gui, display, resolver and space.
-  - The in-game test tools are there too: selftest, probe, probe_space, buildtest, buildtest_space and loadtest.
+  - The in-game test tools are there too: selftest, probe, probe_space, buildtest, buildtest_space, loadtest and showcase. `ratio/devtools.lua` registers their commands and tick hooks, and it is the only file that requires them, so a release can leave them all out.
   - `ratio/library.lua` holds the scripts in the editor's dropdown: practical programs for jobs that are fiddly with vanilla combinators. `ratio/examples.lua` holds the spec's examples, which the tests, the build tests and `/ratio-load` use.
 - `tests/` runs the compiler and runtime outside the game, using a mock resolver.
 - `docs/` holds the spec and its images, the original .docx, and load-test notes.
@@ -54,6 +54,14 @@ The user tests in fresh saves with no factory. Any in-game check that needs a se
 | `/ratio-kit`, `/ratio-load <example>`, `/ratio-info`, `/ratio-set-source` | Test helpers | — |
 
 The test commands change the player's force: they unlock recipes, space platforms and Fulgora. Use them only in test saves. They can also trigger Space Age trigger technologies.
+
+## Releasing
+
+1. Bump `version` in `ratio-combinator/info.json` and add a matching entry at the top of `ratio-combinator/changelog.txt`, in Factorio's changelog format.
+2. Run `python tests/run_tests.py`, then `python tools/package.py`. It writes `dist/ratio-combinator_<version>.zip` and stops on a changelog/version mismatch, a missing thumbnail, a syntax error, or a shipped file that requires a left-out module.
+3. The zip leaves out every test module and replaces `ratio/devtools.lua` with a stub returning `{}`, so a release has no test commands. The stub must not return nil: `require` turns nil into `true`.
+4. Test the zip itself, not the junction: remove the junction, copy the zip into `%APPDATA%\Factorio\mods`, check in a fresh save, then restore the junction.
+5. The user uploads the zip to mods.factorio.com; tag the commit `v<version>` and push.
 
 ## API facts learned the hard way
 

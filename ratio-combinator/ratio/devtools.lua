@@ -1,0 +1,202 @@
+-- Development tools: the test commands (/ratio-selftest, /ratio-probe,
+-- /ratio-buildtest, /ratio-loadtest, /ratio-kit, /ratio-showcase) and the tick
+-- hooks they need. control.lua calls before_tick and after_tick.
+--
+-- Not shipped: tools/package.py replaces this file with a stub that returns
+-- {}, and leaves out every module required below.
+local entity = require("ratio/entity")
+local compiler = require("ratio/compiler")
+local resolver = require("ratio/resolver")
+local library = require("ratio/library")
+local examples = require("ratio/examples")
+local selftest = require("ratio/selftest")
+local probe = require("ratio/probe")
+local probe_space = require("ratio/probe_space")
+local buildtest = require("ratio/buildtest")
+local buildtest_space = require("ratio/buildtest_space")
+local showcase = require("ratio/showcase")
+local loadtest = require("ratio/loadtest")
+
+local safe_call = pcall or function(f, ...) return true, f(...) end
+
+local M = {}
+
+-- The spec's example programs, offered by /ratio-load next to the library.
+M.examples = examples
+
+-- Runs before the programs. Returns the load test's timing token, if any.
+function M.before_tick(e)
+  if storage.selftest then
+    local ok, err = safe_call(selftest.before, e.tick)
+    if not ok then
+      local t = storage.selftest
+      local player = game.get_player(t.player_index)
+      if player then player.print("[Ratio] Self-test aborted: " .. tostring(err)) end
+      selftest.cleanup(t)
+      storage.selftest = nil
+    end
+  end
+  return storage.loadtest and storage.loadtest.stage and loadtest.before_tick()
+end
+
+-- Runs after the programs, so a change a probe makes shows in the next run.
+function M.after_tick(timing, total, writes, over, skipped)
+  if timing then loadtest.after_tick(total, writes, over, skipped) end
+  if storage.space_probe then safe_call(probe_space.tick) end
+  if storage.space_test and storage.space_test.trip then safe_call(buildtest_space.tick) end
+end
+
+commands.add_command("ratio-selftest", "Builds a test rig to your right and measures latency, overflow and more. Add 'keep' to leave the rig.", function(cmd)
+  local player = cmd.player_index and game.get_player(cmd.player_index)
+  if not player then return end
+  selftest.start(player, cmd.parameter == "keep")
+end)
+
+commands.add_command("ratio-probe", "Writes the game data Ratio reads (quality rolls, machines, recipes, statistics) to script-output/ratio-probe.txt. Stand in a logistic network for the full report. /ratio-probe space builds a platform and a silo and tests the hub, the silo and platform travel (script-output/ratio-probe-space.txt). /ratio-probe library compiles every library script against the game's prototypes (script-output/ratio-probe-library.txt).", function(cmd)
+  local player = cmd.player_index and game.get_player(cmd.player_index)
+  if not player then return end
+  if cmd.parameter == "space" then
+    local ok, err = safe_call(probe_space.start, player)
+    if not ok then player.print("[Ratio] Space probe failed: " .. tostring(err)) end
+    return
+  end
+  if cmd.parameter == "library" then
+    -- Compile every library script against the real prototypes.
+    local lines, bad = {}, 0
+    for _, e in ipairs(library) do
+      local prog, err = compiler.compile(e.source, resolver)
+      if not prog then
+        bad = bad + 1
+        lines[#lines + 1] = "ERROR " .. e.name .. ": " .. compiler.format_error(err)
+      else
+        local w = prog.warnings or {}
+        lines[#lines + 1] = "ok    " .. e.name .. (#w > 0 and ("  warnings: " .. table.concat(w, " | ")) or "")
+      end
+    end
+    lines[#lines + 1] = string.format("%d scripts, %d failed", #library, bad)
+    helpers.write_file("ratio-probe-library.txt", table.concat(lines, "\n") .. "\n", false)
+    player.print("[Ratio] Library: " .. lines[#lines] .. ". Details in script-output/ratio-probe-library.txt.")
+    return
+  end
+  local ok, err = safe_call(probe.run, player)
+  if not ok then player.print("[Ratio] Probe failed: " .. tostring(err)) end
+end)
+
+local SPACE_TEST = {
+  space = function(p) buildtest_space.build(p) end,
+  ["space clear"] = function(p) buildtest_space.clear(p) end,
+  travel = function(p) buildtest_space.travel(p) end,
+  deliver = function(p) buildtest_space.deliver(p) end,
+  fill = function(p) buildtest_space.fill(p) end,
+  report = function(p) buildtest_space.report(p) end,
+  ["goto fulgora"] = function(p) buildtest_space.move(p, "fulgora") end,
+  ["goto nauvis"] = function(p) buildtest_space.move(p, "nauvis") end,
+}
+
+commands.add_command("ratio-buildtest", "Builds a powered, stocked test factory to your right for the game-data tests (examples 6, 7 and 10). /ratio-buildtest clear removes it. Space Age tests: space (a platform and a Fulgora station), space clear, travel, deliver, fill, report, goto fulgora, goto nauvis.", function(cmd)
+  local player = cmd.player_index and game.get_player(cmd.player_index)
+  if not player then return end
+  local param = cmd.parameter and cmd.parameter:gsub("^%s+", ""):gsub("%s+$", "") or ""
+  local space_cmd = SPACE_TEST[param]
+  if space_cmd then
+    local ok, err = safe_call(space_cmd, player)
+    if not ok then player.print("[Ratio] /ratio-buildtest " .. param .. " failed: " .. tostring(err)) end
+  elseif param == "clear" then
+    buildtest.clear(player)
+  elseif param == "" then
+    buildtest.build(player)
+  else
+    player.print("[Ratio] Unknown option '" .. param .. "'. Use clear, space, space clear, travel, deliver, fill, report, goto fulgora or goto nauvis.")
+  end
+end)
+
+-- Test kit for the robot-ghost test (spec 13.6). A mod command, so unlike /c
+-- it does not disable achievements.
+local KIT_EQUIPMENT = {
+  { "fusion-reactor-equipment", 2 },
+  { "exoskeleton-equipment", 4 },
+  { "personal-roboport-mk2-equipment", 4 },
+  { "battery-mk3-equipment", 8 },
+}
+-- The armor, equipment and robots are legendary. Ratio combinators stay normal:
+-- a legendary one would read as #ratio-combinator@legendary in chests.
+local KIT_QUALITY = "legendary"
+local KIT_ITEMS = {
+  { "construction-robot", 100, KIT_QUALITY },
+  { entity.HOST, 10 },
+  { "constant-combinator", 5 },
+  { "blueprint", 1 },
+}
+
+commands.add_command("ratio-loadtest", "Performance test (milestone 7): /ratio-loadtest run measures 100, 500 and 2000 combinators and each program kind; /ratio-loadtest <count> [mixed|idle|small|medium|temporal|heavy|every|pass] measures one grid; /ratio-loadtest clear removes it. Results: script-output/ratio-loadtest.txt.", function(cmd)
+  local player = cmd.player_index and game.get_player(cmd.player_index)
+  if not player then return end
+  local ok, err = safe_call(loadtest.command, player, cmd.parameter)
+  if not ok then player.print("[Ratio] Load test failed: " .. tostring(err)) end
+end)
+
+-- Gives the test kit; used by /ratio-kit and /ratio-showcase.
+local function give_kit(player)
+  if not player.character then
+    player.print("[Ratio] You need a character for the kit. Leave remote view or the map editor first.")
+    return
+  end
+
+  -- Wear the armor if the armor slot is free; otherwise it goes in the main inventory.
+  local armor_inv = player.get_inventory(defines.inventory.character_armor)
+  local main = player.get_inventory(defines.inventory.character_main)
+  local armor, worn = nil, false
+  if armor_inv and armor_inv.is_empty() then
+    armor_inv.insert({ name = "mech-armor", quality = KIT_QUALITY })
+    armor, worn = armor_inv[1], true
+  elseif main.insert({ name = "mech-armor", quality = KIT_QUALITY }) > 0 then
+    armor = main.find_item_stack("mech-armor")
+  end
+  if not (armor and armor.valid_for_read) then
+    player.print("[Ratio] No room for the armor.")
+    return
+  end
+  local grid = armor.grid or armor.create_grid()
+  local placed, wanted = 0, 0
+  for _, eq in ipairs(KIT_EQUIPMENT) do
+    for _ = 1, eq[2] do
+      wanted = wanted + 1
+      if grid.put({ name = eq[1], quality = KIT_QUALITY }) then placed = placed + 1 end
+    end
+  end
+
+  local missing = {}
+  for _, it in ipairs(KIT_ITEMS) do
+    local got = player.insert({ name = it[1], count = it[2], quality = it[3] or "normal" })
+    if got < it[2] then missing[#missing + 1] = it[1] .. " x" .. (it[2] - got) end
+  end
+
+  -- Very fast robots for test saves. Robots have no speed cap and the research
+  -- is infinite, so this is simply high: +5000% speed (51x). A robot uses
+  -- energy per tile, so the battery gets the same boost to keep its range.
+  -- Only ever raised, so research above this is kept.
+  local force = player.force
+  force.worker_robots_speed_modifier = math.max(force.worker_robots_speed_modifier, 50)
+  force.worker_robots_battery_modifier = math.max(force.worker_robots_battery_modifier, 50)
+
+  player.print(string.format("[Ratio] Kit given: legendary mech armor (%d of %d legendary equipment fitted)%s, 100 legendary construction robots, 10 Ratio combinators, 5 constant combinators, a blueprint. Robots are 51x faster.",
+    placed, wanted, worn and ", worn" or " in your inventory"))
+  if #missing > 0 then player.print("[Ratio] No room for: " .. table.concat(missing, ", ")) end
+end
+
+commands.add_command("ratio-kit", "Gives you a mech armor with fusion reactors, roboports, exoskeletons and batteries, plus robots and Ratio combinators for testing.", function(cmd)
+  local player = cmd.player_index and game.get_player(cmd.player_index)
+  if not player then return end
+  give_kit(player)
+end)
+
+commands.add_command("ratio-showcase", "Builds six scenes for screenshots to your right, on concrete with brick borders, and gives you the test kit. /ratio-showcase clear removes them. Notes: script-output/ratio-showcase.txt.", function(cmd)
+  local player = cmd.player_index and game.get_player(cmd.player_index)
+  if not player then return end
+  local ok, err
+  if cmd.parameter == "clear" then ok, err = safe_call(showcase.clear, player)
+  else ok, err = safe_call(showcase.build, player, give_kit) end
+  if not ok then player.print("[Ratio] Showcase failed: " .. tostring(err)) end
+end)
+
+return M

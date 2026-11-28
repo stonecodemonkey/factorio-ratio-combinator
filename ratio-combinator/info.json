@@ -1,12 +1,13 @@
 {
   "name": "ratio-combinator",
-  "version": "0.7.0",
+  "version": "1.0.0",
   "title": "Ratio Combinator",
-  "author": "Brian",
+  "author": "stonecodemonkey",
+  "homepage": "https://github.com/stonecodemonkey/factorio-ratio-combinator",
   "factorio_version": "2.1",
   "dependencies": [
     "base >= 2.1",
     "space-age >= 2.1"
   ],
-  "description": "A programmable combinator that runs Ratio, a small signal-flow language. Milestone 5 build: language core, in-game editor, time, and game data (recipes, machines, quality, logistics, statistics)."
+  "description": "A programmable combinator that runs Ratio, a small signal-flow language. Write a few lines instead of chaining combinators: latches, timers, counters and filters, whole-wire maths, and the game's own data (recipes, quality, spoil times, platforms). Same footprint, connectors and one-tick latency as a vanilla combinator. Comes with 13 ready-made scripts."
 }
