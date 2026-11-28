@@ -274,6 +274,7 @@ The helpers are wired with `LuaWireConnector.connect_to(target, false, defines.w
 | `ratio/check.lua` | Name resolution, signal lookup, types and units, cycle check, cost estimate |
 | `ratio/codegen.lua` | Syntax tree to Lua source text |
 | `ratio/runtime.lua` | Bundle operations, built-ins and the op counter: the only things generated code can call |
+| `ratio/builtins.lua` | The built-in catalogue: names, milestones and reference text, shared by the checker and the reference panel |
 | `ratio/signals.lua` | The ordered signal table and cached prototype data, built in `on_init` and `on_configuration_changed` |
 | `ratio/entity.lua` | Building, removing and wiring the host and helpers |
 | `ratio/gui.lua` | The editor window |
@@ -311,6 +312,8 @@ storage.combinators[unit_number] = {
   mem        = { ... },       -- mem cells by name
   hidden     = { ... },       -- temporal state by call-site index
   held       = { ... },       -- every-block outputs by block index
+  state_source = "...",       -- the source that hidden and held belong to
+  silo       = silo_entity,   -- cached silo wired to the input, re-found once a second
   last_out   = { red = {...}, green = {...} },  -- for changed-slot writes
 }
 storage.order = { ... }       -- unit_numbers in run order
@@ -319,6 +322,8 @@ storage.order = { ... }       -- unit_numbers in run order
 The random generator is seeded from a hash of the unit number, not the unit number itself. The docs warn that "seeds that are close together will produce similar results" and that seeds 0 to 341 give the same results.
 
 Compiled programs are Lua functions, which `storage` cannot hold, so they live in a module-level cache keyed by unit number and are rebuilt on load.
+
+A run reads `hidden` and `held` and writes its changes to separate tables. The mod copies those changes in only when the run commits, so an over-budget run leaves temporal state untouched, like `mem`. `hidden` and `held` are reset when `source` differs from `state_source` (an edit) and on `on_configuration_changed`, because a new mod version may number call sites differently.
 
 ### 3.5 Compiler pipeline
 
@@ -492,7 +497,8 @@ The editor is a custom GUI frame that replaces the arithmetic combinator window 
 - **Live values:** a side panel listing each `let` and `mem` with its current value, refreshed every 10 ticks while the window is open.
 - **Footer:** estimated cost, measured cost last tick, and status.
 - **Buttons:** Apply (compile and run) and Revert (reload the running source).
-- **Reference panel:** lists every built-in with its arguments, a one-line description and an example, grouped by topic. Built-ins from later milestones are greyed out with the milestone they arrive in. The list is generated from the compiler's own built-in table so it cannot drift. It is not part of milestone 3: it is added once it helps with testing, and each later milestone adds its built-ins' entries.
+- **Reference panel:** a Reference button switches the side panel between live values and a list of every built-in with its arguments, a one-line description and an example (in the tooltip), grouped by topic. Built-ins from later milestones are greyed out with the milestone they arrive in. The list is drawn from `ratio/builtins.lua`, the same table the checker uses for its "arrives in milestone N" errors, and a test fails if the two disagree. Added in milestone 4.
+- **Warnings:** compile warnings, such as an edge built-in inside an `every` block (section 2.8), are shown in yellow under the source and printed by `/ratio-info`.
 
 Edits do nothing until Apply, so a half-typed program never runs. Apply sends a GUI event, which every client processes in the same tick, so multiplayer edits stay in sync.
 
@@ -762,7 +768,9 @@ show "Plates/min" plates[#iron-plate] in /min        -- 2400
 | `made(b)` | Bundle of Rate | This surface's production over the last minute, for each signal in `b` | `LuaForce.get_item_production_statistics(surface)`, then `LuaFlowStatistics.get_flow_count{name, category = "input", precision_index = defines.flow_precision_index.one_minute}` | ✓ |
 | `used(b)` | Bundle of Rate | This surface's consumption over the last minute, for each signal in `b` | As `made`, with `category = "output"`; fluids use `get_fluid_production_statistics` | ✓ ("`output` describes the item consumption numbers") |
 
-`rate` keeps a fixed 8-sample ring buffer per call site, taken every `w / 8`, so its memory is constant whatever the window.
+`rate` keeps a fixed 8-sample ring buffer per call site, taken every `w / 8`, so its memory is constant whatever the window. It compares the current value with the oldest sample, which is between 7/8 `w` and `w` old once the buffer is full, and with the oldest so far before that. On its first run it returns 0. The window must be a constant Duration. `x` must be a Number or a Bundle of Numbers, and the result is a Rate or a Bundle of Rates.
+
+`smooth` moves `1 - e^(-Δt / w)` of the way from its last value to `x` on each run, where Δt is the game ticks since its last run. After `w` of a constant input it is 63% of the way there. On its first run it returns `x`. Bundle entries that have decayed below 10⁻⁶ are dropped.
 
 The statistics API is read one item at a time, so `made` and `used` cost 5 ops per signal in `b`. The values in `b` are ignored; only its keys choose which items to read. This replaces draft 1's whole-surface Bundle, which would need about 1,500 API calls a tick.
 
@@ -808,8 +816,8 @@ let totals  = chest by sig.base                  -- quality-blind totals per ite
 | `platform.moving` | Bool | In transit between locations | `space_connection ~= nil` | ✓ |
 | `platform.progress` | Number | Fraction of the current trip done, 0 to 1 | `LuaSpacePlatform.distance`, where "0 being `from` and 1 being `to`"; flipped to `1 - distance` when travelling from `to` to `from` | ✓ |
 | `platform.speed` | Number | Current speed, in the API's units | `LuaSpacePlatform.speed` | ✓ (units undocumented) |
-| `silo.exists` | Bool | A rocket silo is wired directly to this combinator's input | The input connectors' `real_connections`, then each `target.owner` | ✓ |
-| `silo.ready` | Bool | That silo has a rocket ready to launch ("The rocket launch can be started by the player") | `LuaEntity.rocket_silo_status == defines.rocket_silo_status.rocket_ready` | ✓ |
+| `silo.exists` | Bool | A rocket silo is wired directly to this combinator's input | The input connectors' `real_connections`, then each `target.owner`; looked up once a second and cached | ✓ (tested in game, milestone 4) |
+| `silo.ready` | Bool | That silo has a rocket ready to launch ("The rocket launch can be started by the player") | `LuaEntity.rocket_silo_status == defines.rocket_silo_status.rocket_ready` | ✓ (tested in game, milestone 4) |
 | `sig.per_rocket` | Number | Items of this type per rocket | `prototypes.utility_constants.default_rocket_lift_weight` ÷ `LuaItemPrototype.weight` | ✓ |
 | `rockets_for(b)` | Number | Launches needed to send Bundle `b`, rounded up per item | Computed | — |
 | `sig.spoil_time` | Duration | Spoil time of a fresh item; 0 if it does not spoil | `LuaItemPrototype.get_spoil_ticks(quality)` | ✓ |
@@ -958,8 +966,8 @@ This is the one place where Ratio is wordier than a combinator. The rule is kept
 | --- | --- | --- |
 | `now` | Duration | Time since the game started. `tick` is the same value as a Number (`game.tick`) |
 | `since(c)` | Duration | Time since `c` was last true (0 while it is true; time since the program started if never true) |
-| `held(c, d)` | Bool | `c` has been true continuously for at least `d` |
-| `pulse(d)` | Bool | True for one tick every `d` |
+| `held(c, d)` | Bool | `c` has been true continuously for at least `d`: if `c` became true at tick *T*, true from tick *T* + `d` |
+| `pulse(d)` | Bool | True for one tick every `d`, starting `d` after the program starts. The pulses stay on that grid even when the call runs less often (inside an `every` block): it fires on the first run at or after each grid point |
 
 ```text
 input tank = both_in
@@ -978,7 +986,7 @@ out #P = 1 when pulse(10min)                 -- a 1-tick pulse every 10 minutes
 | `rose(c)` | Bool | `c` is true now and was false last tick |
 | `fell(c)` | Bool | `c` is false now and was true last tick |
 | `changed(x)` | Bool | `x != prev(x)`; for Bundles, any entry differs |
-| `latch(on: a, off: b)` | Bool | SR latch: becomes true when `a`, false when `b`. If both are true, `off` wins |
+| `latch(on: a, off: b)` | Bool | SR latch: becomes true when `a`, false when `b`. If both are true, `off` wins. The result includes this tick's `a` and `b`. `latch(a, b)` is the same |
 | `rate(x, w)`, `smooth(x, w)` | see 7.4 | Windowed rate and moving average |
 
 Every call site has its own hidden cell. `rose(x > 5)` written on two lines keeps two separate histories that hold the same value.
@@ -1000,6 +1008,8 @@ On the first tick after the program is built or edited, `prev` returns the curre
 
 Temporal built-ins count elapsed time with `game.tick`, not with the number of runs, so `held(c, 30s)` still means 30 seconds after a tick in which the program was over budget.
 
+**No skipped updates.** A temporal call updates its history every time its scope runs, even when a guard, a `when` block, an `if` branch or an `and` / `or` would not use its value (section 13.2, rule 8). The compiler moves temporal calls in actions ahead of all guards, and `and` / `or` evaluate both sides when the right side contains a temporal call. Without this, `out #R = 1 when on and rose(x)` would miss a rise that happened while `on` was false, and fire later on stale history.
+
 ### 9.5 Sampled blocks
 
 `every d:` runs its contents only once every `d`, and holds their results in between:
@@ -1011,6 +1021,14 @@ every 1s:
 ```
 
 Each entity's phase within the period is its `unit_number` modulo the period in ticks, so a thousand combinators with `every 1s` spread their work across all 60 ticks instead of spiking on one. The phase never changes and every client computes the same one. Temporal built-ins inside an `every` block see the block's sample rate: `prev` inside `every 1s` means one second ago.
+
+The rules in detail:
+
+- A block also fires on the first run after the program is built or edited, so its values exist from the start. It fires again if a whole period passes without a committed sample, for example after an over-budget tick.
+- A `let` inside a block is a program-wide name. Outside the samples it holds the value from the last one, so other lines can read it every tick.
+- The block's `out`, `show` and `alert` lines are held between samples. Its `mem` updates run only on samples, so `n += 1` inside `every 1s` counts seconds.
+- The period is a constant Duration of 2t to 1h, in whole ticks (rule 7 in section 6.6). Blocks cannot be nested, and only `let` can be declared inside one.
+- `rose`, `fell` or `changed` inside a block gives a compile warning (section 2.8): they only compare one sample with the previous one.
 
 ### 9.6 Memory limits
 
@@ -1421,9 +1439,9 @@ That is 51 functions and 7 globals. Functions with Bundle arguments apply elemen
 | 1. Entity and I/O | Prototypes, helpers and wiring; build, remove, blueprint and paste events; a fixed test program that copies input to output | The "test in game" items in section 13.6 are answered: latency, overflow, `get_signals` timing, `set_slot` in a new game, tags through ghosts, `pcall`. Helpers survive save, load, undo and robot building |
 | 2. Language core | Lexer, parser, checker and code generator for `input`, `const`, `let`, `mem`, `out`, `when`, Bundles and clauses; the op counter | The examples in sections 2–8 compile and give the expected outputs in a test map |
 | 3. Editor | GUI frame, Apply and Revert, errors, live values, signal picker, alt-mode text, status (done) | A program can be written and fixed without leaving the game |
-| 4. Time | Temporal built-ins and `every` blocks; the reference panel (section 5.5) once it helps with testing | Examples 1, 2, 4 and 9 run correctly |
+| 4. Time | Temporal built-ins and `every` blocks; the reference panel (section 5.5); compile warnings; the `silo` record, brought forward from milestone 6 because example 4 needs it (done) | Examples 1, 2, 4 and 9 run correctly (done: compiler tests and in game, section 13.6) |
 | 5. Game data | Recipes, machines, quality, stacks, logistics, `made` and `used` | Examples 3, 6, 7 and 10 run correctly |
-| 6. Space Age | Test the hub's `set_requests` and the silo's `read_launched` first; then `platform`, `silo`, recycling built-ins, and `request` only if `set_requests` does not take wire signals | Examples 5 and 8 run correctly on a platform and on Fulgora |
+| 6. Space Age | Test the hub's `set_requests` and the silo's `read_launched` first; then `platform`, recycling built-ins, and `request` only if `set_requests` does not take wire signals | Examples 5 and 8 run correctly on a platform and on Fulgora |
 | 7. Performance | Profiling with 100, 500 and 2,000 combinators; budget defaults; caching | The default budgets keep a 500-combinator test map at 60 UPS on a mid-range PC |
 
 Unit tests for the compiler can run outside the game in a plain Lua 5.2 interpreter, because the lexer, parser, checker and code generator do not call the game API.
@@ -1475,6 +1493,18 @@ The API docs were checked on Nov 27, 2026. Each item below either has an answer 
 | --- | --- | --- |
 | Tags through `on_robot_built_entity` | Arrive: a ghost built by construction robots keeps its program | 3.3 |
 | `text-box.select(start, end)` indexing | 1-based character positions, end inclusive: selecting a line's first to last character highlights exactly that line | 5.5 |
+
+**Answered in milestone 4 (tested on 2.1.25, Nov 28, 2026)**
+
+The compiler tests (47, including spec examples 1, 2, 4 and 9 tick by tick) pass, and these checks in the game passed:
+
+| Question | Answer | Spec section |
+| --- | --- | --- |
+| Example `timers`: pulse, `held`, latch, `since` and the every-block sample | Behave as specified | 9.3–9.5 |
+| Temporal state across save and load, and after Apply | Kept across save and load; reset by Apply | 3.4 |
+| `silo.exists` / `silo.ready` through the input's `real_connections` | Finds a silo wired directly to the input; example 4 runs | 7.6 |
+| `every` phases on separate combinators | Work as specified | 9.5 |
+| Reference panel and compile warnings | Panel opens, scrolls and greys later entries; the edge warning shows in yellow | 5.5 |
 
 **Still to test (milestone noted)**
 

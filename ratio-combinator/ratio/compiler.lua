@@ -9,6 +9,8 @@ local M = {}
 
 M.MAX_BYTES = 8192
 M.MAX_LINES = 200
+M.MIN_PERIOD = 2        -- ticks
+M.MAX_PERIOD = 216000   -- 1h
 
 -- Returns a program table, or nil and an error { line, col, msg }.
 -- program.run(ctx) returns true when the tick committed, false when over budget.
@@ -38,10 +40,22 @@ function M.compile(source, resolver)
   if not chunk then
     return nil, { line = 0, col = 0, msg = "internal code generation error: " .. tostring(load_err) }
   end
-  local ok2, run = pcall(chunk)
+  local ok2, run, periods = pcall(chunk)
   if not ok2 then
     return nil, { line = 0, col = 0, msg = "error while computing consts: " .. tostring(run) }
   end
+  -- Spec 6.6 rule 7: every takes 2t to 1h, in whole ticks.
+  for b, s in ipairs(result.info.everys) do
+    local p = periods[b]
+    if p ~= math.floor(p) then
+      return nil, { line = s.line, col = s.col, msg = "the every period must be a whole number of ticks (1s is 60t)" }
+    end
+    if p < M.MIN_PERIOD or p > M.MAX_PERIOD then
+      return nil, { line = s.line, col = s.col, msg = "the every period must be between 2t and 1h" }
+    end
+  end
+  local warnings = {}
+  for i, w in ipairs(result.info.warnings) do warnings[i] = M.format_error(w) end
   -- Names and display kinds of lets (in the order ctx.watch fills) and mems.
   local lets, mems = {}, {}
   for i, d in ipairs(result.info.lets) do
@@ -57,6 +71,10 @@ function M.compile(source, resolver)
     mem_sigs = result.info.mem_sigs,
     estimate = result.info.est,
     uses_random = result.info.uses_random,
+    uses_silo = result.info.uses_silo,
+    sites = result.info.sites,
+    periods = periods,
+    warnings = warnings,
     code = result.code,
   }
 end

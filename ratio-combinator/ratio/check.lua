@@ -2,6 +2,7 @@
 -- Annotates the syntax tree for the code generator. Errors are raised as
 -- { line, col, msg } tables; checking stops at the first one.
 local TICKS = require("ratio/lexer").TICKS
+local builtins = require("ratio/builtins")
 
 local M = {}
 
@@ -49,16 +50,10 @@ local function as_num(ty)
 end
 local function shape(ty, el) if ty.t == "bundle" then return bundle(el) end return el end
 
--- Built-ins that belong to later milestones.
-local LATER = {
-  prev = 4, delta = 4, rose = 4, fell = 4, changed = 4, since = 4, held = 4, pulse = 4, latch = 4,
-  rate = 4, smooth = 4,
-  recipe = 5, machine = 5, machines = 5, inputs_for = 5, output_of = 5, recycle = 5, self_recycles = 5,
-  rockets_for = 5, quality_odds = 5, made = 5, used = 5, stacks = 5,
-}
-local LATER_GLOBALS = { logistics = 5, best_quality = 5, here = 6, platform = 6, silo = 6 }
-local LATER_PROPS = { stack = 5, per_rocket = 5, spoil_time = 5, kind = 5 }
+-- Built-ins that belong to later milestones come from the catalogue.
+local function later(kind, name) return builtins.later(kind, name) end
 local GLOBALS = { tick = N, now = DUR }
+local RECORDS = { silo = { exists = BOOL, ready = BOOL } }
 
 local function arith_dim(op, a, b)
   if op == "+" or op == "-" then return a == b and a or nil end
@@ -243,20 +238,104 @@ RAW.quality = function(node, env)
   return QUAL
 end
 
+-- Temporal built-ins (spec 9.3, 9.4, 7.4). Each call site keeps its own hidden
+-- state, so these are checked with the call-site rules in check_inner.
+local T = {}
+local function want_bool(node, tys, i)
+  if tys[i].t ~= "bool" then
+    fail(node.args[i], "'" .. node.name .. "' needs a single Bool here (a condition such as x > 5), not a " .. tname(tys[i]))
+  end
+end
+T.prev = function(node, tys) nargs(node, tys, 1); return tys[1] end
+T.delta = function(node, tys)
+  nargs(node, tys, 1)
+  want_numeric(node, tys, 1)
+  return as_num(tys[1])
+end
+local function edge(node, tys) nargs(node, tys, 1); want_bool(node, tys, 1); return BOOL end
+T.rose, T.fell = edge, edge
+T.changed = function(node, tys) nargs(node, tys, 1); return BOOL end
+T.since = function(node, tys) nargs(node, tys, 1); want_bool(node, tys, 1); return DUR end
+T.held = function(node, tys)
+  nargs(node, tys, 2)
+  want_bool(node, tys, 1)
+  want_scalar(node, tys, 2, "t")
+  return BOOL
+end
+T.pulse = function(node, tys) nargs(node, tys, 1); want_scalar(node, tys, 1, "t"); return BOOL end
+T.latch = function(node, tys)
+  nargs(node, tys, 2)
+  want_bool(node, tys, 1)
+  want_bool(node, tys, 2)
+  return BOOL
+end
+T.rate = function(node, tys)
+  nargs(node, tys, 2)
+  want_numeric(node, tys, 1)
+  if numdim(el_of(tys[1])) ~= "n" then
+    fail(node.args[1], "'rate' measures how fast a count changes, so it needs a Number or a Bundle of Numbers, not a " .. tname(tys[1]))
+  end
+  want_scalar(node, tys, 2, "t")
+  return shape(tys[1], num("r"))
+end
+T.smooth = function(node, tys)
+  nargs(node, tys, 2)
+  want_numeric(node, tys, 1)
+  want_scalar(node, tys, 2, "t")
+  return as_num(tys[1])
+end
+-- Edge detectors can miss a short pulse when they only run once per every-block sample.
+local EDGE = { rose = true, fell = true, changed = true }
+M.MAX_SITES = 64
+
 local function is_builtin_name(name)
-  return B[name] or RAW[name] or GLOBALS[name] or LATER[name] or LATER_GLOBALS[name]
+  return B[name] or RAW[name] or T[name] or GLOBALS[name] or RECORDS[name]
+    or builtins.by_kind.fn[name] or builtins.by_kind.global[name]
+end
+
+-- Names the checker implements, for the catalogue consistency test.
+function M.implemented(kind, name)
+  if kind == "fn" then return (B[name] or RAW[name] or T[name]) ~= nil end
+  if kind == "global" then return (GLOBALS[name] or RECORDS[name]) ~= nil end
+  if kind == "prop" then return name == "quality" or name == "base" end
+  return false
+end
+
+-- Every function the checker implements, sorted.
+function M.function_names()
+  local names = {}
+  for _, t in ipairs({ B, RAW, T }) do
+    for name in pairs(t) do names[#names + 1] = name end
+  end
+  table.sort(names)
+  return names
 end
 
 ---------------------------------------------------------------------------
 -- The checker
 ---------------------------------------------------------------------------
 function M.check(ast, res)
-  local info = { lets = {}, consts = {}, mems = {}, mem_sigs = {}, ports = {}, updates = {}, uses_random = false, est = 0 }
+  local info = {
+    lets = {}, consts = {}, mems = {}, mem_sigs = {}, ports = {}, updates = {}, uses_random = false, est = 0,
+    sites = 0, everys = {}, warnings = {}, uses_silo = false,
+  }
   local env = { info = info, res = res }
   local decls, ndecls = {}, 0
   local busy = {}
   local mult = 1
   local ex
+
+  -- Literals, consts and arithmetic on them: values known before the program runs.
+  local function is_constant(n)
+    if n.k == "num" then return true end
+    if n.k == "name" then
+      local d = decls[n.name]
+      return d ~= nil and d.k == "const"
+    end
+    if n.k == "bin" then return is_constant(n.a) and is_constant(n.b) end
+    if n.k == "un" or n.k == "conv" then return is_constant(n.a) end
+    return false
+  end
 
   local function unify(a, b, node, what)
     if a.t == "bundle" and b.t == "bundle" then
@@ -282,7 +361,7 @@ function M.check(ast, res)
     busy[name] = true
     local saved = mult
     mult = 1
-    local ty = ex(d.expr, { const = d.k ~= "let", what = d.k })
+    local ty = ex(d.expr, { const = d.k ~= "let", what = d.k, every = d.every })
     mult = saved
     if d.k == "mem" and ty.t == "bundle" and ty.el.empty then ty = bundle(N) end
     if d.k == "mem" and (ty.t == "bundle" and ty.el.t == "bool") then ty = bundle(N) end
@@ -355,8 +434,16 @@ function M.check(ast, res)
           n.global = n.name
           return GLOBALS[n.name]
         end
-        if LATER_GLOBALS[n.name] then fail(n, "'" .. n.name .. "' arrives in milestone " .. LATER_GLOBALS[n.name]) end
-        if B[n.name] or RAW[n.name] or LATER[n.name] then fail(n, "'" .. n.name .. "' is a function; call it with ( )") end
+        if later("global", n.name) then fail(n, "'" .. n.name .. "' arrives in milestone " .. later("global", n.name)) end
+        if RECORDS[n.name] then
+          local fields = {}
+          for f in pairs(RECORDS[n.name]) do fields[#fields + 1] = n.name .. "." .. f end
+          table.sort(fields)
+          fail(n, "'" .. n.name .. "' is a record; read one of its fields: " .. table.concat(fields, ", "))
+        end
+        if B[n.name] or RAW[n.name] or T[n.name] or builtins.by_kind.fn[n.name] then
+          fail(n, "'" .. n.name .. "' is a function; call it with ( )")
+        end
         fail(n, "unknown name '" .. n.name .. "'")
       end
       if scope.const and d.k ~= "const" then
@@ -369,7 +456,46 @@ function M.check(ast, res)
     if k == "call" then
       local name = n.name
       if decls[name] then fail(n, "'" .. name .. "' is a name in this program, not a function") end
-      if LATER[name] then fail(n, "'" .. name .. "' arrives in milestone " .. LATER[name]) end
+      if later("fn", name) then fail(n, "'" .. name .. "' arrives in milestone " .. later("fn", name)) end
+      if T[name] then
+        if scope.it then
+          fail(n, "'" .. name .. "' cannot be used inside where, each or by: each call keeps its own history, so it cannot run once per signal. Compute it in a let first")
+        end
+        if scope.const then
+          fail(n, "'" .. name .. "' cannot be used in a const, a mem's starting value or an every period: those are computed once, before the program runs")
+        end
+        if name == "latch" then
+          if next(n.named) then
+            if #n.args > 0 then fail(n, "write latch(on: a, off: b) or latch(a, b), not a mix") end
+            for k in pairs(n.named) do
+              if k ~= "on" and k ~= "off" then fail(n, "'latch' takes the named arguments on: and off:, not " .. k .. ":") end
+            end
+            if not (n.named.on and n.named.off) then fail(n, "'latch' needs both on: and off:") end
+            n.args = { n.named.on, n.named.off }
+            n.named = {}
+          end
+        elseif next(n.named) then
+          fail(n, "'" .. name .. "' takes no named arguments")
+        end
+        local tys = {}
+        for i, a in ipairs(n.args) do tys[i] = ex(a, scope) end
+        local ty = T[name](n, tys)
+        if name == "rate" and not is_constant(n.args[2]) then
+          fail(n.args[2], "the window of 'rate' must be a constant Duration, such as 1min or a const")
+        end
+        info.sites = info.sites + 1
+        if info.sites > M.MAX_SITES then
+          fail(n, "a program can have at most " .. M.MAX_SITES .. " temporal calls (prev, rose, held, rate, ...)")
+        end
+        n.site = info.sites
+        if scope.every and EDGE[name] then
+          info.warnings[#info.warnings + 1] = {
+            line = n.line, col = n.col,
+            msg = "'" .. name .. "' inside an every block only looks once per sample, so changes between samples are missed",
+          }
+        end
+        return ty
+      end
       if next(n.named) then fail(n, "'" .. name .. "' takes no named arguments") end
       if RAW[name] then return RAW[name](n, env) end
       local b = B[name]
@@ -473,11 +599,19 @@ function M.check(ast, res)
       return plain(ta.el)
     end
     if k == "prop" then
+      local rec = n.a.k == "name" and not decls[n.a.name] and RECORDS[n.a.name]
+      if rec then
+        if scope.const then fail(n, "a const or a mem's starting value cannot use '" .. n.a.name .. "'") end
+        if not rec[n.name] then fail(n, "'" .. n.a.name .. "' has no field '" .. n.name .. "'") end
+        n.record = n.a.name
+        info.uses_silo = info.uses_silo or n.record == "silo"
+        return rec[n.name]
+      end
       local ta = ex(n.a, scope)
       if ta.t == "signal" then
         if n.name == "quality" then return QUAL end
         if n.name == "base" then return SIGNAL end
-        if LATER_PROPS[n.name] then fail(n, "'." .. n.name .. "' arrives in milestone " .. LATER_PROPS[n.name]) end
+        if later("prop", n.name) then fail(n, "'." .. n.name .. "' arrives in milestone " .. later("prop", n.name)) end
         fail(n, "'." .. n.name .. "' is not a property of a Signal")
       end
       fail(n, "'." .. n.name .. "' needs a Signal on its left, not a " .. tname(ta))
@@ -509,8 +643,11 @@ function M.check(ast, res)
   end
 
   ex = function(n, scope)
+    local sites = info.sites
     local ty = check_inner(n, scope)
     n.ty = ty
+    -- Contains a temporal call: and/or around it must not short-circuit (spec 6.5).
+    if info.sites > sites then n.has_t = true end
     info.est = info.est + (ty.t == "bundle" and 30 or 1) * mult
     return ty
   end
@@ -592,18 +729,45 @@ function M.check(ast, res)
       for _, b in ipairs(s.body) do check_stmt(b, scope) end
     elseif k == "request" then
       fail(s, "'request' arrives in milestone 6")
+    elseif k == "every" then
+      -- Spec 9.5, 6.6 rule 7: a constant Duration; its range is checked once
+      -- the consts are computed (compiler.lua).
+      if not is_constant(s.period) then
+        fail(s.period, "the every period must be a constant Duration, such as 1s, 10t or a const")
+      end
+      local ty = ex(s.period, { const = true })
+      if not (ty.t == "num" and ty.dim == "t") then
+        fail(s.period, "every needs a Duration, such as 1s or 10t, not a " .. tname(ty))
+      end
+      local inner = { every = s }
+      for _, b in ipairs(s.body) do
+        if b.k == "let" then decl_type(b.name, b) else check_stmt(b, inner) end
+      end
     else
       fail(s, "internal: unknown statement " .. tostring(k))
     end
   end
 
+  local function declare(s)
+    if decls[s.name] then fail(s, "'" .. s.name .. "' is already declared on line " .. decls[s.name].line) end
+    if is_builtin_name(s.name) then fail(s, "'" .. s.name .. "' is a built-in name; choose another") end
+    decls[s.name] = s
+    ndecls = ndecls + 1
+  end
   for _, s in ipairs(ast.stmts) do
-    if s.k == "every" then fail(s, "'every' blocks arrive in milestone 4") end
     if s.k == "input" or s.k == "const" or s.k == "let" or s.k == "mem" then
-      if decls[s.name] then fail(s, "'" .. s.name .. "' is already declared on line " .. decls[s.name].line) end
-      if is_builtin_name(s.name) then fail(s, "'" .. s.name .. "' is a built-in name; choose another") end
-      decls[s.name] = s
-      ndecls = ndecls + 1
+      declare(s)
+    elseif s.k == "every" then
+      info.everys[#info.everys + 1] = s
+      s.index = #info.everys
+      -- Lets inside the block are program-wide names whose values are held
+      -- between samples (spec 9.5).
+      for _, b in ipairs(s.body) do
+        if b.k == "let" then
+          b.every = s
+          declare(b)
+        end
+      end
     end
   end
   if ndecls > 120 then fail(ast.stmts[1], "a program can declare at most 120 names") end

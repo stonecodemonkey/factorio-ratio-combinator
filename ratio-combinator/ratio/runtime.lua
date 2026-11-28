@@ -606,6 +606,228 @@ function R.all(ctx, b)
 end
 
 ---------------------------------------------------------------------------
+-- Eager and / or: both sides always run (spec 6.5), so temporal calls on the
+-- right keep updating.
+---------------------------------------------------------------------------
+function R.land(a, b) return a and b end
+function R.lor(a, b) return a or b end
+
+---------------------------------------------------------------------------
+-- Temporal built-ins (spec 9.3, 9.4, 7.4). Site i reads ctx.hid[i], its state
+-- as of the last committed run (nil on the first run after an edit), and
+-- writes ctx.nhid[i]. Time is measured in game ticks, not in runs.
+---------------------------------------------------------------------------
+local function same_bundle(ctx, a, b)
+  local n, same = 0, true
+  for k, v in pairs(a) do
+    n = n + 1
+    if b[k] ~= v then same = false break end
+  end
+  if same then
+    for k in pairs(b) do
+      n = n + 1
+      if a[k] == nil then same = false break end
+    end
+  end
+  ctx.ops = ctx.ops + n
+  return same
+end
+
+-- Last run's value; on the first run, x itself, so edges start quiet.
+function R.prev(ctx, i, x)
+  local o = ctx.hid[i]
+  ctx.nhid[i] = x
+  ctx.ops = ctx.ops + 1
+  if o == nil then return x end
+  return o
+end
+
+function R.delta(ctx, i, x)
+  local p = R.prev(ctx, i, x)
+  if type(x) == "table" then return R.bop(ctx, "-", x, p) end
+  return x - p
+end
+
+function R.rose(ctx, i, c)
+  local o = R.prev(ctx, i, c)
+  return c and not o
+end
+
+function R.fell(ctx, i, c)
+  local o = R.prev(ctx, i, c)
+  return (not c) and o
+end
+
+function R.changed(ctx, i, x)
+  local o = R.prev(ctx, i, x)
+  if type(x) == "table" then return not same_bundle(ctx, x, o) end
+  return x ~= o
+end
+
+-- State: the tick c was last true, or the first run's tick.
+function R.since(ctx, i, c)
+  local t = ctx.tick
+  ctx.ops = ctx.ops + 1
+  if c then
+    ctx.nhid[i] = t
+    return 0
+  end
+  local last = ctx.hid[i] or t
+  ctx.nhid[i] = last
+  return t - last
+end
+
+-- State: the tick the current unbroken run of true began, or false.
+function R.held(ctx, i, c, d)
+  ctx.ops = ctx.ops + 1
+  if not c then
+    ctx.nhid[i] = false
+    return false
+  end
+  local start = ctx.hid[i] or ctx.tick
+  ctx.nhid[i] = start
+  return ctx.tick - start >= d
+end
+
+-- State: the tick of the last pulse (the first run counts as one, without
+-- firing). Pulses stay on the d grid even when runs are less frequent.
+function R.pulse(ctx, i, d)
+  local t = ctx.tick
+  ctx.ops = ctx.ops + 1
+  local last = ctx.hid[i]
+  if last == nil then
+    ctx.nhid[i] = t
+    return false
+  end
+  if d < 1 then d = 1 end
+  if t - last >= d then
+    ctx.nhid[i] = last + d * floor((t - last) / d)
+    return true
+  end
+  return false
+end
+
+function R.latch(ctx, i, on, off)
+  ctx.ops = ctx.ops + 1
+  local s = ctx.hid[i] or false
+  if off then s = false elseif on then s = true end
+  ctx.nhid[i] = s
+  return s
+end
+
+-- 8 samples, one every w/8 (spec 7.4). The rate compares x now with the oldest
+-- sample, which is between 7/8 w and w old once the buffer is full.
+-- State: { t = { ticks }, v = { values } }, oldest first. A new table is made
+-- only when a sample is taken.
+function R.rate(ctx, i, x, w)
+  local t = ctx.tick
+  local st = ctx.hid[i]
+  local is_b = type(x) == "table"
+  ctx.ops = ctx.ops + 1
+  if st == nil then
+    ctx.nhid[i] = { t = { t }, v = { x } }
+    if is_b then return {} end
+    return 0
+  end
+  local ts, vs = st.t, st.v
+  local n = #ts
+  local dt = t - ts[1]
+  local result
+  if dt <= 0 then
+    result = is_b and {} or 0
+  elseif is_b then
+    result = R.bop(ctx, "/", R.bop(ctx, "-", x, vs[1]), dt)
+  else
+    result = (x - vs[1]) / dt
+  end
+  if t - ts[n] >= w / 8 then
+    local nt, nv = {}, {}
+    for j = (n >= 8 and 2 or 1), n do
+      nt[#nt + 1] = ts[j]
+      nv[#nv + 1] = vs[j]
+    end
+    nt[#nt + 1] = t
+    nv[#nv + 1] = x
+    ctx.nhid[i] = { t = nt, v = nv }
+  end
+  return result
+end
+
+-- Exponential moving average with time constant w: after w of a constant
+-- input, 63% of the way there. State: { s = value, t = tick }.
+local exp = math.exp
+function R.smooth(ctx, i, x, w)
+  local t = ctx.tick
+  local st = ctx.hid[i]
+  ctx.ops = ctx.ops + 1
+  if st == nil or w <= 0 then
+    ctx.nhid[i] = { s = x, t = t }
+    return x
+  end
+  local a = 1 - exp(-(t - st.t) / w)
+  local s
+  if type(x) == "table" then
+    s = zip(ctx, function(old, new)
+      local v = old + a * (new - old)
+      if abs(v) < 1e-6 then return 0 end
+      return v
+    end, st.s, x, false, false)
+  else
+    s = st.s + a * (x - st.s)
+  end
+  ctx.nhid[i] = { s = s, t = t }
+  return s
+end
+
+---------------------------------------------------------------------------
+-- Every blocks (spec 9.5)
+---------------------------------------------------------------------------
+-- Fire on the first run, on this entity's phase (unit_number mod period), and
+-- after a missed sample (an over-budget tick does not commit).
+function R.fire(ctx, b, p)
+  local h = ctx.held[b]
+  if h == nil then return true end
+  local t = ctx.tick
+  if t == h.t then return false end
+  if t - h.t >= p then return true end
+  return t % p == (ctx.unit or 0) % p
+end
+
+function R.new_held(ctx)
+  return { t = ctx.tick, lets = {}, red = {}, green = {}, shows = {}, alerts = {} }
+end
+
+-- Add a block's outputs, shows and alerts (fresh or held) to this run's.
+function R.held_out(ctx, OR, OG, h)
+  if not h then return end
+  R.acc(ctx, OR, h.red)
+  R.acc(ctx, OG, h.green)
+  for _, s in ipairs(h.shows) do ctx.shows[#ctx.shows + 1] = s end
+  for _, a in ipairs(h.alerts) do ctx.alerts[#ctx.alerts + 1] = a end
+end
+
+-- Fields a run needs for temporal state. hidden and held are the stored tables.
+function R.prepare_state(ctx, hidden, held)
+  ctx.hid, ctx.nhid = hidden, {}
+  ctx.held, ctx.nheld = held, {}
+end
+
+-- After a committed run: keep this run's temporal writes. Sites and blocks
+-- that did not run this time keep their old state.
+function R.commit_state(ctx, hidden, held)
+  for i, v in pairs(ctx.nhid) do hidden[i] = v end
+  for b, h in pairs(ctx.nheld) do held[b] = h end
+end
+
+---------------------------------------------------------------------------
+-- Records read from the game by program.lua
+---------------------------------------------------------------------------
+function R.silo(ctx, field)
+  if not ctx.silo then return false end
+  return ctx.silo(field) == true
+end
+
+---------------------------------------------------------------------------
 -- show formatting (display only)
 ---------------------------------------------------------------------------
 local function fmtnum(v)

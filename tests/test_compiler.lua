@@ -32,22 +32,31 @@ local function compile_error(src)
   return err
 end
 
--- Returns a function(red, green, tick) -> red_out, green_out, ctx for one program
--- whose mem state persists between calls.
+-- Returns run, env for one program whose mem and temporal state persist between
+-- calls, committed the way program.lua commits them.
+-- run(red, green, tick) -> red_out, green_out, ctx. The tick defaults to one
+-- more than the last call's, starting at 0. env.unit is the unit number (for
+-- every-block phases) and env.silo a table { exists = bool, ready = bool }.
 local function runner(src, budget)
   local prog = compile(src)
-  local state = {}
-  return function(red, green, tick)
+  local state, hidden, held = {}, {}, {}
+  local env = { unit = 0, silo = nil, tick = -1 }
+  local function run(red, green, tick)
+    env.tick = tick or (env.tick + 1)
     local ctx = {
-      ops = 0, budget = budget or 1e9, tick = tick or 0, state = state,
+      ops = 0, budget = budget or 1e9, tick = env.tick, state = state, unit = env.unit,
       shows = {}, alerts = {}, warn = false, red = red or {}, green = green or {},
       rand = function(n) return n end,
+      silo = function(field) return env.silo ~= nil and env.silo[field] == true end,
     }
+    runtime.prepare_state(ctx, hidden, held)
     if not prog.run(ctx) then return nil, nil, ctx end
+    runtime.commit_state(ctx, hidden, held)
     local _, r = runtime.emit(ctx.out_red)
     local _, g = runtime.emit(ctx.out_green)
     return r, g, ctx
   end
+  return run, env, prog
 end
 
 local function eq(actual, expected, what)
@@ -186,7 +195,10 @@ test("spec 8.2: collections", function()
 end)
 
 test("all examples compile, or name the milestone that brings their features", function()
-  local runnable = { copy = true, swap = true, shortfall = true, collections = true, stock = true, station = true }
+  local runnable = {
+    copy = true, swap = true, shortfall = true, collections = true, stock = true, station = true,
+    dispatch = true, launches = true, oil = true, timers = true,
+  }
   for name, src in pairs(examples) do
     local prog, err = compiler.compile(src, mock)
     if runnable[name] then
@@ -321,8 +333,8 @@ test("static rules", function()
   has(compile_error("let max = 1").msg, "built-in name")
   has(compile_error("when 1 > 0\nout #A = 1").msg, "cannot start with 'when'")
   has(compile_error("  out #A = 1").msg, "unexpected indentation")
-  has(compile_error("let x = prev(1)").msg, "milestone 4")
-  has(compile_error("every 1s:\n    out #A = 1").msg, "milestone 4")
+  has(compile_error("let x = recipe(#coal)").msg, "milestone 5")
+  has(compile_error("let x = here").msg, "milestone 6")
   has(compile_error("input c = red_in\nlet x = c.stack").msg, "needs a Signal")
   has(compile_error("let x = #coal.colour").msg, "is not a property")
   has(compile_error("let x = #coal.stack").msg, "milestone 5")
@@ -332,6 +344,316 @@ test("error positions point at the problem", function()
   local e = compile_error("let a = 1\nlet b = a + #nope")
   eq(e.line, 2)
   eq(e.col, 13)
+end)
+
+---------------------------------------------------------------------------
+-- Time (milestone 4)
+---------------------------------------------------------------------------
+-- Feed a sequence of red inputs; check each tick's red output.
+local function sequence(run, steps)
+  for i, step in ipairs(steps) do
+    local r = run(step[1], step[3], step.tick)
+    eq(r, step[2], "step " .. i)
+  end
+end
+
+test("prev, delta, rose, fell, changed", function()
+  local run = runner([[
+input c = red_in
+let x = c[#A]
+out red #P = prev(x)
+out red #D = delta(x)
+out red #R = 1 when rose(x > 0)
+out red #F = 1 when fell(x > 0)
+out red #C = 1 when changed(x)
+]])
+  sequence(run, {
+    { { [V("A")] = 0 }, {} },
+    { { [V("A")] = 5 }, { [V("D")] = 5, [V("R")] = 1, [V("C")] = 1 } },
+    { { [V("A")] = 5 }, { [V("P")] = 5 } },
+    { { [V("A")] = 0 }, { [V("P")] = 5, [V("D")] = -5, [V("F")] = 1, [V("C")] = 1 } },
+  })
+end)
+
+test("first run after an edit is quiet: prev returns the current value", function()
+  local run = runner("input c = red_in\nout red #P = prev(c[#A])\nout red #R = 1 when rose(c[#A] > 0)\nout red #C = 1 when changed(c)")
+  eq(run({ [V("A")] = 7 }), { [V("P")] = 7 })
+  eq(run({ [V("A")] = 7 }), { [V("P")] = 7 })
+  eq(run({ [V("A")] = 7, [V("B")] = 1 }), { [V("P")] = 7, [V("C")] = 1 }, "a Bundle changes when any entry does")
+end)
+
+test("temporal calls update whatever the guards, when blocks and and/or around them", function()
+  -- Tick 1 has a rising A while G is off. If any rose() skipped that tick, it
+  -- would still see A = 0 as last tick's value and fire on tick 2.
+  local run = runner([[
+input c = red_in
+let on = c[#G] > 0
+let in_let = on and rose(c[#A] > 0)
+out red #L = 1 when in_let
+out red #R = 1 when on and rose(c[#A] > 0)
+out red #S = 1 when on and on and rose(c[#A] > 0)
+when on:
+    out red #W = 1 when rose(c[#A] > 0)
+out red #I = if on then (if rose(c[#A] > 0) then 1 else 0) else 0
+]])
+  sequence(run, {
+    { {}, {} },
+    { { [V("A")] = 1 }, {} },
+    { { [V("A")] = 1, [V("G")] = 1 }, {} },
+    { { [V("G")] = 1 }, {} },
+    { { [V("A")] = 1, [V("G")] = 1 }, { [V("L")] = 1, [V("R")] = 1, [V("S")] = 1, [V("W")] = 1, [V("I")] = 1 } },
+  })
+end)
+
+test("since, held and pulse count game ticks", function()
+  local run = runner([[
+input c = red_in
+let on = c[#A] > 0
+out red #S = since(on) in t
+out red #H = 1 when held(on, 3t)
+out red #P = 1 when pulse(4t)
+]])
+  local A = { [V("A")] = 1 }
+  sequence(run, {
+    { {}, {} },                                    -- tick 0: since counts from the first run
+    { A, {} },                                     -- 1
+    { A, {} },                                     -- 2
+    { A, {} },                                     -- 3
+    { A, { [V("H")] = 1, [V("P")] = 1 } },         -- 4: true for 3 ticks since tick 1; first pulse
+    { {}, { [V("S")] = 1 } },                      -- 5
+    { {}, { [V("S")] = 2 } },                      -- 6
+    { {}, { [V("S")] = 3 } },                      -- 7
+    { {}, { [V("S")] = 4, [V("P")] = 1 } },        -- 8
+    { {}, { [V("S")] = 10, [V("P")] = 1 }, tick = 14 }, -- runs skipped: the pulse stays on the 4t grid
+    { {}, { [V("S")] = 12, [V("P")] = 1 }, tick = 16 },
+  })
+end)
+
+test("latch: named and positional; off wins", function()
+  local run = runner([[
+input c = red_in
+out red #L = 1 when latch(on: c[#A] > 0, off: c[#B] > 0)
+out red #M = 1 when latch(c[#A] > 0, c[#B] > 0)
+]])
+  sequence(run, {
+    { {}, {} },
+    { { [V("A")] = 1 }, { [V("L")] = 1, [V("M")] = 1 } },
+    { {}, { [V("L")] = 1, [V("M")] = 1 } },
+    { { [V("A")] = 1, [V("B")] = 1 }, {} },
+    { {}, {} },
+  })
+end)
+
+test("rate: oldest of 8 samples, scalars and Bundles", function()
+  local run = runner("input c = red_in\nout red #R = rate(c[#A], 8t) in /t\nout green rate(c, 8t) in /t")
+  for t = 0, 20 do
+    local r, g = run({ [V("A")] = t * t, [I("coal")] = 3 * t })
+    if t == 0 then
+      eq(r, {}, "no history yet"); eq(g, {}, "no history yet")
+    elseif t == 1 then
+      eq(r, { [V("R")] = 1 }); eq(g, { [V("A")] = 1, [I("coal")] = 3 })
+    elseif t == 20 then
+      -- samples at ticks 12..19: (400 - 144) / 8
+      eq(r, { [V("R")] = 32 }); eq(g, { [V("A")] = 32, [I("coal")] = 3 })
+    end
+  end
+end)
+
+test("rate: a long window samples every w/8", function()
+  local run = runner("input c = red_in\nout red #R = rate(c[#A], 80t) in /t")
+  -- A rises by 2 a tick for 100 ticks.
+  for t = 0, 100 do run({ [V("A")] = 2 * t }) end
+  eq(run({ [V("A")] = 202 }), { [V("R")] = 2 })
+end)
+
+test("smooth: 63% of a step after one time constant", function()
+  local run = runner("input c = red_in\nout red #S = smooth(c[#A], 10t)")
+  eq(run({}), {})
+  local r
+  for _ = 1, 10 do r = run({ [V("A")] = 100 }) end
+  eq(r, { [V("S")] = 63 })
+end)
+
+test("every: fires on its phase, holds lets, outputs and shows between samples", function()
+  local run, env = runner([[
+input c = red_in
+every 4t:
+    let s = c[#A]
+    out red #S = s
+    show "sampled" s
+out red #T = s + 1
+]])
+  env.unit = 1 -- phase 1 in a 4-tick period
+  local expect = { [0] = 0, 10, 10, 10, 10, 50, 50, 50, 50, 90 }
+  for t = 0, 9 do
+    local r, _, ctx = run({ [V("A")] = 10 * t })
+    local s = expect[t]
+    local want = { [V("T")] = s + 1 }
+    if s ~= 0 then want[V("S")] = s end
+    eq(r, want, "tick " .. t)
+    eq(ctx.shows[1][2], tostring(s), "show at tick " .. t)
+  end
+end)
+
+test("every: temporal calls see the sample rate; updates run only on samples", function()
+  local run, env = runner([[
+input c = red_in
+mem n = 0
+every 4t:
+    out red #P = prev(c[#A])
+    n += 1
+out red #N = n
+]])
+  env.unit = 0
+  local r
+  for t = 0, 8 do r = run({ [V("A")] = 10 * t }) end
+  -- fired at ticks 0, 4 and 8; at 8, prev is the tick-4 sample
+  eq(r, { [V("P")] = 40, [V("N")] = 2 }, "N is the value committed before tick 8")
+  eq(run({}), { [V("P")] = 40, [V("N")] = 3 })
+end)
+
+test("every: errors and the edge warning", function()
+  has(compile_error("every 1t:\n    out #A = 1").msg, "between 2t and 1h")
+  has(compile_error("every 2h:\n    out #A = 1").msg, "between 2t and 1h")
+  has(compile_error("every 0.5t:\n    out #A = 1").msg, "whole number of ticks")
+  has(compile_error("every 5:\n    out #A = 1").msg, "needs a Duration")
+  has(compile_error("let p = 5s\nevery p:\n    out #A = 1").msg, "constant Duration")
+  has(compile_error("every 1s:\n    mem n = 0").msg, "cannot be declared inside an every block")
+  local prog = compile("const p = 2s\ninput c = red_in\nevery p * 2:\n    out #A = 1 when rose(c[#A] > 0)")
+  eq(#prog.warnings, 1)
+  has(prog.warnings[1], "line 4")
+  has(prog.warnings[1], "only looks once per sample")
+  eq(prog.periods[1], 240)
+end)
+
+test("over-budget runs do not commit temporal state", function()
+  local big = {}
+  for i = 1, 2000 do big["item/x" .. i .. "/normal"] = i end
+  local run = runner("input c = red_in\nout red c * 2\nout green #R = 1 when rose(c[#A] > 0)", 1000)
+  local _, g = run({})
+  eq(g, {})
+  big[V("A")] = 1
+  eq(run(big), nil, "over budget")
+  _, g = run({ [V("A")] = 1 })
+  eq(g, { [V("R")] = 1 }, "the rise is still seen: the over-budget tick changed nothing")
+end)
+
+test("temporal static rules", function()
+  has(compile_error("input c = red_in\nlet x = c where prev(it) > 0").msg, "inside where, each or by")
+  has(compile_error("const k = prev(1)").msg, "cannot be used in a const")
+  has(compile_error("mem m = since(true)").msg, "cannot be used in a const")
+  has(compile_error("let w = 5s\nlet x = rate(1, w)").msg, "constant Duration")
+  has(compile_error("let x = rose(5)").msg, "needs a single Bool")
+  has(compile_error("let x = held(true, 5)").msg, "needs a Duration")
+  has(compile_error("let x = latch(on: true)").msg, "needs both")
+  has(compile_error("let x = latch(on: true, of: false)").msg, "not of:")
+  has(compile_error("let x = rate(5s, 1min)").msg, "how fast a count changes")
+  has(compile_error("let x = prev(1, 2)").msg, "takes 1 argument")
+  has(compile_error("let prev = 1").msg, "built-in name")
+  local many = {}
+  for i = 1, 65 do many[i] = "let a" .. i .. " = prev(" .. i .. ")" end
+  has(compile_error(table.concat(many, "\n")).msg, "at most 64 temporal calls")
+end)
+
+test("silo record", function()
+  has(compile_error("let x = silo").msg, "is a record")
+  has(compile_error("let x = silo.foo").msg, "has no field")
+  has(compile_error("const x = silo.ready").msg, "cannot use 'silo'")
+  local run, env = runner("out #E = silo.exists\nout #R = silo.ready")
+  eq(run(), {})
+  env.silo = { exists = true, ready = true }
+  eq(run(), { [V("E")] = 1, [V("R")] = 1 })
+end)
+
+test("example 2: train dispatching waits 3 s after a departure", function()
+  local run = runner(examples.dispatch)
+  local demand = { [I("iron-ore")] = 9000, [I("copper-ore")] = 4500, [I("coal")] = 100, [I("wood")] = 50000 }
+  local here, gone = { [V("T")] = 1 }, {}
+  local function step(depot, tick)
+    local r, g, ctx = run(demand, depot, tick)
+    return r, ctx
+  end
+  local r = step(here, 0)
+  eq(r, {}, "tick 0: settle time counts from the program start")
+  r = step(here, 180)
+  eq(r, {}, "tick 180: exactly 3 s is not more than 3 s")
+  local ctx
+  r, ctx = step(here, 181)
+  eq(r, { [I("iron-ore")] = 1 }, "tick 181: two loads of iron ore beat one of copper")
+  eq(ctx.shows[1][2], "2")
+  eq(step(gone, 182), {}, "train left")
+  eq(step(here, 183), {}, "next train waits for the settle time")
+  eq(step(here, 362), {})
+  eq(step(here, 363), { [I("iron-ore")] = 1 })
+end)
+
+test("example 4: rocket launch counter", function()
+  local run, env = runner(examples.launches)
+  local X = { [V("X")] = 1 }
+  local _, _, ctx = run()
+  eq(ctx.alerts[1][2], "No silo wired to the input")
+  env.silo = { exists = true, ready = true }
+  -- { silo ready, green input, expected green output }
+  local steps = {
+    { true, {}, {} },
+    { false, {}, {} },              -- launched: counted this tick, emitted next
+    { false, {}, { [V("L")] = 1 } },
+    { true, {}, { [V("L")] = 1 } },
+    { false, {}, { [V("L")] = 1 } }, -- second launch
+    { false, {}, { [V("L")] = 2 } },
+    { false, X, { [V("L")] = 2 } },  -- reset pressed
+    { false, X, {} },                -- held down: rose fires once
+    { false, {}, {} },
+  }
+  for i, s in ipairs(steps) do
+    env.silo.ready = s[1]
+    local _, g, c = run({}, s[2])
+    eq(g, s[3], "step " .. i)
+    ctx = c
+  end
+  eq(#ctx.alerts, 0, "silo found")
+  eq(ctx.shows[1][2], "0")
+  if not (tonumber(ctx.shows[2][2]) > 0) then error("per hour should be positive: " .. ctx.shows[2][2]) end
+end)
+
+test("example 9: oil cracking with hysteresis", function()
+  local run = runner(examples.oil)
+  local function tanks(h, l, g)
+    return { ["fluid/heavy-oil/normal"] = h * 25000, ["fluid/light-oil/normal"] = l * 25000, ["fluid/petroleum-gas/normal"] = g * 25000 }
+  end
+  sequence(run, {
+    { tanks(0.85, 0.5, 0.5), { [V("H")] = 1 } },
+    { tanks(0.6, 0.5, 0.5), { [V("H")] = 1 } }, -- hysteresis: keeps cracking above 50%
+    { tanks(0.4, 0.85, 0.5), { [V("L")] = 1 } },
+    { tanks(0.4, 0.92, 0.92), { [V("L")] = 1, [V("F")] = 1 } },
+    { tanks(0.4, 0.75, 0.96), { [V("F")] = 1 } },
+    { tanks(0.4, 0.65, 0.96), {} },
+  })
+  local _, _, ctx = run(tanks(0.96, 0.96, 0.96), {}, 100)
+  eq(#ctx.alerts, 0)
+  _, _, ctx = run(tanks(0.96, 0.96, 0.96), {}, 699)
+  eq(#ctx.alerts, 0, "599 ticks is under 10 s")
+  _, _, ctx = run(tanks(0.96, 0.96, 0.96), {}, 700)
+  eq(ctx.alerts[1][2], "Refinery backing up")
+end)
+
+test("built-in catalogue matches the checker", function()
+  local builtins = require("ratio/builtins")
+  local check = require("ratio/check")
+  local fns, globals = 0, 0
+  for _, e in ipairs(builtins.list) do
+    if e.kind == "fn" then fns = fns + 1 end
+    if e.kind == "global" then globals = globals + 1 end
+    local done = check.implemented(e.kind, e.name)
+    if e.m <= builtins.CURRENT and not done then error(e.name .. " is listed for milestone " .. e.m .. " but not implemented") end
+    if e.m > builtins.CURRENT and done then error(e.name .. " is implemented but listed for milestone " .. e.m) end
+    if not (e.sig and e.desc and e.example and e.group) then error(e.name .. " is missing reference text") end
+  end
+  eq(fns, 51, "functions (spec 13.3)")
+  eq(globals, 7, "globals (spec 13.3)")
+  for _, name in ipairs(check.function_names()) do
+    if not builtins.by_kind.fn[name] then error("the checker has '" .. name .. "' but the catalogue does not") end
+  end
 end)
 
 ---------------------------------------------------------------------------

@@ -26,7 +26,12 @@ script.on_configuration_changed(function()
   gui.init_storage()
   display.reset_viewers()
   for unit, rec in pairs(storage.combinators) do
-    if not entity.ensure(rec) then entity.unregister(unit) end
+    if entity.ensure(rec) then
+      -- A new mod version may number temporal call sites differently.
+      program.reset_state(rec)
+    else
+      entity.unregister(unit)
+    end
   end
 end)
 
@@ -204,6 +209,7 @@ commands.add_command("ratio-info", "Shows the program, status and values of the 
     helper_state(rec.out_red), helper_state(rec.out_green)))
   player.print("[Ratio] source: " .. ((rec.source or "") == "" and "(empty)" or ("'" .. first_line .. "' ...")))
   if rec.error then player.print("[Ratio] error: " .. rec.error) end
+  for _, w in ipairs(program.warnings(unit)) do player.print("[Ratio] warning: " .. w) end
   for _, s in ipairs(rec.shows or {}) do
     player.print("[Ratio]   " .. s[1] .. (s[2] and (": " .. s[2]) or ""))
   end

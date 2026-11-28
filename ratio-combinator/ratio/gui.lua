@@ -6,6 +6,7 @@ local compiler = require("ratio/compiler")
 local resolver = require("ratio/resolver")
 local runtime = require("ratio/runtime")
 local examples = require("ratio/examples")
+local builtins = require("ratio/builtins")
 
 local M = {}
 
@@ -123,6 +124,35 @@ local function toolbar(parent)
   local items = { { "ratio-gui.examples" } }
   for i, name in ipairs(EXAMPLE_NAMES) do items[i + 1] = name end
   bar.add({ type = "drop-down", name = PREFIX .. "example", items = items, selected_index = 1, tooltip = { "ratio-gui.examples-tooltip" } })
+  bar.add({ type = "button", name = PREFIX .. "reference", caption = { "ratio-gui.reference" }, tooltip = { "ratio-gui.reference-tooltip" } })
+end
+
+-- The reference panel (spec 5.5), drawn from the built-in catalogue.
+local function build_reference(pane)
+  local list = pane.add({ type = "flow", direction = "vertical" })
+  list.style.vertical_spacing = 2
+  for _, group in ipairs(builtins.GROUPS) do
+    local h = list.add({ type = "label", style = "caption_label", caption = group })
+    h.style.top_margin = 8
+    for _, e in ipairs(builtins.list) do
+      if e.group == group then
+        local later = e.m > builtins.CURRENT
+        local sig = list.add({
+          type = "label",
+          caption = later and { "ratio-gui.ref-later", e.sig, e.m } or e.sig,
+          tooltip = { "ratio-gui.ref-example", e.example },
+        })
+        sig.style.font = "default-semibold"
+        if later then sig.style.font_color = GREY end
+        local desc = list.add({ type = "label", caption = e.desc, tooltip = { "ratio-gui.ref-example", e.example } })
+        desc.style.single_line = false
+        desc.style.maximal_width = SIDE - 16
+        desc.style.left_padding = 8
+        desc.style.bottom_margin = 4
+        if later then desc.style.font_color = GREY end
+      end
+    end
+  end
 end
 
 function M.close(player)
@@ -166,19 +196,27 @@ function M.open(player, rec)
   err.style.top_margin = 4
 
   local right = body.add({ type = "frame", style = "inside_shallow_frame_with_padding", direction = "vertical" })
-  right.add({ type = "label", style = "caption_label", caption = { "ratio-gui.values" } })
+  local show_ref = storage.show_reference and storage.show_reference[player.index] or false
+  local side_title = right.add({ type = "label", style = "caption_label", caption = { show_ref and "ratio-gui.reference" or "ratio-gui.values" } })
   local pane = right.add({ type = "scroll-pane", horizontal_scroll_policy = "never" })
   pane.style.width = SIDE
   pane.style.height = HEIGHT + 36
+  pane.visible = not show_ref
   local values = pane.add({ type = "table", column_count = 2, draw_horizontal_line_after_headers = false })
   values.style.horizontal_spacing = 12
   values.style.vertical_spacing = 4
+  local ref = right.add({ type = "scroll-pane", horizontal_scroll_policy = "never" })
+  ref.style.width = SIDE
+  ref.style.height = HEIGHT + 36
+  ref.visible = show_ref
+  build_reference(ref)
 
   local footer = frame.add({ type = "label" })
   footer.style.top_margin = 6
 
   storage.editors[player.index] = {
     unit = unit, frame = frame, source = box, error = err, values = values, footer = footer,
+    side_title = side_title, values_pane = pane, ref_pane = ref,
     note = draft and { "ratio-gui.draft-note" } or nil,
   }
   recount()
@@ -288,10 +326,16 @@ function M.refresh(player_index)
     if r.alerts[i] then set_caption(r.alerts[i], a[1]) end
   end
 
-  -- Error line: the running program's error, or else a note from the last action.
+  -- Error line: the running program's error, or else its compile warnings and
+  -- a note from the last action.
+  local warnings = program.warnings(ed.unit)
   if rec.error then
     ed.error.caption = { "ratio-gui.error", rec.error }
     ed.error.style.font_color = RED
+  elseif #warnings > 0 then
+    local text = "Warning: " .. table.concat(warnings, "\nWarning: ")
+    ed.error.caption = ed.note and { "", ed.note, "\n", text } or text
+    ed.error.style.font_color = YELLOW
   elseif ed.note then
     ed.error.caption = ed.note
     ed.error.style.font_color = GREY
@@ -364,6 +408,14 @@ function M.on_click(e)
     ed.source.text = rec.source or ""
     if rec.drafts then rec.drafts[player.index] = nil end
     ed.note = { "ratio-gui.reverted" }
+  elseif name == PREFIX .. "reference" then
+    if not (ed.ref_pane and ed.ref_pane.valid) then return end
+    local show = not ed.ref_pane.visible
+    ed.ref_pane.visible = show
+    ed.values_pane.visible = not show
+    ed.side_title.caption = { show and "ratio-gui.reference" or "ratio-gui.values" }
+    storage.show_reference = storage.show_reference or {}
+    storage.show_reference[player.index] = show or nil
   else
     return
   end

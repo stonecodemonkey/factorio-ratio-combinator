@@ -40,6 +40,12 @@ function M.compiled(unit, rec)
   return c
 end
 
+function M.reset_state(rec)
+  rec.hidden = {}
+  rec.held = {}
+  rec.state_source = nil
+end
+
 function M.forget(unit)
   cache[unit] = nil
 end
@@ -53,6 +59,36 @@ local function read(host, colour, ctx)
   end
   ctx.ops = ctx.ops + #arr
   return map
+end
+
+-- The rocket silo wired directly to the input connector (spec 7.6).
+local INPUTS = { defines.wire_connector_id.combinator_input_red, defines.wire_connector_id.combinator_input_green }
+local SILO_RECHECK = 60
+
+local function find_silo(host)
+  for _, id in ipairs(INPUTS) do
+    local conn = host.get_wire_connector(id, false)
+    if conn then
+      for _, c in pairs(conn.real_connections) do
+        local owner = c.target and c.target.owner
+        if owner and owner.valid and owner.type == "rocket-silo" then return owner end
+      end
+    end
+  end
+end
+
+local function silo_reader(rec, host)
+  return function(field)
+    local tick = game.tick
+    local s = rec.silo
+    if not rec.silo_tick or tick - rec.silo_tick >= SILO_RECHECK or (s and not s.valid) then
+      s = find_silo(host)
+      rec.silo, rec.silo_tick = s, tick
+    end
+    if not (s and s.valid) then return false end
+    if field == "exists" then return true end
+    return s.rocket_silo_status == defines.rocket_silo_status.rocket_ready
+  end
 end
 
 local function seed_for(unit)
@@ -73,16 +109,25 @@ function M.run(rec, unit, budget)
 
   local host = rec.entity
   local ctx = {
-    ops = 0, budget = budget, tick = game.tick, state = rec.mem,
+    ops = 0, budget = budget, tick = game.tick, state = rec.mem, unit = unit,
     shows = {}, alerts = {}, warn = false,
     watch = (storage.watched and storage.watched[unit]) and {} or nil,
   }
+  -- Temporal and every-block state belongs to one version of the source: an
+  -- edit starts it afresh (spec 2.5). The compile cache is rebuilt after every
+  -- load, so the check compares with the source the state was made for.
+  if rec.hidden == nil or rec.state_source ~= rec.source then
+    M.reset_state(rec)
+    rec.state_source = rec.source
+  end
+  runtime.prepare_state(ctx, rec.hidden, rec.held)
   ctx.red = read(host, "red", ctx)
   ctx.green = read(host, "green", ctx)
   ctx.rand = function(n)
     if not rec.rng then rec.rng = game.create_random_generator(seed_for(unit)) end
     return rec.rng(1, n)
   end
+  if c.prog.uses_silo then ctx.silo = silo_reader(rec, host) end
 
   local committed = c.prog.run(ctx)
   rec.last_ops = ctx.ops
@@ -91,6 +136,7 @@ function M.run(rec, unit, budget)
     rec.status = "over_budget" -- outputs and state hold (spec 2.8)
     return ctx.ops
   end
+  runtime.commit_state(ctx, rec.hidden, rec.held)
   rec.status = (ctx.warn or #ctx.alerts > 0) and "warn" or "ok"
   rec.shows = ctx.shows
   rec.alerts = ctx.alerts
@@ -112,6 +158,11 @@ end
 function M.program(unit)
   local c = cache[unit]
   return c and c.prog
+end
+
+function M.warnings(unit)
+  local c = cache[unit]
+  return (c and c.prog and c.prog.warnings) or {}
 end
 
 function M.estimate(unit)

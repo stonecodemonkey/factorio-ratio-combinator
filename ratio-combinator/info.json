@@ -1,6 +1,6 @@
 {
   "name": "ratio-combinator",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "title": "Ratio Combinator",
   "author": "Brian",
   "factorio_version": "2.1",
@@ -8,5 +8,5 @@
     "base >= 2.1",
     "space-age >= 2.1"
   ],
-  "description": "A programmable combinator that runs Ratio, a small signal-flow language. Milestone 3 build: language core plus the in-game editor."
+  "description": "A programmable combinator that runs Ratio, a small signal-flow language. Milestone 4 build: language core, in-game editor, temporal built-ins and every blocks."
 }

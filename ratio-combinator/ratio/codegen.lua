@@ -1,6 +1,12 @@
 -- Ratio code generator: checked syntax tree -> Lua source (spec 3.5).
 -- The generated chunk sees one global, R (ratio/runtime.lua). Running the chunk
--- computes the consts and returns the per-tick program function.
+-- computes the consts and returns the per-tick program function and the
+-- every-block periods (in ticks).
+--
+-- Temporal state (spec 9.4): call site i reads ctx.hid[i] (last committed run)
+-- and writes ctx.nhid[i]; program.lua keeps the writes only if the run commits.
+-- Every blocks (spec 9.5): NB[b] exists when block b fires this run, HB[b] is
+-- what it held from its last firing.
 local check = require("ratio/check")
 
 local M = {}
@@ -14,12 +20,20 @@ end
 local PREFIX = { const = "K_", let = "L_", mem = "M_" }
 local MAP1 = { abs = true, sign = true, floor = true, ceil = true, round = true, sqrt = true }
 local AGG = { sum = "R.sum", count = "R.count", avg = "R.avg", argmin = "R.argmin", argmax = "R.argmax", any = "R.any", all = "R.all" }
+local TEMPORAL = {
+  prev = true, delta = true, rose = true, fell = true, changed = true, since = true, held = true,
+  pulse = true, latch = true, rate = true, smooth = true,
+}
 
 function M.generate(ast, info)
   local lines = {}
-  local function emit(s) lines[#lines + 1] = s end
+  local out = lines -- where emit() writes; swapped while building action blocks
+  local function emit(s) out[#out + 1] = s end
   local acc = { n = 0 } -- static (scalar) op count of the code being generated
   local function op1() acc.n = acc.n + 1 end
+  -- While generating actions, temporal calls are moved into this list so they
+  -- run whatever the guards around them (spec 13.2 rule 8). nil: generate inline.
+  local hoist = nil
   local g
 
   local function num_of(n)
@@ -34,8 +48,30 @@ function M.generate(ast, info)
     return fmt("(%s %s %s)", a, op, b)
   end
 
+  local function gen_temporal(n)
+    local name, a, i = n.name, n.args, n.site
+    if name == "prev" then return fmt("R.prev(ctx, %d, %s)", i, g(a[1])) end
+    if name == "delta" then return fmt("R.delta(ctx, %d, %s)", i, num_of(a[1])) end
+    if name == "rose" or name == "fell" or name == "changed" or name == "since" then
+      return fmt("R.%s(ctx, %d, %s)", name, i, g(a[1]))
+    end
+    if name == "held" then return fmt("R.held(ctx, %d, %s, %s)", i, g(a[1]), num_of(a[2])) end
+    if name == "pulse" then return fmt("R.pulse(ctx, %d, %s)", i, num_of(a[1])) end
+    if name == "latch" then return fmt("R.latch(ctx, %d, %s, %s)", i, g(a[1]), g(a[2])) end
+    -- rate, smooth
+    return fmt("R.%s(ctx, %d, %s, %s)", name, i, num_of(a[1]), num_of(a[2]))
+  end
+
   local function gen_call(n)
     local name, a = n.name, n.args
+    if TEMPORAL[name] then
+      local code = gen_temporal(n)
+      if hoist then
+        hoist[#hoist + 1] = fmt("T[%d] = %s", n.site, code)
+        return fmt("T[%d]", n.site)
+      end
+      return code
+    end
     if MAP1[name] then return fmt("R.map1(ctx, %q, %s)", name, num_of(a[1])) end
     if name == "min" or name == "max" then
       if n.mode == "agg" then return fmt("R.%s(ctx, %s)", name == "min" and "amin" or "amax", g(a[1])) end
@@ -92,6 +128,8 @@ function M.generate(ast, info)
       if op == "and" or op == "or" then
         if n.bundle then return fmt("R.blogic(ctx, %q, %s, %s)", op, g(n.a), g(n.b)) end
         op1()
+        -- No short-circuit when the right side has a temporal call (spec 6.5).
+        if n.b.has_t then return fmt("R.%s(%s, %s)", op == "and" and "land" or "lor", g(n.a), g(n.b)) end
         return fmt("(%s %s %s)", g(n.a), op, g(n.b))
       end
       if n.bundle then return fmt("R.bop(ctx, %q, %s, %s)", op, num_of(n.a), num_of(n.b)) end
@@ -145,6 +183,7 @@ function M.generate(ast, info)
     end
     if k == "prop" then
       op1()
+      if n.record then return fmt("R.%s(ctx, %q)", n.record, n.name) end
       if n.name == "quality" then return fmt("R.squal(%s)", g(n.a)) end
       return fmt("R.sbase(%s)", g(n.a))
     end
@@ -169,16 +208,30 @@ function M.generate(ast, info)
     acc = { n = 0 }
   end
 
-  -- Consts: computed once, when the chunk is loaded.
+  -- Consts and every periods: computed once, when the chunk is loaded.
   emit("local ctx = { ops = 0, budget = 1e308, tick = 0, warn = false }")
   for _, d in ipairs(info.consts) do
     emit(fmt("local K_%s = %s", d.name, g(d.expr)))
+  end
+  local periods = {}
+  for b, s in ipairs(info.everys) do
+    emit(fmt("local EP_%d = %s", b, g(s.period)))
+    periods[b] = "EP_" .. b
   end
 
   emit("return function(ctx)")
   emit("  local st = ctx.state")
   emit("  local P_red, P_green = ctx.red, ctx.green")
   if info.ports.both then emit("  local P_both = R.bop(ctx, \"+\", P_red, P_green)") end
+  if info.sites > 0 then emit("  local T = {}") end
+
+  -- Which every blocks fire this run.
+  if #info.everys > 0 then
+    emit("  local HB, NB = ctx.held, ctx.nheld")
+    for b in ipairs(info.everys) do
+      emit(fmt("  if R.fire(ctx, %d, EP_%d) then NB[%d] = R.new_held(ctx) end", b, b, b))
+    end
+  end
 
   -- Snapshot of mem cells; a missing cell gets its starting value.
   for _, d in ipairs(info.mems) do
@@ -187,10 +240,22 @@ function M.generate(ast, info)
     emit(fmt("  if M_%s == nil then M_%s = %s end", d.name, d.name, g(d.expr)))
   end
 
-  -- Lets, in dependency order.
+  -- Lets, in dependency order. A let in an every block is computed when the
+  -- block fires and held otherwise.
   for _, d in ipairs(info.lets) do
     acc = { n = 0 }
-    emit(fmt("  local L_%s = %s", d.name, g(d.expr)))
+    if d.every then
+      local b = d.every.index
+      emit(fmt("  local L_%s", d.name))
+      emit(fmt("  if NB[%d] then", b))
+      emit(fmt("    L_%s = %s", d.name, g(d.expr)))
+      emit(fmt("    NB[%d].lets[%q] = L_%s", b, d.name, d.name))
+      emit("  else")
+      emit(fmt("    L_%s = HB[%d].lets[%q]", d.name, b, d.name))
+      emit("  end")
+    else
+      emit(fmt("  local L_%s = %s", d.name, g(d.expr)))
+    end
     checkpoint("  ")
   end
 
@@ -213,13 +278,36 @@ function M.generate(ast, info)
     end
   end
 
-  local function action(s, indent)
+  local TOP = { red = "OR", green = "OG", shows = "ctx.shows", alerts = "ctx.alerts" }
+
+  local action
+  action = function(s, indent, tgt)
     acc = { n = 0 }
     if s.k == "when" then
       emit(indent .. "if " .. g(s.cond) .. " then")
       checkpoint(indent .. "  ")
-      for _, b in ipairs(s.body) do action(b, indent .. "  ") end
+      for _, b in ipairs(s.body) do action(b, indent .. "  ", tgt) end
       emit(indent .. "end")
+      return
+    end
+    if s.k == "every" then
+      local b = s.index
+      local nb = fmt("NB[%d]", b)
+      local inner = { red = nb .. ".red", green = nb .. ".green", shows = nb .. ".shows", alerts = nb .. ".alerts" }
+      local saved_out, saved_hoist = out, hoist
+      local body, body_hoist = {}, {}
+      out, hoist = body, body_hoist
+      for _, x in ipairs(s.body) do
+        if x.k ~= "let" then action(x, indent .. "  ", inner) end
+      end
+      out, hoist = saved_out, saved_hoist
+      emit(indent .. "if " .. nb .. " then")
+      for _, h in ipairs(body_hoist) do emit(indent .. "  " .. h) end
+      for _, l in ipairs(body) do emit(l) end
+      emit(indent .. "end")
+      emit(fmt("%sR.held_out(ctx, OR, OG, %s or HB[%d])", indent, nb, b))
+      acc = { n = 0 }
+      checkpoint(indent)
       return
     end
     local body
@@ -227,20 +315,20 @@ function M.generate(ast, info)
       if s.sig then
         local key, v = fmt("%q", s.sig.key), num_of(s.expr)
         if s.colour == "red" then
-          body = fmt("R.acc1(OR, %s, %s)", key, v)
+          body = fmt("R.acc1(%s, %s, %s)", tgt.red, key, v)
         elseif s.colour == "green" then
-          body = fmt("R.acc1(OG, %s, %s)", key, v)
+          body = fmt("R.acc1(%s, %s, %s)", tgt.green, key, v)
         else
-          body = fmt("do local v = %s; R.acc1(OR, %s, v); R.acc1(OG, %s, v) end", v, key, key)
+          body = fmt("do local v = %s; R.acc1(%s, %s, v); R.acc1(%s, %s, v) end", v, tgt.red, key, tgt.green, key)
         end
       else
         local v = g(s.expr)
         if s.colour == "red" then
-          body = fmt("R.acc(ctx, OR, %s)", v)
+          body = fmt("R.acc(ctx, %s, %s)", tgt.red, v)
         elseif s.colour == "green" then
-          body = fmt("R.acc(ctx, OG, %s)", v)
+          body = fmt("R.acc(ctx, %s, %s)", tgt.green, v)
         else
-          body = fmt("do local v = %s; R.acc(ctx, OR, v); R.acc(ctx, OG, v) end", v)
+          body = fmt("do local v = %s; R.acc(ctx, %s, v); R.acc(ctx, %s, v) end", v, tgt.red, tgt.green)
         end
       end
     elseif s.k == "update" then
@@ -251,9 +339,9 @@ function M.generate(ast, info)
       end
     elseif s.k == "show" then
       local v = s.expr and fmt("R.show(%s, %q)", g(s.expr), check.kind(s.expr.ty)) or "nil"
-      body = fmt("ctx.shows[#ctx.shows + 1] = { %q, %s }", s.label, v)
+      body = fmt("%s[#%s + 1] = { %q, %s }", tgt.shows, tgt.shows, s.label, v)
     elseif s.k == "alert" then
-      body = fmt("ctx.alerts[#ctx.alerts + 1] = { %q, %q }", s.level, s.label)
+      body = fmt("%s[#%s + 1] = { %q, %q }", tgt.alerts, tgt.alerts, s.level, s.label)
     end
     if s.guard then
       emit(fmt("%sif %s then %s end", indent, g(s.guard), body))
@@ -263,9 +351,16 @@ function M.generate(ast, info)
     checkpoint(indent)
   end
 
+  -- Build the actions first, so the temporal calls they contain can be placed
+  -- before all of them.
+  local actions, top_hoist = {}, {}
+  out, hoist = actions, top_hoist
   for _, s in ipairs(ast.stmts) do
-    if s.k ~= "input" and s.k ~= "const" and s.k ~= "let" and s.k ~= "mem" then action(s, "  ") end
+    if s.k ~= "input" and s.k ~= "const" and s.k ~= "let" and s.k ~= "mem" then action(s, "  ", TOP) end
   end
+  out, hoist = lines, nil
+  for _, h in ipairs(top_hoist) do emit("  " .. h) end
+  for _, l in ipairs(actions) do emit(l) end
 
   -- Commit: every mem cell's new value, computed from the snapshot.
   for _, d in ipairs(info.mems) do
@@ -280,7 +375,7 @@ function M.generate(ast, info)
   end
   emit("  ctx.out_red, ctx.out_green = OR, OG")
   emit("  return true")
-  emit("end")
+  emit("end, { " .. table.concat(periods, ", ") .. " }")
   return table.concat(lines, "\n")
 end
 

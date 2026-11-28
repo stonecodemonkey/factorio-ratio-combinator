@@ -66,6 +66,30 @@ out running
 show "Producing" count(running)
 ]==],
 
+  timers = [==[
+-- Milestone 4 test: timers, edges and every blocks.
+-- Wire a constant combinator to the red input and switch #A on and off.
+input c = red_in
+let on = c[#A] > 0
+
+mem rises = 0
+rises += 1 when rose(on)
+
+out #P = 1 when pulse(2s)                  -- a 1-tick pulse every 2 s
+out #H = 1 when held(on, 3s)               -- on after A has been on for 3 s
+out #L = 1 when latch(on: rose(on), off: since(on) > 5s)
+
+show "Rises" rises
+show "A on for" since(not on) in s
+show "A off for" since(on) in s
+show "Smoothed A" smooth(c[#A], 5s)
+
+every 1s:
+    let sampled = c[#A]
+    show "A, sampled each second" sampled
+    out #S = sampled
+]==],
+
   dispatch = [==[
 -- Example 2: Train dispatching.
 -- Depot dispatcher. The depot stop is set to "send to train". The train has one
