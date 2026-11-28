@@ -1,0 +1,118 @@
+# Ratio combinator
+
+A programmable combinator for **Factorio 2.1 with Space Age**. Instead of chaining deciders and arithmetic combinators, you write a few lines of **Ratio**, a small signal-flow language, and one combinator does the job.
+
+```
+-- Backup steam: run the engines from 20% to 90% accumulator charge.
+input charge = red_in
+
+const low  = {#A: 20}
+const high = {#A: 90}
+
+mem was = {}
+let on = max(was where charge[sig] < high[sig],
+             low - charge where it > 0 each 1)
+was := on
+
+out on
+```
+
+A Ratio combinator has the same footprint, the same connectors and exactly the same one-tick latency as a vanilla combinator. The rest of your build can't tell it's a mod.
+
+## What it gives you
+
+- **One combinator instead of a cluster.** Latches, timers, counters, memory cells and filters each take one line or a few.
+- **Whole wires at once.** A wire's contents are a *bundle*, so `target - chest where it > 0` is the shortfall of every item in one expression.
+- **Time without clock circuits.** `pulse(10s)`, `held(x, 5s)`, `since(x)`, `rose(x)`, `latch(on: ..., off: ...)`, `smooth(x, 30s)` and `rate(x, 1min)`, with no off-by-one ticks.
+- **The game's own data.** Recipes, stack sizes, machine speeds, quality odds, spoil times, rocket capacity, production statistics, and the platform's location and travel.
+- **Safe by design.** Every line reads the same snapshot of the inputs, and everything updates at once, so line order never matters. Programs are deterministic in multiplayer, and each one has an op budget, so one heavy program can't stall the game.
+
+## Getting started
+
+1. Research **Ratio combinator**. It follows Advanced combinators.
+2. Craft one from an arithmetic combinator, a decider combinator and 5 advanced circuits.
+3. Place it and wire it like any combinator: inputs on one end, outputs on the other.
+4. Open it. The editor replaces the usual combinator window.
+5. Pick a script from **Load script…**, check the wiring notes at the top, and press **Apply**.
+
+The side panel shows the live value of every `let`, `mem` and `show` line while the program runs. **Reference** switches it to a list of every built-in function, with examples. In alt-mode, the first four `show` lines appear above the combinator.
+
+Blueprints, copy and paste (Shift + right click, Shift + left click) and cloning all carry the program along.
+
+## The script library
+
+Each script does a job players already build from vanilla combinators but find fiddly. The comment at the top says what to wire where, and the numbers you'd change are the `const` lines at the top.
+
+| Script | What it does |
+| --- | --- |
+| **Latch** | On below a low mark and held on until a high mark, for any number of signals. The default is backup steam. |
+| **Clock** | A 1-tick pulse every period, an on/off signal for part of each period, and the ticks since the last pulse. |
+| **Delay** | On only after the input has been on for a while, and off only after it has been off for a while. Stops flicker. |
+| **Counter** | Counts each time a signal turns on, such as trains arriving or rockets launched, with a reset and a per-hour rate. |
+| **Memory** | Holds the last non-zero value of every signal after the input goes back to zero, with a reset. |
+| **Average** | Smooths noisy signals, and shows how fast each one is rising or falling. |
+| **Top-up** | Sends what a chest is missing to reach its targets, and nothing else. |
+| **Pick** | One assembler makes whichever item is furthest below its target, and sticks with it until that item is full. |
+| **Balance** | Fills a row of chests evenly, such as at a train loading station. |
+| **Train limit** | Lets in as many trains as the station can fill or empty, and never more than it has room for. |
+| **Cracking** | Cracks heavy and light oil only when there's too much and room for the product, with hysteresis. |
+| **Asteroids** | Collects only the chunk types you're short of, and crushes the one whose product the platform needs most. |
+| **Gleba** | Harvests fruit only when the buffer chests need it, which means fewer spores and fresher fruit. |
+
+## The language in two minutes
+
+```
+input chest = red_in                 -- name a wire: red_in, green_in or both_in
+const target = {#iron-plate: 400}    -- fixed values, decided when you press Apply
+let short = target - chest where it > 0    -- recomputed every tick
+mem total = 0                        -- state kept between ticks (and saved)
+total += 1 when rose(chest[#iron-plate] > 0)
+
+out short                            -- send a bundle on both output wires
+out red #A = 1 when sum(short) > 0   -- or one signal on one wire
+show "Plates short" short[#iron-plate]
+warn "Out of plates" when chest[#iron-plate] == 0
+```
+
+- **Signals:** `#iron-plate`, `#fluid:water`, `#A`, `#iron-plate@rare`.
+- **Numbers carry units:** `5s`, `2min`, `30/s`, `4k/min`. `rate in /min` converts a rate to a number you can send.
+- **Bundles:**
+  - `where` filters, `each` maps and `by` groups. For example, `chest by sig.quality` totals each quality tier.
+  - Aggregates: `sum`, `count`, `min`, `max`, `avg`, `argmax`, `argmin`, `top` and `bottom`.
+- **`every 1s:`** runs a block once a second, for expensive work.
+
+The full language is in the [specification](docs/ratio-spec.md): the grammar, every built-in, the execution model and the measurements behind them.
+
+## Settings
+
+| Setting | Scope | Default | What it does |
+| --- | --- | --- | --- |
+| Op budget per Ratio combinator | Map | 2,500 | A program that does more work than this in one tick holds its outputs for that tick and shows "Over budget". |
+| Total ops warning threshold | Map | 25,000 | Warns when all Ratio combinators together pass this in one tick. It never stops a program. |
+| Show Ratio alt-mode text | Player | On | Shows the first four `show` lines above each combinator in alt-mode. |
+
+As a guide, 500 combinators running a mix of programs hold 60 UPS on the test machine.
+
+## Commands
+
+- `/ratio-info`: shows the program, status and values of the combinator under your cursor.
+- `/ratio-load <name>`: loads a library script into the combinator under your cursor. `/ratio-load` on its own lists the names.
+
+## Requirements
+
+Factorio 2.1 with the Space Age expansion.
+
+## Development
+
+The mod's files are in [`ratio-combinator/`](ratio-combinator/), which is also the root of a release zip. The compiler (lexer, parser, checker, code generator and runtime) is pure Lua and can be tested outside the game:
+
+```
+python -m pip install -r tests/requirements.txt   # lupa: Lua 5.2, as Factorio uses
+python tests/run_tests.py
+```
+
+The tests cover the compiler, the runtime, every specification example and every library script, tick by tick.
+
+## License
+
+[MIT](LICENSE)
