@@ -293,7 +293,7 @@ The helpers are wired with `LuaWireConnector.connect_to(target, false, defines.w
 | `on_gui_click`, `on_gui_closed` | Apply, revert and close in the editor. A compile runs only on Apply |
 | `on_player_setup_blueprint` | Use the event's `mapping` (blueprint entity index → source entity) to find Ratio combinators, then call `set_blueprint_entity_tag(index, "ratio_source", source)` on the event's `stack` or `record` (✓). The docs warn that `mapping` "will be incorrect" if another mod changed the blueprint, so the mod checks the entity name before tagging |
 | `on_entity_settings_pasted` | Copy source text from one Ratio combinator to another |
-| Ghosts | A ghost's `LuaEntity.tags` hold the source (✓). `on_robot_built_entity` has a `tags` field (✓); that it carries the ghost's tags is expected (test in game) |
+| Ghosts | A ghost's `LuaEntity.tags` hold the source (✓). `on_robot_built_entity` carries the ghost's tags (✓, tested with construction robots) |
 | `on_init`, `on_configuration_changed` | Build the signal table; recompile every program, because prototypes may have changed |
 | `on_load` | Rebuild the signal table and compile every program into a local cache. No writes to `storage`, which the API forbids here |
 
@@ -329,7 +329,7 @@ Compiled programs are Lua functions, which `storage` cannot hold, so they live i
 
 Compilation runs on Apply, on load and on configuration change, never per tick. If it fails, the source is kept, the error is shown, the old outputs hold as section 2.8 describes, and `mem` values are kept for the fix.
 
-Each program run is wrapped in `pcall`, so a bug in the mod's own runtime stops one combinator with an error status instead of ending the game. The libraries page lists the Lua functions Factorio removes (`loadfile`, `dofile`, `coroutine`, `io`, `os`) and does not list `pcall`, so it is expected to be available (test in game).
+Each program run is wrapped in `pcall`, so a bug in the mod's own runtime stops one combinator with an error status instead of ending the game. The libraries page lists the Lua functions Factorio removes (`loadfile`, `dofile`, `coroutine`, `io`, `os`); `pcall` is not among them and is available (✓, tested in game).
 
 ### 3.6 Settings
 
@@ -489,7 +489,7 @@ The editor is a custom GUI frame that replaces the arithmetic combinator window 
 
 - **Source:** a multi-line `text-box` with word wrap off. It shows plain text: no syntax colours and no inline icons.
 - **Signal picker:** a `choose-elem-button` of type `signal`. Picking a signal appends its literal, such as `#iron-plate@rare`, to the end of the source. It cannot insert at the cursor: the API can select a range with `select(start, end)` but has no way to read the cursor position.
-- **Errors:** a label under the source, such as "Line 4, col 12: cannot emit a Rate. Did you mean `x in /min`?".
+- **Errors:** a label under the source, and the error's line selected in the text box (`select` takes 1-based positions, ✓), such as "Line 4, col 12: cannot emit a Rate. Did you mean `x in /min`?".
 - **Live values:** a side panel listing each `let` and `mem` with its current value, refreshed every 10 ticks while the window is open.
 - **Footer:** estimated cost, measured cost last tick, and status.
 - **Buttons:** Apply (compile and run), Revert (reload the running source), and a reference panel listing every built-in with a one-line example.
@@ -1469,14 +1469,20 @@ The API docs were checked on Nov 27, 2026. Each item below either has an answer 
 | Base quality name | `normal`. The tiers are normal 0, uncommon 1, rare 2, epic 3, legendary 5 (`level`), confirmed in the game's data files | 4, 7.5 |
 | Technology name | `advanced-combinators`, confirmed in the game's data files | 3.1 |
 
+**Answered in milestone 3 (tested on 2.1.25, Nov 27, 2026)**
+
+| Question | Answer | Spec section |
+| --- | --- | --- |
+| Tags through `on_robot_built_entity` | Arrive: a ghost built by construction robots keeps its program | 3.3 |
+| `text-box.select(start, end)` indexing | 1-based character positions, end inclusive: selecting a line's first to last character highlights exactly that line | 5.5 |
+
 **Still to test (milestone noted)**
 
-1. That `on_robot_built_entity` passes on a ghost's tags, with real construction robots (milestone 3) (3.3).
-2. Fields of the `Effect` concept, for `m.base_prod` (milestone 5) (7.3).
-3. The quality roll rule behind `quality_odds` (milestone 5) (7.5).
-4. What the hub's `set_requests` option and the silo's `read_launched` / `launched_signal` do; the docs list them without descriptions (milestone 6) (7.6).
-5. Whether a platform hub accepts an extra manual logistic section, needed only if item 4 rules out wires (milestone 6) (7.6).
-6. The direction-of-travel rule for `platform.progress` and `platform.destination` (milestone 6) (7.6).
+1. Fields of the `Effect` concept, for `m.base_prod` (milestone 5) (7.3).
+2. The quality roll rule behind `quality_odds` (milestone 5) (7.5).
+3. What the hub's `set_requests` option and the silo's `read_launched` / `launched_signal` do; the docs list them without descriptions (milestone 6) (7.6).
+4. Whether a platform hub accepts an extra manual logistic section, needed only if item 3 rules out wires (milestone 6) (7.6).
+5. The direction-of-travel rule for `platform.progress` and `platform.destination` (milestone 6) (7.6).
 
 ### 13.7 Roadmap
 
