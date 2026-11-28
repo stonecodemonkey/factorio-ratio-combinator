@@ -31,6 +31,16 @@ local function to_filter(id, count)
   }
 end
 
+-- Set the slot at a 1-based position across sections, as M.write lays them
+-- out. (Caching the section objects was measured in milestone 7 and saved
+-- nothing: the cost of a slot write is inside the game.)
+function M.set_slot(cc, index, id, count)
+  local size = M.section_size()
+  local s = math.floor((index - 1) / size) + 1
+  local section = cc.get_or_create_control_behavior().get_section(s)
+  section.set_slot(index - (s - 1) * size, to_filter(id, count))
+end
+
 -- Write an array of { signal = SignalID, count = n } into a constant combinator,
 -- spilling into further sections when one is full. Unused sections are emptied.
 function M.write(cc, signals)

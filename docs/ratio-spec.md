@@ -214,11 +214,20 @@ With no loops, a program's cost is the sum of its operations, each weighted by t
 
 One budget applies, set in map settings (section 3.6):
 
-- **Per entity** (default 1,000 ops a tick). A program that passes it stops before the commit phase. Its outputs and state are held, and its status shows "over budget". This depends only on that program and its inputs, so a build behaves the same on every map.
+- **Per entity** (default 2,500 ops a tick). A program that passes it stops before the commit phase. Its outputs and state are held, and its status shows "over budget". This depends only on that program and its inputs, so a build behaves the same on every map.
 
-There is deliberately no tick-wide budget that skips combinators. Skipping would make a build's timing depend on how many other Ratio combinators exist, and a skipped combinator would miss 1-tick pulses. Instead, the mod tracks total ops per tick. When the total passes a warning threshold (default 50,000), the editor footer and a console message say so, and point to `every` blocks for heavy programs.
+There is deliberately no tick-wide budget that skips combinators. Skipping would make a build's timing depend on how many other Ratio combinators exist, and a skipped combinator would miss 1-tick pulses. Instead, the mod tracks total ops per tick. When the total passes a warning threshold (default 25,000), the editor footer and a console message say so, and point to `every` blocks for heavy programs.
 
-The budget is deterministic because costs depend only on program text and input sizes. The defaults are estimates and are tuned in milestone 7.
+The budget is deterministic because costs depend only on program text and input sizes.
+
+**What an op costs (measured in milestone 7, section 13.6).** One op is about 0.2 µs of script time. All overheads included, a mixed load runs at about 0.38 µs per op, so the 2,500-op budget is about 0.5 ms (3% of a 60 UPS tick), and the 25,000-op warning is about half a tick. A slot written to an output helper costs about 4 to 5 µs, the same as 20 to 25 ops, so programs whose outputs change every tick cost more than their ops show.
+
+**Work the mod avoids.** None of these change what a program computes:
+
+- An output is compared with the last one, and only changed slots are written. When the set of signals changes, the helper's sections are rewritten.
+- A wire the program never reads is not read. A wire read only as `x[#literal]` is read one signal at a time.
+- A program that reads its inputs only inside `every` blocks reads them only on the runs where a block fires.
+- A **pure** program skips its run when its input wires have not changed since its last run (`LuaEntity.get_signals_changed`, which may report a change that did not happen but never misses one). Pure means no temporal calls, `every`, `mem`, `random`, `tick` or `now`, and no live game reads (`silo`, `logistics`, `made`, `used`, `best_quality`, `here`, `platform`); prototype data is fixed and allowed. Its outputs, shows and alerts are a function of its inputs, so the skip gives the same result and keeps every build deterministic. A combinator with an open editor always runs, for its live values.
 
 ### 2.8 The circuit contract
 
@@ -342,8 +351,8 @@ Each program run is wrapped in `pcall`, so a bug in the mod's own runtime stops 
 
 | Setting | Scope | Default | Range |
 | --- | --- | --- | --- |
-| Per-entity op budget | Map (runtime-global) | 1,000 | 100–10,000 |
-| Total-ops warning threshold | Map (runtime-global) | 50,000 | 1,000–1,000,000 |
+| Per-entity op budget | Map (runtime-global) | 2,500 | 100–10,000 |
+| Total-ops warning threshold | Map (runtime-global) | 25,000 | 1,000–1,000,000 |
 | Show alt-mode text | Per player | On | On / off |
 
 ### 3.7 Compatibility
@@ -924,7 +933,7 @@ let worst   = argmin(balance)          -- the most under-supplied item
 | Prototype reads (`recipe`, `sig.stack`) | 1 (cached table) |
 | `made(b)`, `used(b)` | 5 × size(b) (one API call per signal) |
 | `logistics.contents` | number of item kinds in the network |
-| Reading the inputs | size of each wire read |
+| Reading the inputs | size of each wire read; 1 per signal for a wire read only as `x[#literal]`; nothing for a wire the program does not read |
 | Writing outputs | number of slots that changed |
 
 A typical mall controller over 40 items costs about 300 ops a tick, under the default per-entity budget of 1,000. One op is a few Lua table operations; the time per op is measured in milestone 7.
@@ -1203,7 +1212,7 @@ every 5s:
 
 **Behaviour.** For every buffered intermediate, the program measures how fast the buffer is changing over 2 minutes. It divides each draining stock by its drain rate to get a time until empty, and reports the shortest. Separately, it compares the surface's production and consumption statistics for the same items to show the largest deficit. Bundle division keeps only keys present in the divisor, so items that are not draining drop out with no divide-by-zero warning.
 
-**Performance.** This is the heaviest example. `rate` over a Bundle keeps 8 sampled Bundles, about 8 × 30 entries for 30 intermediates, and `made` and `used` cost 300 ops for 30 items. The sample tick costs about 800 ops, under the 1,000 budget, and the `every 5s` block brings the average to about 3 ops a tick. No vanilla build does this; players read the production statistics window by eye.
+**Performance.** This is the heaviest example. `rate` over a Bundle keeps 8 sampled Bundles, about 8 × 30 entries for 30 intermediates, and `made` and `used` cost 300 ops for 30 items. The sample tick costs about 800 ops, well under the 2,500 budget, and the `every 5s` block brings the average to about 3 ops a tick. No vanilla build does this; players read the production statistics window by eye.
 
 ### Example 7: Quality upcycling controller
 
@@ -1435,8 +1444,8 @@ That is 51 functions and 7 globals. Functions with Bundle arguments apply elemen
 | Source size | 200 lines, 8 KiB | Fits the editor; keeps blueprint tags small |
 | `mem` cells | 32 | Save size and readability |
 | Temporal call sites | 64 | Bounded hidden state |
-| Per-entity op budget | 1,000 a tick (map setting, 100–10,000) | Keeps one program from dominating the tick |
-| Total-ops warning | 50,000 a tick (map setting) | Warns the player before UPS drops; never skips programs; tuned in milestone 7 |
+| Per-entity op budget | 2,500 a tick (map setting, 100–10,000) | About 0.5 ms: keeps one program from dominating the tick, and fits a pass-through of about 1,200 signals |
+| Total-ops warning | 25,000 a tick (map setting) | About half a 60 UPS tick (measured in milestone 7); warns before UPS drops and never stops a program |
 | `every` period | 2t to 1h | Lower bound avoids pointless blocks; upper bound keeps `prev` meaningful |
 | Numeric range | Doubles; whole numbers exact to ±2^53 | Lua's number type |
 | Wire values | int32, 32-bit wrap on emission | The circuit network's value type and the vanilla rule |
@@ -1452,7 +1461,7 @@ That is 51 functions and 7 globals. Functions with Bundle arguments apply elemen
 | 4. Time | Temporal built-ins and `every` blocks; the reference panel (section 5.5); compile warnings; the `silo` record, brought forward from milestone 6 because example 4 needs it (done) | Examples 1, 2, 4 and 9 run correctly (done: compiler tests and in game, section 13.6) |
 | 5. Game data | Recipes, machines, quality, stacks, logistics, `made` and `used`; `/ratio-probe` to read the game data back and `/ratio-buildtest` to build a test factory (done) | Examples 3, 6, 7 and 10 run correctly (done: compiler tests and in game, section 13.6) |
 | 6. Space Age | Test the hub's `set_requests` and the silo's `read_launched` first; then `here`, `platform` and the recycling built-ins. `set_requests` takes wire signals, so `request` was dropped. `/ratio-probe space` answers the API questions and `/ratio-buildtest space` builds the test stations (done) | Examples 5 and 8 run correctly on a platform and on Fulgora (done: compiler tests and in game, section 13.6) |
-| 7. Performance | Profiling with 100, 500 and 2,000 combinators; budget defaults; caching | The default budgets keep a 500-combinator test map at 60 UPS on a mid-range PC |
+| 7. Performance | Profiling with 100, 500 and 2,000 combinators (`/ratio-loadtest`); budget defaults; caching and skipped work (section 2.7) (done) | The default budgets keep a 500-combinator test map at 60 UPS on a mid-range PC (done: 60 UPS for the mixed load; 54 UPS in the worst case, section 13.6) |
 
 Unit tests for the compiler can run outside the game in a plain Lua 5.2 interpreter, because the lexer, parser, checker and code generator do not call the game API.
 
@@ -1552,9 +1561,42 @@ The compiler tests (61, including examples 5 and 8 tick by tick) pass. The trips
 | Example 5 on a platform | Requests reserve plus export at Nauvis, nothing in flight (with the "Ammo low in flight" warning), ammo only at Vulcanus; `#signal-D` reaches the hub on green once armed and supplied | 10 |
 | Example 8 on Fulgora | `self_recycles` matches the game's recipes; the void inserters' filters follow `to_void`, preferring self-recycling plates and re-ranking the slow slot as stocks fall; every chest ends at 4,000; the scrap inserter stops when all are full and the warning follows after 30 s | 10 |
 
+**Answered in milestone 7 by `/ratio-loadtest run` (2.1.25, Nov 28, 2026)**
+
+Each stage builds a grid of combinators reading one shared red wire (30 items) and green wire (`#signal-T`, which changes every tick, and 9 items), warms up for 120 ticks and measures 600. "Ratio" is the mod's `on_tick` loop and "tick" the whole game tick, both per tick, from `LuaProfiler`. The mixed load is, out of every 20 combinators, 6 small (two indexed signals), 5 medium (a Bundle shortfall), 4 temporal, 2 heavy (Bundle arithmetic, `top`, `argmax` over 40 signals), 2 `every` and 1 pass-through. `*` marks stages where a red signal also changes every tick, so no run can be skipped. Outputs were checked against the helpers' slots in every stage: all correct.
+
+| Stage | Ratio before (first run) | Ratio after | Tick after (UPS) | Runs skipped |
+| --- | --- | --- | --- | --- |
+| 100 mixed | 3.9 ms | 2.7 ms | 16.7 ms (60) | 55% |
+| 500 mixed | 18.8 ms | 9.0 ms | 16.7 ms (60) | 55% |
+| 2,000 mixed | 81.7 ms | 37.9 ms | 40.1 ms (25) | 55% |
+| 500 mixed* | — | 17.1 ms | 18.6 ms (54) | 0% |
+| 2,000 mixed* | — | 72.7 ms | 75.8 ms (13) | 0% |
+| 500 idle (empty programs) | 2.7 ms | 0.95 ms | 16.7 ms (60) | 100% |
+| 500 small* | 11.0 ms | 6.6 ms | 16.7 ms (60) | 0% |
+| 500 medium* | 16.7 ms | 23.5 ms (two output slots written every tick) | 25.2 ms (40) | 0% |
+| 500 temporal | 15.2 ms | 5.8 ms | 16.7 ms (60) | 0% |
+| 500 heavy | 45.2 ms | 49.3 ms | 51.2 ms (20) | 0% |
+| 500 every | 16.4 ms | 4.2 ms | 16.7 ms (60) | 0% |
+| 500 pass | 23.7 ms | 23.3 ms | 24.8 ms (40) | 0% |
+
+The first run's medium and small inputs did not change, and its outputs were rewritten in full, so the medium* and small* rows compare different loads; in the first run the output sort and rewrite was a large share (spec 2.7). Findings:
+
+| Question | Answer | Spec section |
+| --- | --- | --- |
+| Cost of an op | About 0.2 µs (heavy and medium); about 0.38 µs a counted op with every overhead in the mixed load | 2.7 |
+| Cost of a slot write | About 4 to 5 µs, spent inside the game: caching the section objects saved nothing measurable | 2.7 |
+| Cost of reading a full 30-signal wire | About 8 µs; one `get_signal` per indexed literal is far cheaper | 2.7, 8.3 |
+| Cost of a skipped run | About 1.6 µs | 2.7 |
+| Where the time goes | Ratio's loop is nearly the whole tick: the game's own cost for thousands of combinators and wires is about 2 to 3 ms | 2.7 |
+| Budget defaults | 2,500 ops a combinator (about 0.5 ms) and a 25,000-op warning (about half a tick) | 3.6, 13.4 |
+| `LuaProfiler` | `restart()` resumes the clock without resetting it (use `reset()` to start a new sample); `divide()` does nothing on a running profiler | — |
+
+The milestone 7 target holds for the mixed load. In the worst case, where every input changes every tick, 500 combinators run at 54 UPS. Programs whose outputs change every tick cost most, because each changed slot is a write inside the game.
+
 **Still to test (milestone noted)**
 
-None for milestones 1 to 6. Milestone 7 measures performance (section 13.5).
+None. Possible later work: the per-run overhead of non-pure programs, and writing fewer slots when an output changes every tick (section 13.7).
 
 ### 13.7 Roadmap
 
@@ -1562,7 +1604,7 @@ None for milestones 1 to 6. Milestone 7 measures performance (section 13.5).
 | --- | --- | --- |
 | 1.0 | This specification | — |
 | 1.1 | Four inputs through hidden input helpers; `raw_cost(item)` recipe-tree expansion where the chain is unique; more `show` formatting | Player demand; helper cost measured in 1.0 |
-| 1.2 | Skip a run when inputs did not change and the program has no temporal state (`get_signals_changed`). The docs say it can "return `true` spuriously", which only costs a wasted run | Profiling shows input reads dominate |
+| 1.2 | Lower per-run overhead for non-pure programs; fewer slot writes for outputs that change every tick | Profiles of real factories show either one dominates |
 | Ratio 2.0 | Parameterised `let` (pure, non-recursive macros); blueprint-level shared constants | Evidence from 1.0 that repetition is a real pain |
 | Not planned | Loops, recursion, I/O, general entity writes, embedded Lua | Conflict with the core guarantees |
 

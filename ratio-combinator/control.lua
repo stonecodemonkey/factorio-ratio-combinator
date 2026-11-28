@@ -13,6 +13,7 @@ local probe = require("ratio/probe")
 local probe_space = require("ratio/probe_space")
 local buildtest = require("ratio/buildtest")
 local buildtest_space = require("ratio/buildtest_space")
+local loadtest = require("ratio/loadtest")
 
 -- pcall availability is one of the things the self-test checks; don't depend on it.
 local safe_call = pcall or function(f, ...) return true, f(...) end
@@ -99,13 +100,19 @@ script.on_event(defines.events.on_tick, function(e)
     end
   end
 
+  -- /ratio-loadtest times exactly this loop (milestone 7).
+  local timing = storage.loadtest and storage.loadtest.stage and loadtest.before_tick()
+  local writes_before, skipped_before = program.writes, program.skipped
+
   local budget = settings.global["ratio-op-budget"].value
   local total = 0
+  local over = 0
   for unit, rec in pairs(storage.combinators) do
     if rec.entity.valid then
-      local ok, result = safe_call(program.run, rec, unit, rec.budget or budget)
+      local ok, result = safe_call(program.run, rec, unit, rec.budget or budget, e.tick)
       if ok then
         total = total + result
+        if rec.status == "over_budget" then over = over + 1 end
       else
         -- A bug in the mod's runtime: stop this combinator, keep the game running (spec 3.5).
         local message = "internal error: " .. tostring(result)
@@ -118,6 +125,7 @@ script.on_event(defines.events.on_tick, function(e)
     end
   end
   storage.ops_last_tick = total
+  if timing then loadtest.after_tick(total, program.writes - writes_before, over, program.skipped - skipped_before) end
 
   -- After the programs, so a change the probe makes shows in the next run.
   if storage.space_probe then safe_call(probe_space.tick) end
@@ -327,6 +335,13 @@ local KIT_ITEMS = {
   { "constant-combinator", 5 },
   { "blueprint", 1 },
 }
+
+commands.add_command("ratio-loadtest", "Performance test (milestone 7): /ratio-loadtest run measures 100, 500 and 2000 combinators and each program kind; /ratio-loadtest <count> [mixed|idle|small|medium|temporal|heavy|every|pass] measures one grid; /ratio-loadtest clear removes it. Results: script-output/ratio-loadtest.txt.", function(cmd)
+  local player = cmd.player_index and game.get_player(cmd.player_index)
+  if not player then return end
+  local ok, err = safe_call(loadtest.command, player, cmd.parameter)
+  if not ok then player.print("[Ratio] Load test failed: " .. tostring(err)) end
+end)
 
 commands.add_command("ratio-kit", "Gives you a mech armor with fusion reactors, roboports, exoskeletons and batteries, plus robots and Ratio combinators for testing.", function(cmd)
   local player = cmd.player_index and game.get_player(cmd.player_index)

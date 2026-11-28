@@ -957,6 +957,102 @@ test("example 8: Fulgora scrap", function()
 end)
 
 ---------------------------------------------------------------------------
+-- Performance (milestone 7)
+---------------------------------------------------------------------------
+local loadtest = require("ratio/loadtest_programs")
+
+-- The load-test inputs, with the mock's item names: 30 signals on red and
+-- 10 on green, as /ratio-loadtest feeds them.
+local function load_inputs(tick)
+  local red, green = {}, { [V("T")] = tick + 1 }
+  local items = { "iron-plate", "copper-plate", "steel-plate", "iron-gear-wheel", "electronic-circuit", "advanced-circuit", "coal", "stone", "iron-ore", "copper-ore" }
+  for i = 1, 30 do red[I(items[(i - 1) % #items + 1], i <= 10 and "normal" or (i <= 20 and "rare" or "epic"))] = 100 * i end
+  for i = 1, 9 do green[I(items[i])] = 50 * i end
+  return red, green
+end
+
+test("how each wire is read: not at all, by literal index, or in full", function()
+  local function reads(src)
+    local p = compile(src)
+    local function show(x) if type(x) == "table" then return table.concat(x, ",") end return tostring(x) end
+    return show(p.read_red), show(p.read_green), p.inputs_in_every_only
+  end
+  eq({ reads("out #A = 1") }, { "nil", "nil", false })
+  eq({ reads("input c = red_in\nout #A = c[#coal] + c[#iron-plate]") }, { I("coal") .. "," .. I("iron-plate"), "nil", false })
+  eq({ reads("out #A = green_in[#signal-T]") }, { "nil", V("T"), false })
+  -- any other use reads the whole wire
+  eq({ reads("input c = red_in\nout #A = c[#coal]\nout #B = sum(c)") }, { "full", "nil", false })
+  eq({ reads("input c = red_in\nlet s = #coal\nout #A = c[s]") }, { "full", "nil", false })
+  -- both_in indexed reads that key on both wires; both_in in full reads both in full
+  eq({ reads("input c = both_in\nout #A = c[#coal]") }, { I("coal"), I("coal"), false })
+  eq({ reads("input c = both_in\nout c") }, { "full", "full", false })
+  -- inputs only inside every blocks, including inside a clause there
+  eq({ reads("input c = red_in\nevery 1s:\n    out c where it > 5") }, { "full", "nil", true })
+  eq({ reads("input c = red_in\nevery 1s:\n    let x = c[#coal]\nout #A = x") }, { I("coal"), "nil", true })
+  eq({ reads("input c = red_in\nevery 1s:\n    out c\nout #A = c[#coal]") }, { "full", "nil", false })
+  -- the error inside an index still points at the right place
+  has(compile_error("out #A = nope[#coal]").msg, "unknown name 'nope'")
+end)
+
+test("pure programs: their runs can be skipped when no input changed", function()
+  local function pure(src) return compile(src).pure end
+  eq(pure(""), true)
+  eq(pure("input c = red_in\nout c * 2 where it > 5\nshow \"n\" count(c)"), true)
+  eq(pure("out #A = recipe(#iron-gear-wheel).time in s"), true, "prototype data is fixed")
+  eq(pure("mem n = 0\nn += 1"), false, "mem")
+  eq(pure("out #A = 1 when pulse(1s)"), false, "temporal")
+  eq(pure("every 1s:\n    out #A = 1"), false, "every")
+  eq(pure("out #A = tick"), false, "tick")
+  eq(pure("out #A = now in s"), false, "now")
+  eq(pure("out #A = random(6)"), false, "random")
+  eq(pure("out #A = silo.ready"), false, "silo")
+  eq(pure("out #A = logistics.robots"), false, "logistics")
+  eq(pure("out made({#iron-plate: 1}) in /min"), false, "statistics")
+  eq(pure("out #A = rank(best_quality)"), false, "best_quality")
+  eq(pure("out #A = here == #location:nauvis"), false, "here")
+  eq(pure("out #A = platform.moving"), false, "platform")
+  local lt = require("ratio/loadtest_programs").programs
+  eq({ pure(lt.idle), pure(lt.small), pure(lt.medium), pure(lt.temporal), pure(lt.heavy), pure(lt.every), pure(lt.pass) },
+    { true, true, true, false, true, false, true })
+end)
+
+test("emit_same matches emit_map", function()
+  local out = { [V("A")] = 2.7, [V("B")] = 0, [V("C")] = 2147483648 }
+  local map = runtime.emit_map(out)
+  eq(map, { [V("A")] = 2, [V("C")] = -2147483648 })
+  eq(runtime.emit_same(out, map), true)
+  eq(runtime.emit_same(out, nil), false)
+  eq(runtime.emit_same({ [V("A")] = 2 }, map), false, "fewer keys")
+  eq(runtime.emit_same({ [V("A")] = 3, [V("C")] = -2147483648 }, map), false, "value differs")
+  eq(runtime.emit_same({}, {}), true)
+  local arr, keys = runtime.emit_signals(map)
+  eq(#arr, 2)
+  eq(#keys, 2)
+end)
+
+test("load-test programs compile, run within the budget, and the mix adds up", function()
+  local total = 0
+  for _, m in ipairs(loadtest.MIX) do total = total + m[2] end
+  eq(total, 20, "mix slots")
+  eq(loadtest.mixed_kind(1), "small")
+  eq(loadtest.mixed_kind(20), "pass")
+  eq(loadtest.mixed_kind(21), "small")
+  local report = {}
+  for _, kind in ipairs({ "idle", "small", "medium", "temporal", "heavy", "every", "pass" }) do
+    local run, _, prog = runner(loadtest.programs[kind], 1000)
+    local peak = 0
+    for tick = 0, 120 do
+      local red, green = load_inputs(tick)
+      local r, _, ctx = run(red, green, tick)
+      if r == nil then error(kind .. " went over the budget of 1000 at tick " .. tick) end
+      peak = math.max(peak, ctx.ops)
+    end
+    report[#report + 1] = string.format("%s %d/%s", kind, peak, tostring(prog.estimate))
+  end
+  print("      load programs, peak ops / static estimate: " .. table.concat(report, ", "))
+end)
+
+---------------------------------------------------------------------------
 -- Editor support (milestone 3)
 ---------------------------------------------------------------------------
 test("editor: lets and mems are listed with their kinds", function()

@@ -7,20 +7,13 @@ local space = require("ratio/space")
 
 local M = {}
 
+-- Output writes and skipped runs since load, for /ratio-loadtest.
+M.writes = 0
+M.skipped = 0
+
 -- unit_number -> { source, prog, err }. Compiled programs are functions, which
 -- storage cannot hold, so this cache is rebuilt after every load (spec 3.4).
 local cache = {}
-
-local function same(a, b)
-  if not a then return false end
-  for k, v in pairs(a) do
-    if b[k] ~= v then return false end
-  end
-  for k in pairs(b) do
-    if a[k] == nil then return false end
-  end
-  return true
-end
 
 -- Compile the record's source if it changed. Keeps mem cells whose name and
 -- type are unchanged and drops the rest (spec 2.5).
@@ -51,15 +44,94 @@ function M.forget(unit)
   cache[unit] = nil
 end
 
+-- Signal key strings, cached by type, name and quality: building them by
+-- concatenation for every input signal every tick is a hot spot (milestone 7).
+local KEY = {}
+local function key_of(id)
+  local t, name, q = id.type or "item", id.name, id.quality or "normal"
+  local a = KEY[t]
+  if not a then a = {}; KEY[t] = a end
+  local b = a[name]
+  if not b then b = {}; a[name] = b end
+  local k = b[q]
+  if not k then
+    k = t .. "/" .. name .. "/" .. q
+    b[q] = k
+  end
+  return k
+end
+
+-- SignalIDs for get_signal, cached by key.
+local SIGID = {}
+local function sigid(key)
+  local s = SIGID[key]
+  if not s then
+    local t, name, q = runtime.parse(key)
+    s = { type = t, name = name, quality = q }
+    SIGID[key] = s
+  end
+  return s
+end
+
+local HOST_IN = { red = defines.wire_connector_id.combinator_input_red, green = defines.wire_connector_id.combinator_input_green }
+
+-- Only the signals the program indexes with literals (compiler read_red /
+-- read_green): one get_signal each instead of the whole wire (milestone 7).
+local function read_keys(host, colour, keys, ctx)
+  local map, id = {}, HOST_IN[colour]
+  for i = 1, #keys do
+    local k = keys[i]
+    local v = host.get_signal(sigid(k), id)
+    if v and v ~= 0 then map[k] = v end
+  end
+  ctx.ops = ctx.ops + #keys
+  return map
+end
+
 local function read(host, colour, ctx)
   local arr = wires.read(host, colour)
   local map = {}
   for i = 1, #arr do
     local s = arr[i]
-    map[wires.key(s.signal)] = s.count
+    map[key_of(s.signal)] = s.count
   end
   ctx.ops = ctx.ops + #arr
   return map
+end
+
+local function same_keys(a, b)
+  local n = 0
+  for k in pairs(a) do
+    if b[k] == nil then return false end
+    n = n + 1
+  end
+  for _ in pairs(b) do n = n - 1 end
+  return n == 0
+end
+
+-- Write one colour's output to its helper. When only values changed, set
+-- just those slots; otherwise rewrite the sections and remember where each
+-- signal sits (milestone 7).
+local function write_output(rec, colour, helper, map)
+  local last = rec.last_out[colour]
+  rec.slot_of = rec.slot_of or {}
+  local slots = rec.slot_of[colour]
+  if last and slots and same_keys(last, map) then
+    for k, v in pairs(map) do
+      if last[k] ~= v then
+        wires.set_slot(helper, slots[k], sigid(k), v)
+        M.writes = M.writes + 1
+      end
+    end
+  else
+    local signals, keys = runtime.emit_signals(map)
+    wires.write(helper, signals)
+    M.writes = M.writes + 1
+    slots = {}
+    for i, k in ipairs(keys) do slots[k] = i end
+    rec.slot_of[colour] = slots
+  end
+  rec.last_out[colour] = map
 end
 
 -- The rocket silo wired directly to the input connector (spec 7.6).
@@ -130,7 +202,7 @@ local function flow_reader(host)
     local t, name, q = runtime.parse(key)
     if t ~= "item" and t ~= "fluid" then return 0 end
     local s = stats[t]
-    if not s then
+    if not (s and s.valid) then
       if t == "item" then
         s = host.force.get_item_production_statistics(host.surface)
       else
@@ -165,9 +237,10 @@ end
 
 -- `here` and `platform` (spec 7.6), read once per run when first used.
 local function space_reader(host)
-  local v
+  local v, at
   return function(field)
-    if not v then v = space.read(host.surface) end
+    local t = game.tick
+    if at ~= t then v, at = space.read(host.surface), t end
     return v[field]
   end
 end
@@ -178,8 +251,38 @@ local function seed_for(unit)
   return s
 end
 
+local COLOURS = { "red", "green" }
+
+-- One wire, as the compiler says the program reads it.
+local function read_wire(host, colour, how, ctx)
+  if how == "full" then return read(host, colour, ctx) end
+  local ok, map = pcall(read_keys, host, colour, how, ctx)
+  if ok then return map end
+  -- get_signal failed (no network on the connector): read the whole wire.
+  local full = read(host, colour, ctx)
+  map = {}
+  for _, k in ipairs(how) do map[k] = full[k] end
+  return map
+end
+
 -- Run one combinator for this tick. Returns the ops it used.
-function M.run(rec, unit, budget)
+-- A pure program whose input wires did not change since its last run would
+-- compute the same outputs, shows and alerts: skip it. get_signals_changed
+-- may say true when nothing changed (wires added, networks merged), never
+-- false when something did. An open editor always runs, for live values,
+-- and so does a combinator whose helper was just replaced (last_out reset).
+local function can_skip(rec, p, host, tick, unit)
+  if not p.pure or not rec.last_run or rec.last_run_source ~= rec.source then return false end
+  if rec.status ~= "ok" and rec.status ~= "warn" then return false end
+  if not (rec.last_out.red and rec.last_out.green) then return false end
+  if storage.watched and storage.watched[unit] then return false end
+  local since = rec.last_run - 1
+  if p.read_red and host.get_signals_changed(HOST_IN.red, since) ~= false then return false end
+  if p.read_green and host.get_signals_changed(HOST_IN.green, since) ~= false then return false end
+  return true
+end
+
+function M.run(rec, unit, budget, tick)
   local c = M.compiled(unit, rec)
   if not c.prog then
     rec.status = "error"
@@ -189,10 +292,35 @@ function M.run(rec, unit, budget)
   rec.error = nil
 
   local host = rec.entity
+  local p = c.prog
+  tick = tick or game.tick
+  if can_skip(rec, p, host, tick, unit) then
+    M.skipped = M.skipped + 1
+    return 0
+  end
+  -- The functions a run calls into the game, made once per compiled program:
+  -- building them every run was a large share of the garbage (milestone 7).
+  local fns = c.fns
+  if not fns then
+    fns = {
+      rand = function(n)
+        if not rec.rng then rec.rng = game.create_random_generator(seed_for(unit)) end
+        return rec.rng(1, n)
+      end,
+      silo = p.uses_silo and silo_reader(rec, host) or nil,
+      logistics = p.uses_logistics and logistics_reader(rec, host) or nil,
+      flow = p.uses_flow and flow_reader(host) or nil,
+      best_quality = p.uses_best_quality and best_quality_reader(rec, host) or nil,
+      space = p.uses_space and space_reader(host) or nil,
+    }
+    c.fns = fns
+  end
   local ctx = {
-    ops = 0, budget = budget, tick = game.tick, state = rec.mem, unit = unit,
+    ops = 0, budget = budget, tick = tick, state = rec.mem, unit = unit,
     shows = {}, alerts = {}, warn = false,
     watch = (storage.watched and storage.watched[unit]) and {} or nil,
+    rand = fns.rand, silo = fns.silo, logistics = fns.logistics, flow = fns.flow,
+    best_quality = fns.best_quality, space = fns.space,
   }
   -- Temporal and every-block state belongs to one version of the source: an
   -- edit starts it afresh (spec 2.5). The compile cache is rebuilt after every
@@ -202,21 +330,27 @@ function M.run(rec, unit, budget)
     rec.state_source = rec.source
   end
   runtime.prepare_state(ctx, rec.hidden, rec.held)
-  ctx.red = read(host, "red", ctx)
-  ctx.green = read(host, "green", ctx)
-  ctx.rand = function(n)
-    if not rec.rng then rec.rng = game.create_random_generator(seed_for(unit)) end
-    return rec.rng(1, n)
+
+  -- Inputs (spec 8.3: reading costs the signals read). A wire the program
+  -- never reads is skipped, a wire it only indexes with literals is read
+  -- signal by signal, and a program that reads inputs only inside every
+  -- blocks reads them only on the runs where a block fires.
+  local need = true
+  if p.inputs_in_every_only then
+    need = false
+    for b, period in ipairs(p.periods) do
+      if runtime.fire(ctx, b, period) then
+        need = true
+        break
+      end
+    end
   end
-  local p = c.prog
-  if p.uses_silo then ctx.silo = silo_reader(rec, host) end
-  if p.uses_logistics then ctx.logistics = logistics_reader(rec, host) end
-  if p.uses_flow then ctx.flow = flow_reader(host) end
-  if p.uses_best_quality then ctx.best_quality = best_quality_reader(rec, host) end
-  if p.uses_space then ctx.space = space_reader(host) end
+  ctx.red = (need and p.read_red) and read_wire(host, "red", p.read_red, ctx) or {}
+  ctx.green = (need and p.read_green) and read_wire(host, "green", p.read_green, ctx) or {}
 
   local committed = c.prog.run(ctx)
   rec.last_ops = ctx.ops
+  rec.last_run, rec.last_run_source = tick, rec.source
   if ctx.watch and #ctx.watch > 0 then rec.watch = ctx.watch end
   if not committed then
     rec.status = "over_budget" -- outputs and state hold (spec 2.8)
@@ -227,14 +361,12 @@ function M.run(rec, unit, budget)
   rec.shows = ctx.shows
   rec.alerts = ctx.alerts
 
-  for _, colour in ipairs({ "red", "green" }) do
-    local signals, map = runtime.emit(colour == "red" and ctx.out_red or ctx.out_green)
-    if not same(rec.last_out[colour], map) then
+  for i = 1, 2 do
+    local colour = COLOURS[i]
+    local out = i == 1 and ctx.out_red or ctx.out_green
+    if not runtime.emit_same(out, rec.last_out[colour]) then
       local helper = rec["out_" .. colour]
-      if helper and helper.valid then
-        wires.write(helper, signals)
-        rec.last_out[colour] = map
-      end
+      if helper and helper.valid then write_output(rec, colour, helper, runtime.emit_map(out)) end
     end
   end
   return ctx.ops

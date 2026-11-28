@@ -408,8 +408,23 @@ function M.check(ast, res)
   local info = {
     lets = {}, consts = {}, mems = {}, mem_sigs = {}, ports = {}, updates = {}, uses_random = false, est = 0,
     sites = 0, everys = {}, warnings = {}, uses_silo = false, uses_logistics = false,
+    -- How each wire is read (milestone 7): port_keys[port] = { key = true } for
+    -- uses of the form port[#literal], port_full[port] for any other use.
+    port_keys = {}, port_full = {}, port_outside_every = false,
   }
   local env = { info = info, res = res }
+  -- Set while checking the Bundle of an index `x[#literal]`: the literal's key.
+  local index_key
+  local function use_port(port, scope)
+    info.ports[port] = true
+    if index_key then
+      info.port_keys[port] = info.port_keys[port] or {}
+      info.port_keys[port][index_key] = true
+    else
+      info.port_full[port] = true
+    end
+    if not scope.every then info.port_outside_every = true end
+  end
   local decls, ndecls = {}, 0
   local busy = {}
   local mult = 1
@@ -441,6 +456,9 @@ function M.check(ast, res)
     return a
   end
 
+  -- Node kinds that only name a value: no ops of their own.
+  local FREE = { num = true, bool = true, none = true, sig = true, qual = true, it = true, sigvar = true, port = true, name = true }
+
   local function decl_type(name, ref)
     local d = decls[name]
     if d.k == "input" then return bundle(N) end
@@ -449,10 +467,12 @@ function M.check(ast, res)
       fail(ref, "'" .. name .. "' depends on itself; a let cannot refer to itself, directly or through other lets")
     end
     busy[name] = true
-    local saved = mult
+    local saved, saved_est = mult, info.est
     mult = 1
     local ty = ex(d.expr, { const = d.k ~= "let", what = d.k, every = d.every })
     mult = saved
+    -- A const or a mem's starting value is computed once, not every tick.
+    if d.k ~= "let" then info.est = saved_est end
     if d.k == "mem" and ty.t == "bundle" and ty.el.empty then ty = bundle(N) end
     if d.k == "mem" and (ty.t == "bundle" and ty.el.t == "bool") then ty = bundle(N) end
     if d.k == "mem" and OTHER_NAME[ty.t] then
@@ -516,7 +536,7 @@ function M.check(ast, res)
     end
     if k == "port" then
       if scope.const then fail(n, "a const or a mem's starting value cannot read the wires") end
-      info.ports[n.port] = true
+      use_port(n.port, scope)
       return bundle(N)
     end
     if k == "name" then
@@ -527,6 +547,7 @@ function M.check(ast, res)
           n.global = n.name
           if n.name == "best_quality" then info.uses_best_quality = true end
           if n.name == "here" then info.uses_space = true end
+          if n.name == "tick" or n.name == "now" then info.uses_time = true end
           return GLOBALS[n.name]
         end
         if later("global", n.name) then fail(n, "'" .. n.name .. "' arrives in milestone " .. later("global", n.name)) end
@@ -544,7 +565,7 @@ function M.check(ast, res)
       if scope.const and d.k ~= "const" then
         fail(n, "a const or a mem's starting value can only use literals and other consts, not the " .. d.k .. " '" .. n.name .. "'")
       end
-      if d.k == "input" then info.ports[d.port] = true end
+      if d.k == "input" then use_port(d.port, scope) end
       n.decl = d
       return decl_type(n.name, n)
     end
@@ -718,7 +739,13 @@ function M.check(ast, res)
       return N
     end
     if k == "index" then
-      local ta, ti = ex(n.a, scope), ex(n.i, scope)
+      local ti = ex(n.i, scope)
+      local a = n.a
+      local direct = n.i.k == "sig" and (a.k == "port" or (a.k == "name" and decls[a.name] and decls[a.name].k == "input"))
+      if direct then index_key = n.i.key end
+      local ok, ta = pcall(ex, a, scope)
+      index_key = nil
+      if not ok then error(ta, 0) end
       if ta.t ~= "bundle" then fail(n, "only a Bundle can be indexed with [ ], not a " .. tname(ta)) end
       if ti.t ~= "signal" then fail(n.i, "the index must be a Signal, not a " .. tname(ti)) end
       if ta.el.t == "bool" then n.elbool = true; return BOOL end
@@ -757,7 +784,7 @@ function M.check(ast, res)
       local tb = ex(n.a, scope)
       if tb.t ~= "bundle" then fail(n, "'" .. n.op .. "' needs a Bundle on its left, not a " .. tname(tb)) end
       n.elbool = tb.el.t == "bool"
-      local inner = { const = scope.const, it = tb.el.empty and N or tb.el, sig = true }
+      local inner = { const = scope.const, it = tb.el.empty and N or tb.el, sig = true, every = scope.every }
       local saved = mult
       mult = mult * 30
       local body = ex(n.body, inner)
@@ -785,7 +812,13 @@ function M.check(ast, res)
     n.ty = ty
     -- Contains a temporal call: and/or around it must not short-circuit (spec 6.5).
     if info.sites > sites then n.has_t = true end
-    info.est = info.est + (ty.t == "bundle" and 30 or 1) * mult
+    -- Static cost (spec 2.7, 8.3), assuming 30 signals a Bundle. Naming a
+    -- value or a wire costs nothing; operations cost their size.
+    if not FREE[n.k] then
+      local size = ty.t == "bundle" and 30 or 1
+      if n.k == "bundle" then size = #n.entries end
+      info.est = info.est + size * mult
+    end
     return ty
   end
 

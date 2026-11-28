@@ -24,8 +24,17 @@ function R.set_resolver(r)
   ord_cache = {}
 end
 
+-- Signal keys come from a bounded set (the game's signals), so their parts
+-- are cached: parsing is on the hot path of emission and signal properties.
+local parse_cache = {}
 local function parse(key)
-  return key:match("^([^/]+)/(.+)/([^/]+)$")
+  local p = parse_cache[key]
+  if not p then
+    local t, name, q = key:match("^([^/]+)/(.+)/([^/]+)$")
+    p = { t, name, q }
+    parse_cache[key] = p
+  end
+  return p[1], p[2], p[3]
 end
 R.parse = parse
 
@@ -121,6 +130,8 @@ end
 -- A value within 1e-9 of a whole number is taken as that number first, so
 -- unit maths such as 10/s * 3s (29.999... in doubles) emits 30.
 local function i32(v)
+  -- Fast path: already a whole number in range (most emitted values).
+  if v >= -TWO31 and v < TWO31 and v == floor(v) then return v end
   if v ~= v or v == HUGE or v == -HUGE then return 0 end
   local nearest = floor(v + 0.5)
   if abs(v - nearest) < 1e-9 then
@@ -381,24 +392,50 @@ function R.commit_delta(ctx, m, d)
   return m + d
 end
 
--- Output Bundle -> (array of { signal = SignalID, count } in signal order, map of
--- the same values). Values are wrapped to int32 and zeros dropped (spec 2.4).
-function R.emit(out)
-  local keys, map_out = {}, {}
+-- Output Bundle -> map of the values that reach the wire: wrapped to int32,
+-- zeros dropped (spec 2.4). Cheap enough to run every tick; the sorted array
+-- for the helper is built only when the map changed (emit_signals).
+function R.emit_map(out)
+  local map_out = {}
+  for k, v in pairs(out or {}) do
+    local w = i32(v)
+    if w ~= 0 then map_out[k] = w end
+  end
+  return map_out
+end
+
+-- True when the output Bundle would put exactly `last` (an emit_map result)
+-- on the wire. Allocates nothing: the usual tick changes no output.
+function R.emit_same(out, last)
+  if not last then return false end
+  local n = 0
   for k, v in pairs(out or {}) do
     local w = i32(v)
     if w ~= 0 then
-      keys[#keys + 1] = k
-      map_out[k] = w
+      if last[k] ~= w then return false end
+      n = n + 1
     end
   end
+  for _ in pairs(last) do n = n - 1 end
+  return n == 0
+end
+
+-- Map from emit_map -> array of { signal = SignalID, count } in signal order.
+function R.emit_signals(map_out)
+  local keys = {}
+  for k in pairs(map_out) do keys[#keys + 1] = k end
   table.sort(keys, before)
   local arr = {}
   for i, k in ipairs(keys) do
     local t, name, q = parse(k)
     arr[i] = { signal = { type = t, name = name, quality = q }, count = map_out[k] }
   end
-  return arr, map_out
+  return arr, keys
+end
+
+function R.emit(out)
+  local map_out = R.emit_map(out)
+  return (R.emit_signals(map_out)), map_out
 end
 
 ---------------------------------------------------------------------------
