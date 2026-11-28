@@ -14,6 +14,7 @@ local probe = require("ratio/probe")
 local probe_space = require("ratio/probe_space")
 local buildtest = require("ratio/buildtest")
 local buildtest_space = require("ratio/buildtest_space")
+local showcase = require("ratio/showcase")
 local loadtest = require("ratio/loadtest")
 
 -- pcall availability is one of the things the self-test checks; don't depend on it.
@@ -357,8 +358,11 @@ local KIT_EQUIPMENT = {
   { "personal-roboport-mk2-equipment", 4 },
   { "battery-mk3-equipment", 8 },
 }
+-- The armor, equipment and robots are legendary. Ratio combinators stay normal:
+-- a legendary one would read as #ratio-combinator@legendary in chests.
+local KIT_QUALITY = "legendary"
 local KIT_ITEMS = {
-  { "construction-robot", 50 },
+  { "construction-robot", 100, KIT_QUALITY },
   { entity.HOST, 10 },
   { "constant-combinator", 5 },
   { "blueprint", 1 },
@@ -371,9 +375,8 @@ commands.add_command("ratio-loadtest", "Performance test (milestone 7): /ratio-l
   if not ok then player.print("[Ratio] Load test failed: " .. tostring(err)) end
 end)
 
-commands.add_command("ratio-kit", "Gives you a mech armor with fusion reactors, roboports, exoskeletons and batteries, plus robots and Ratio combinators for testing.", function(cmd)
-  local player = cmd.player_index and game.get_player(cmd.player_index)
-  if not player then return end
+-- Gives the test kit; used by /ratio-kit and /ratio-showcase.
+local function give_kit(player)
   if not player.character then
     player.print("[Ratio] You need a character for the kit. Leave remote view or the map editor first.")
     return
@@ -384,9 +387,9 @@ commands.add_command("ratio-kit", "Gives you a mech armor with fusion reactors, 
   local main = player.get_inventory(defines.inventory.character_main)
   local armor, worn = nil, false
   if armor_inv and armor_inv.is_empty() then
-    armor_inv.insert({ name = "mech-armor" })
+    armor_inv.insert({ name = "mech-armor", quality = KIT_QUALITY })
     armor, worn = armor_inv[1], true
-  elseif main.insert({ name = "mech-armor" }) > 0 then
+  elseif main.insert({ name = "mech-armor", quality = KIT_QUALITY }) > 0 then
     armor = main.find_item_stack("mech-armor")
   end
   if not (armor and armor.valid_for_read) then
@@ -398,16 +401,40 @@ commands.add_command("ratio-kit", "Gives you a mech armor with fusion reactors, 
   for _, eq in ipairs(KIT_EQUIPMENT) do
     for _ = 1, eq[2] do
       wanted = wanted + 1
-      if grid.put({ name = eq[1] }) then placed = placed + 1 end
+      if grid.put({ name = eq[1], quality = KIT_QUALITY }) then placed = placed + 1 end
     end
   end
 
   local missing = {}
   for _, it in ipairs(KIT_ITEMS) do
-    local got = player.insert({ name = it[1], count = it[2] })
+    local got = player.insert({ name = it[1], count = it[2], quality = it[3] or "normal" })
     if got < it[2] then missing[#missing + 1] = it[1] .. " x" .. (it[2] - got) end
   end
-  player.print(string.format("[Ratio] Kit given: mech armor (%d of %d equipment fitted)%s, 50 construction robots, 10 Ratio combinators, 5 constant combinators, a blueprint.",
+
+  -- Very fast robots for test saves. Robots have no speed cap and the research
+  -- is infinite, so this is simply high: +5000% speed (51x). A robot uses
+  -- energy per tile, so the battery gets the same boost to keep its range.
+  -- Only ever raised, so research above this is kept.
+  local force = player.force
+  force.worker_robots_speed_modifier = math.max(force.worker_robots_speed_modifier, 50)
+  force.worker_robots_battery_modifier = math.max(force.worker_robots_battery_modifier, 50)
+
+  player.print(string.format("[Ratio] Kit given: legendary mech armor (%d of %d legendary equipment fitted)%s, 100 legendary construction robots, 10 Ratio combinators, 5 constant combinators, a blueprint. Robots are 51x faster.",
     placed, wanted, worn and ", worn" or " in your inventory"))
   if #missing > 0 then player.print("[Ratio] No room for: " .. table.concat(missing, ", ")) end
+end
+
+commands.add_command("ratio-kit", "Gives you a mech armor with fusion reactors, roboports, exoskeletons and batteries, plus robots and Ratio combinators for testing.", function(cmd)
+  local player = cmd.player_index and game.get_player(cmd.player_index)
+  if not player then return end
+  give_kit(player)
+end)
+
+commands.add_command("ratio-showcase", "Builds six scenes for screenshots to your right, on concrete with brick borders, and gives you the test kit. /ratio-showcase clear removes them. Notes: script-output/ratio-showcase.txt.", function(cmd)
+  local player = cmd.player_index and game.get_player(cmd.player_index)
+  if not player then return end
+  local ok, err
+  if cmd.parameter == "clear" then ok, err = safe_call(showcase.clear, player)
+  else ok, err = safe_call(showcase.build, player, give_kit) end
+  if not ok then player.print("[Ratio] Showcase failed: " .. tostring(err)) end
 end)
