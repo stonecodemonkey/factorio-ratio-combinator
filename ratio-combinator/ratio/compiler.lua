@@ -75,6 +75,7 @@ function M.compile(source, resolver)
     uses_logistics = result.info.uses_logistics,
     uses_flow = result.info.uses_flow,
     uses_best_quality = result.info.uses_best_quality,
+    uses_space = result.info.uses_space,
     sites = result.info.sites,
     periods = periods,
     warnings = warnings,

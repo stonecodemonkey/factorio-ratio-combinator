@@ -52,6 +52,8 @@ local function runner(src, budget)
       flow = function(key, category) return env.flow and env.flow[key] and env.flow[key][category] or 0 end,
       logistics = function(field) if env.logistics then return env.logistics[field] end end,
       best_quality = function() return env.best_quality or "normal" end,
+      -- env.space: the fields of here and platform, as space.read returns them
+      space = function(field) if env.space then return env.space[field] end end,
     }
     runtime.prepare_state(ctx, hidden, held)
     if not prog.run(ctx) then return nil, nil, ctx end
@@ -201,8 +203,8 @@ end)
 test("all examples compile, or name the milestone that brings their features", function()
   local runnable = {
     copy = true, swap = true, shortfall = true, collections = true, stock = true, station = true,
-    dispatch = true, launches = true, oil = true, timers = true,
-    upcycle = true, mall = true, bottleneck = true, gamedata = true,
+    dispatch = true, launches = true, oil = true, timers = true, platform = true,
+    upcycle = true, mall = true, bottleneck = true, gamedata = true, scrap = true,
   }
   for name, src in pairs(examples) do
     local prog, err = compiler.compile(src, mock)
@@ -338,8 +340,7 @@ test("static rules", function()
   has(compile_error("let max = 1").msg, "built-in name")
   has(compile_error("when 1 > 0\nout #A = 1").msg, "cannot start with 'when'")
   has(compile_error("  out #A = 1").msg, "unexpected indentation")
-  has(compile_error("let x = recycle(#coal)").msg, "milestone 6")
-  has(compile_error("let x = here").msg, "milestone 6")
+  has(compile_error("request {#coal: 5}").msg, "Set requests")
   has(compile_error("input c = red_in\nlet x = c.stack").msg, "needs a Signal")
   has(compile_error("let x = #coal.colour").msg, "is not a property")
   has(compile_error("let x = #coal.colour").msg, "is not a property")
@@ -846,6 +847,113 @@ test("example 10: automatic mall management", function()
   red, green = run(chest)
   eq(red, {}, "finished, nothing else 25% short")
   eq(green, {})
+end)
+
+---------------------------------------------------------------------------
+-- Space Age (milestone 6)
+---------------------------------------------------------------------------
+local function L(n) return "space-location/" .. n .. "/normal" end
+
+test("here and the platform record", function()
+  has(compile_error("let x = platform").msg, "is a record")
+  has(compile_error("let x = platform.foo").msg, "has no field")
+  has(compile_error("const x = platform.at").msg, "cannot use 'platform'")
+  local src = table.concat({
+    "out #H = here == #location:nauvis",
+    "out #E = platform.exists",
+    "out #A = platform.at == #location:fulgora",
+    "out #D = platform.destination == #location:vulcanus",
+    "out #M = platform.moving",
+    "out #P = platform.progress * 100",
+    "out #S = platform.speed in /s",
+    "show \"Here\" here",
+  }, "\n")
+  local run, env = runner(src)
+  -- off a platform, with no reader: none, false, 0
+  local r, _, ctx = run()
+  eq(r, {})
+  eq(ctx.shows[1][2], "none")
+  env.space = { here = L("nauvis"), exists = false, at = "", destination = "", moving = false, progress = 0, speed = 0 }
+  r = run()
+  eq(r, { [V("H")] = 1 })
+  env.space = { here = L("fulgora"), exists = true, at = L("fulgora"), destination = "", moving = false, progress = 0, speed = 0 }
+  r, _, ctx = run()
+  eq(r, { [V("E")] = 1, [V("A")] = 1 })
+  eq(ctx.shows[1][2], "fulgora")
+  env.space = { here = "", exists = true, at = "", destination = L("vulcanus"), moving = true, progress = 0.25, speed = 9.52 }
+  r = run()
+  -- the API's speed is per tick; the hub's speed signal reads 571 for 9.52 (probed)
+  eq(r, { [V("E")] = 1, [V("D")] = 1, [V("M")] = 1, [V("P")] = 25, [V("S")] = 571 })
+  has(compile_error("out #S = platform.speed").msg, "Rate")
+end)
+
+test("recycle and self_recycles", function()
+  has(compile_error("let x = recycle(#coal)").msg, "has no recycling recipe")
+  has(compile_error("let x = self_recycles(5)").msg, "needs a Signal")
+  local run = runner(table.concat({
+    "out red recycle(#electronic-circuit) * 100",
+    "out green recycle(with_quality(#iron-gear-wheel, rare)) * 10",
+    "out green #A = self_recycles(#iron-plate)",
+    "out green #B = self_recycles(#iron-gear-wheel)",
+    "input c = red_in",
+    "out green #C = count(c where self_recycles(sig))",
+  }, "\n"))
+  local r, g = run({ [I("iron-plate")] = 5, [I("steel-plate")] = 5, [I("iron-gear-wheel")] = 5, [V("X")] = 1 })
+  eq(r, { [I("iron-plate")] = 25, [I("copper-cable")] = 75 })
+  eq(g, { [I("iron-plate", "rare")] = 5, [V("A")] = 1, [V("C")] = 2 })
+end)
+
+test("example 5: platform supply", function()
+  local run, env = runner(examples.platform)
+  local P, R = I("piercing-rounds-magazine"), I("explosive-rocket")
+  local C, LDS = I("electronic-circuit"), I("low-density-structure")
+  local function at(loc) env.space = { here = L(loc), exists = true, at = L(loc), destination = "", moving = false, progress = 0, speed = 0 } end
+  at("nauvis")
+  local hub = { [P] = 1000, [R] = 200 }
+  local _, g, ctx = run(hub)
+  eq(g, { [P] = 2000, [R] = 200, [C] = 10000, [LDS] = 500 }, "requests at Nauvis, no departure without ammo")
+  eq(ctx.shows[1][2], "3", "rockets: 1000 rounds at 400 a rocket (the mock gives circuits no weight)")
+  hub = { [P] = 2000, [R] = 200, [C] = 10000, [LDS] = 500 }
+  _, g = run(hub)
+  eq(g[V("D")], 1, "loaded: depart")
+  env.space = { here = "", exists = true, at = "", destination = L("vulcanus"), moving = true, progress = 0.5, speed = 4 }
+  _, g, ctx = run({ [P] = 1500, [R] = 200 })
+  eq(g, {}, "no requests in flight")
+  eq(ctx.alerts[1][2], "Ammo low in flight")
+  at("vulcanus")
+  _, g = run({ [P] = 1500, [R] = 200 })
+  eq(g, { [P] = 2000, [R] = 200 }, "ammo only at Vulcanus")
+  -- back at Nauvis, armed but the export cargo incomplete: wait 3 min
+  env.space = { here = "", exists = true, at = "", destination = L("nauvis"), moving = true, progress = 0.5, speed = 4 }
+  run({ [P] = 2000, [R] = 200 })
+  at("nauvis")
+  hub = { [P] = 2000, [R] = 200, [C] = 5000 }
+  _, g = run(hub)
+  eq(g[V("D")], nil, "export incomplete")
+  for t = 1, 3 * 3600 do _, g = run(hub) end
+  eq(g[V("D")], 1, "armed and 3 min in orbit: depart")
+end)
+
+test("example 8: Fulgora scrap", function()
+  local run = runner(examples.scrap)
+  local high = 4000
+  -- plates and steel recycle into themselves; gears and circuits do not
+  local sorted = {
+    [I("iron-plate")] = high + 500, [I("steel-plate")] = high + 100,
+    [I("iron-gear-wheel")] = high + 900, [I("electronic-circuit")] = high + 50,
+    [I("copper-cable")] = 100,
+  }
+  local r, g, ctx = run(sorted, {})
+  -- fast: both plates (top 4); slow: only the largest, the gears (top 1)
+  eq(r, { [I("iron-plate")] = 1, [I("steel-plate")] = 1, [I("iron-gear-wheel")] = 1 })
+  eq(g, { [V("S")] = 1 }, "cable has room, so scrap keeps flowing")
+  eq(ctx.shows[1][2], "3")
+  sorted[I("copper-cable")] = high
+  for t = 1, 30 * 60 do r, g, ctx = run(sorted, {}) end
+  eq(#ctx.alerts, 0, "not yet: held starts on the first full run")
+  r, g, ctx = run(sorted, {})
+  eq(g, {}, "everything full: scrap stops")
+  eq(ctx.alerts[1][2], "Every output full", "held 30 s")
 end)
 
 ---------------------------------------------------------------------------

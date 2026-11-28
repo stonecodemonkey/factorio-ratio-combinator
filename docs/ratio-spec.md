@@ -554,7 +554,7 @@ OPERATORS   = "+" | "-" | "*" | "/" | "%" | "^" | "==" | "!=" | "<" | "<=" | ">"
 NEWLINE, INDENT, DEDENT ;
 ```
 
-**Reserved words (31):** `input const let mem out request show alert warn when every if then else and or not where each by in true false none it sig red green red_in green_in both_in`, plus the quality names `normal uncommon rare epic legendary`, which match the game's quality prototype names.
+**Reserved words (31):** `input const let mem out request show alert warn when every if then else and or not where each by in true false none it sig red green red_in green_in both_in`, plus the quality names `normal uncommon rare epic legendary`, which match the game's quality prototype names. `request` stays reserved although Ratio 1.0 has no `request` statement, so a program that uses it gets an error that points to the hub's Set requests option (section 7.6).
 
 **Signal resolution.** A one-character name (`#A`, `#7`) is the virtual signal `signal-A` / `signal-7`. Otherwise the name is looked up in `prototypes` as item, then fluid, then virtual signal, then recipe, entity, space location, asteroid chunk, and the first match wins. Most items share their name with a recipe, so a warning for every shared name would fire on nearly every program; write an explicit `kind:` prefix, such as `#recipe:iron-gear-wheel`, to pick a later kind. A quality after `@` must be a loaded quality prototype, so modded qualities work too.
 
@@ -581,10 +581,9 @@ const_decl   = "const" IDENT "=" expr ;     (* compile-time constant *)
 let_decl     = "let"   IDENT "=" expr ;     (* pure, recomputed every tick *)
 mem_decl     = "mem"   IDENT "=" expr ;     (* initial value, must be constant *)
 
-action       = update | out_stmt | request_stmt | show_stmt | alert_stmt ;
+action       = update | out_stmt | show_stmt | alert_stmt ;
 update       = IDENT ( ":=" | "+=" | "-=" ) expr [ guard ] ;
 out_stmt     = "out" [ "red" | "green" ] ( SIGNAL "=" expr | expr ) [ guard ] ;
-request_stmt = "request" expr [ guard ] ;   (* Bundle; platform hub only *)
 show_stmt    = "show" STRING [ expr ] [ guard ] ;
 alert_stmt   = ( "alert" | "warn" ) STRING [ guard ] ;
 guard        = "when" expr ;
@@ -675,8 +674,7 @@ Examples: `target - chest where it > 0` is `(target - chest) where (it > 0)`. `-
 5. Only `mem` cells can be updated.
 6. Temporal built-ins (`prev`, `rose`, `rate`, …) may not appear inside clause bodies, because their hidden state is per call site.
 7. `every` takes a constant Duration from `2t` to `1h`.
-8. Several `request` statements are summed, like `out`. A program with `request` compiles anywhere, but it only takes effect on a space platform (section 7.6).
-9. Source limits: 200 lines, 8 KiB, 32 `mem` cells, 64 temporal call sites.
+8. Source limits: 200 lines, 8 KiB, 32 `mem` cells, 64 temporal call sites.
 
 ## 7. Built-in Factorio features
 
@@ -818,27 +816,32 @@ let totals  = chest by sig.base                  -- quality-blind totals per ite
 | `here` | Signal | Location of this surface, such as `#location:fulgora`; `none` on a moving platform | `LuaSurface.planet` or `LuaSpacePlatform.space_location` | ✓ |
 | `platform.exists` | Bool | The combinator is on a space platform | `LuaSurface.platform` | ✓ |
 | `platform.at` | Signal | The location the platform is stopped at, or `none` | `LuaSpacePlatform.space_location` | ✓ |
-| `platform.destination` | Signal | The location it is travelling to, or `none` | `LuaSpacePlatform.space_connection` and its `from` / `to` ends, compared with `last_visited_space_location` to tell the direction of travel | ✓ (direction rule: test in game) |
+| `platform.destination` | Signal | The location it is travelling to, or `none` | `LuaSpacePlatform.space_connection` and its `from` / `to` ends, compared with `last_visited_space_location` to tell the direction of travel | ✓ (direction rule tested in game, milestone 6) |
 | `platform.moving` | Bool | In transit between locations | `space_connection ~= nil` | ✓ |
 | `platform.progress` | Number | Fraction of the current trip done, 0 to 1 | `LuaSpacePlatform.distance`, where "0 being `from` and 1 being `to`"; flipped to `1 - distance` when travelling from `to` to `from` | ✓ |
-| `platform.speed` | Number | Current speed, in the API's units | `LuaSpacePlatform.speed` | ✓ (units undocumented) |
+| `platform.speed` | Rate | Current speed in km; `platform.speed in /s` matches the hub's speed signal | `LuaSpacePlatform.speed`, which is per tick: the hub's speed signal reads 60 times it | ✓ (units measured in milestone 6) |
 | `silo.exists` | Bool | A rocket silo is wired directly to this combinator's input | The input connectors' `real_connections`, then each `target.owner`; looked up once a second and cached | ✓ (tested in game, milestone 4) |
 | `silo.ready` | Bool | That silo has a rocket ready to launch ("The rocket launch can be started by the player") | `LuaEntity.rocket_silo_status == defines.rocket_silo_status.rocket_ready` | ✓ (tested in game, milestone 4) |
 | `sig.per_rocket` | Number | Items of this type per rocket | `prototypes.utility_constants.default_rocket_lift_weight` ÷ `LuaItemPrototype.weight` | ✓ |
 | `rockets_for(b)` | Number | Launches needed to send Bundle `b`, rounded up per item | Computed | — |
 | `sig.spoil_time` | Duration | Spoil time of a fresh item; 0 if it does not spoil | `LuaItemPrototype.get_spoil_ticks(quality)` | ✓ |
-| `recycle(s)` | Bundle | Expected recycler output for one item `s` | Products of the `<item>-recycling` recipe | (verify) |
-| `self_recycles(s)` | Bool | The item's recycling output contains itself (a loop risk) | As `recycle` | (verify) |
+| `recycle(s)` | Bundle | Expected recycler output for one item `s`, at the item's quality | Expected products of the `<item>-recycling` recipe (`scrap-recycling` for scrap) | ✓ (recipe names checked in the game's data) |
+| `self_recycles(s)` | Bool | The item's recycling output contains itself (a loop risk) | As `recycle` | ✓ |
 
-**Hub requests: wires first.** In 2.1 the hub's control behavior has a `set_requests` option (✓, but the docs give no description). It is expected to let wire signals set the hub's requests, the way "set requests" works on other entities. If so, a program sets hub requests with an ordinary `out` to a wire connected to the hub, and the Ratio combinator changes nothing but its own outputs (section 2.8). Milestone 6 tests this first.
+**Hub requests go through wires.** With the hub's `set_requests` option on, the item signals on the wires the hub reads become its requests: the hub gets a `circuit_controlled` logistic section that follows the wire every tick, and virtual signals are ignored (milestone 6 probe, section 13.6). A program sets hub requests with an ordinary `out` to a wire connected to the hub, so the Ratio combinator changes nothing but its own outputs (section 2.8), and Ratio 1.0 has no `request` statement.
 
-**The `request` statement (fallback).** If `set_requests` turns out not to take wire signals, `request b` sets the hub's requests to Bundle `b` directly. It would be the one place a program changes an entity other than its own output. The mod would own one logistic section on the hub, created with `LuaEntity.get_logistic_sections()` and `LuaLogisticSections.add_section(group?)` (both ✓), and write only that section. The player's own sections are never touched. The docs say `add_section` adds a section "if possible", and list a hub-specific section type (`request_missing_materials_controlled`), so whether a hub accepts an extra manual section is also tested. If `set_requests` works, `request` is removed from 1.0.
+**Keep the hub's contents off its request wire.** The hub reads and writes the same wire. With Read contents and Set requests both on one colour, the hub requests what it already holds. Use the hub's network selection (`output_networks` and `input_networks`, new in 2.1) so that it sends its contents on one colour and reads requests from the other. Example 5 sends contents on red and reads green.
 
-**Hub and silo reads on wires.** The hub can also put its contents, empty slots, travel endpoints, speed and damage taken on a wire (`read_contents`, `read_empty_slots`, `read_moving_from`, `read_moving_to`, `read_speed`, `read_damage_taken`, ✓). The silo has `read_launched` with a `launched_signal` (✓, no description). These can replace parts of the `platform` and `silo` records for players who prefer wires. Their exact signals are tested in milestone 6.
+**Hub and silo reads on wires.** The hub can also put its contents, empty slots, travel endpoints, speed and damage taken on a wire (`read_contents`, `read_empty_slots`, `read_moving_from`, `read_moving_to`, `read_speed`, `read_damage_taken`). Measured in milestone 6:
+
+- `read_moving_from` and `read_moving_to` put the connection's location signals on the wire: `from` reads 1 and `to` reads 2, whichever way the platform is travelling, and a stopped platform reads 3 for its location. They do not tell the direction of travel; `platform.destination` does.
+- `read_speed` puts 60 × `LuaSpacePlatform.speed` on `#signal-V`. The other default signals are `#signal-D` for damage taken and `#signal-E` for empty slots.
+- The silo's `read_launched` sends `launched_signal` (default `#signal-R`) as 1 for one tick when a launch starts. It is an alternative to `fell(silo.ready)` for players who prefer wires.
+- The silo's `orbital_requests` read mode sends the platforms' outstanding requests in orbit, which a planet-side program can read to drive its silos.
 
 What each Space Age theme looks like in Ratio:
 
-- **Interplanetary logistics:** read `platform.at`, set hub requests with `request`, and size shipments with `rockets_for`.
+- **Interplanetary logistics:** read `platform.at`, set hub requests with an `out` to the hub's request wire, and size shipments with `rockets_for`.
 - **Platforms:** use `platform.moving` and `platform.progress` to drive ammo and thruster control, and emit a departure signal for the schedule's circuit conditions. The hub forwards signals to the schedule when its `send_to_platform` option is on (✓).
 - **Resource balancing:** compare `made(b)` and `used(b)` over the items you buffer.
 - **Quality upcycling:** filter by `sig.quality`, and choose a recipe quality with `with_quality`.
@@ -1154,10 +1157,11 @@ warn "No silo wired to the input" when not silo.exists
 ### Example 5: Space platform supply management
 
 ```text
--- Shuttle platform between Nauvis and Vulcanus. The hub's circuit output is
--- wired to this combinator; "send to platform" is on at the hub, and the
--- schedule has a wait condition "#signal-D > 0" at each stop.
-input hub = red_in                              -- hub, read contents
+-- Shuttle platform between Nauvis and Vulcanus. The hub has Read contents,
+-- Set requests and Send to platform on. It sends on red only and reads green
+-- only, so its contents do not become requests. The schedule waits for
+-- "#signal-D > 0" at each stop.
+input hub = red_in                              -- hub contents
 
 const reserve = {#piercing-rounds-magazine: 2k, #explosive-rocket: 200}
 const export  = {#electronic-circuit: 10k, #low-density-structure: 500}
@@ -1167,16 +1171,16 @@ let wanted    = reserve + (if at_nauvis then export else {})
 let requests  = wanted - hub where it > 0
 let armed     = all(hub >= reserve)
 
-request wanted when not platform.moving
+out green wanted when not platform.moving       -- hub: set requests
 out green #signal-D = 1 when armed and (count(requests) == 0 or held(not platform.moving, 3min))
 
 show "Rockets still needed" rockets_for(requests)
 warn "Ammo low in flight" when platform.moving and not armed
 ```
 
-**Behaviour.** At Nauvis the platform requests its ammo reserve plus the export cargo. At Vulcanus it requests only ammo. `request` sets the hub's target amounts, so it is given `wanted`, not the shortfall. The platform signals departure when fully loaded, or after 3 minutes in orbit, but never without its ammo reserve. `rockets_for` tells the player how many launches the shortfall will take.
+**Behaviour.** At Nauvis the platform requests its ammo reserve plus the export cargo. At Vulcanus it requests only ammo. The hub's requests are target amounts, so the program sends `wanted`, not the shortfall, and sends nothing in flight. The platform signals departure when fully loaded, or after 3 minutes in orbit, but never without its ammo reserve. `rockets_for` tells the player how many launches the shortfall will take.
 
-**Performance.** About 25 ops a tick. The `platform` record is read from `LuaSpacePlatform`, and the hub section is rewritten only when `wanted` changes. The combinator equivalent needs a location decoder, two arithmetic stages, a timer and several deciders. If the hub's `set_requests` option takes wire signals (section 7.6), the `request` line becomes `out red wanted when not platform.moving`, with the red output wired to the hub.
+**Performance.** About 25 ops a tick. The `platform` record is read from `LuaSpacePlatform`. The combinator equivalent needs a location decoder, two arithmetic stages, a timer and several deciders.
 
 ### Example 6: Production bottleneck detection
 
@@ -1400,7 +1404,7 @@ Ratio trades general-purpose power for guaranteed safety and a factory-shaped vo
 2. Each tick the mod evaluates the program on a snapshot of the input wires as `get_signals` reports them at the start of the mod's `on_tick` handler, `mem` and hidden state as committed at the end of the previous run, and read-only game data for the current tick.
 3. Every `let` is evaluated exactly once per run (or per firing of its `every` block), in a topological order chosen by the compiler.
 4. Every expression is total. Division by a scalar zero gives 0 and sets the warning status. Indexing a missing key gives 0. Empty `argmin`/`argmax` gives `none`.
-5. All `out` actions whose guards are true are summed per wire colour. An entry of value 0 is not emitted. All `request` actions are summed the same way.
+5. All `out` actions whose guards are true are summed per wire colour. An entry of value 0 is not emitted.
 6. Emitted values are rounded toward zero and converted to int32 with the vanilla arithmetic combinator's overflow rule. Bools emit as 1. Rates and Durations cannot be emitted without `in`.
 7. All `mem` updates and hidden-state updates commit at the end of the run, computed from the snapshot. `+=` / `-=` deltas are summed. At most one `:=` per cell.
 8. Temporal built-ins update on every evaluation of their enclosing scope, whatever their guards or `if` branches, and measure time in game ticks.
@@ -1420,7 +1424,7 @@ Ratio trades general-purpose power for guaranteed safety and a factory-shaped vo
 | Game data (11) | `recipe` `machine` `machines` `inputs_for` `output_of` `recycle` `self_recycles` `rockets_for` `quality_odds` `made` `used` |
 | Temporal (11) | `prev` `delta` `rose` `fell` `changed` `since` `held` `pulse` `latch` `rate` `smooth` |
 | Globals (7) | `now` `tick` `here` `best_quality` `platform` `logistics` `silo` |
-| Statements | `out` `request` `show` `alert` `warn` |
+| Statements | `out` `show` `alert` `warn` |
 
 That is 51 functions and 7 globals. Functions with Bundle arguments apply element-wise unless they are aggregates.
 
@@ -1447,7 +1451,7 @@ That is 51 functions and 7 globals. Functions with Bundle arguments apply elemen
 | 3. Editor | GUI frame, Apply and Revert, errors, live values, signal picker, alt-mode text, status (done) | A program can be written and fixed without leaving the game |
 | 4. Time | Temporal built-ins and `every` blocks; the reference panel (section 5.5); compile warnings; the `silo` record, brought forward from milestone 6 because example 4 needs it (done) | Examples 1, 2, 4 and 9 run correctly (done: compiler tests and in game, section 13.6) |
 | 5. Game data | Recipes, machines, quality, stacks, logistics, `made` and `used`; `/ratio-probe` to read the game data back and `/ratio-buildtest` to build a test factory (done) | Examples 3, 6, 7 and 10 run correctly (done: compiler tests and in game, section 13.6) |
-| 6. Space Age | Test the hub's `set_requests` and the silo's `read_launched` first; then `platform`, recycling built-ins, and `request` only if `set_requests` does not take wire signals | Examples 5 and 8 run correctly on a platform and on Fulgora |
+| 6. Space Age | Test the hub's `set_requests` and the silo's `read_launched` first; then `here`, `platform` and the recycling built-ins. `set_requests` takes wire signals, so `request` was dropped. `/ratio-probe space` answers the API questions and `/ratio-buildtest space` builds the test stations (done) | Examples 5 and 8 run correctly on a platform and on Fulgora (done: compiler tests and in game, section 13.6) |
 | 7. Performance | Profiling with 100, 500 and 2,000 combinators; budget defaults; caching | The default budgets keep a 500-combinator test map at 60 UPS on a mid-range PC |
 
 Unit tests for the compiler can run outside the game in a plain Lua 5.2 interpreter, because the lexer, parser, checker and code generator do not call the game API.
@@ -1526,11 +1530,31 @@ The compiler tests (47, including spec examples 1, 2, 4 and 9 tick by tick) pass
 
 | Examples 6, 7 and 10 and the `gamedata` read-outs, in the `/ratio-buildtest` factory | All run as specified: the bottleneck names the draining circuits, the upcycler picks rare, the robot-fed mall builds belts then inserters and idles when full, and every read-out matches its expected value | 7.2–7.5, 10 |
 
+**Answered in milestone 6 by `/ratio-probe space` (2.1.25, Nov 28, 2026)**
+
+| Question | Answer | Spec section |
+| --- | --- | --- |
+| Hub `set_requests` | Item signals on the hub's input wires become a `circuit_controlled` section and the hub's requests, updated live (100 → 200 → removed); virtual signals are ignored. Ratio 1.0 drops `request` | 7.6 |
+| Hub feedback | With Read contents on the same wire, the hub requests its own contents | 7.6 |
+| Extra manual section on a hub | `add_section` works: a hub starts with a `request_missing_materials_controlled` and a `manual` section and accepts more | 7.6 |
+| Silo `read_launched` | `launched_signal` (default `#signal-R`) is 1 for one tick when the launch starts | 7.6 |
+| Silo `orbital_requests` read mode | Sends the outstanding requests of platforms in orbit | 7.6 |
+| Direction rule | `last_visited_space_location` is the location the platform left: forward from Nauvis on nauvis-vulcanus gives destination vulcanus and progress = distance; back from Vulcanus gives nauvis and 1 - distance. Tested by setting `space_location`, `space_connection` and `distance` from a script | 7.6 |
+| Hub travel and speed reads | `read_moving_from` / `read_moving_to` give the connection's ends (1 and 2), not the direction; a stopped platform reads 3. `#signal-V` is 60 × `speed`, so `speed` is per tick | 7.6 |
+
+**Answered in milestone 6 by the `/ratio-buildtest space` stations (2.1.25, Nov 28, 2026)**
+
+The compiler tests (61, including examples 5 and 8 tick by tick) pass. The trips were simulated by script, with asteroids removed, because the test platform has no thrusters or turrets.
+
+| Question | Answer | Spec section |
+| --- | --- | --- |
+| Hub network selection | `output_networks = {red}` and `input_networks = {green}` keep the hub's contents off its request wire: the requests are exactly the program's `wanted` | 7.6 |
+| Example 5 on a platform | Requests reserve plus export at Nauvis, nothing in flight (with the "Ammo low in flight" warning), ammo only at Vulcanus; `#signal-D` reaches the hub on green once armed and supplied | 10 |
+| Example 8 on Fulgora | `self_recycles` matches the game's recipes; the void inserters' filters follow `to_void`, preferring self-recycling plates and re-ranking the slow slot as stocks fall; every chest ends at 4,000; the scrap inserter stops when all are full and the warning follows after 30 s | 10 |
+
 **Still to test (milestone noted)**
 
-1. What the hub's `set_requests` option and the silo's `read_launched` / `launched_signal` do; the docs list them without descriptions (milestone 6) (7.6).
-2. Whether a platform hub accepts an extra manual logistic section, needed only if item 1 rules out wires (milestone 6) (7.6).
-3. The direction-of-travel rule for `platform.progress` and `platform.destination` (milestone 6) (7.6).
+None for milestones 1 to 6. Milestone 7 measures performance (section 13.5).
 
 ### 13.7 Roadmap
 

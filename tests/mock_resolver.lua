@@ -127,6 +127,29 @@ function M.stack(key) return item_value(STACK, key) end
 function M.per_rocket(key) return item_value(PER_ROCKET, key) end
 function M.spoil(key) return item_value(SPOIL, key) end
 
+-- Recycling recipes, as in the game's data: plates recycle into themselves
+-- at 25%, intermediates into a quarter of their ingredients.
+local RECYCLING = {
+  ["iron-plate"] = { [I("iron-plate")] = 0.25 },
+  ["steel-plate"] = { [I("steel-plate")] = 0.25 },
+  ["iron-gear-wheel"] = { [I("iron-plate")] = 0.5 },
+  ["copper-cable"] = { [I("copper-plate")] = 0.125 },
+  ["electronic-circuit"] = { [I("iron-plate")] = 0.25, [I("copper-cable")] = 0.75 },
+  ["speed-module-3"] = { [I("speed-module-2")] = 1, [I("advanced-circuit")] = 1.25, [I("processing-unit")] = 1.25, [I("tungsten-carbide")] = 0.25 },
+}
+function M.recycling(key)
+  local t, name, q = parse(key)
+  local r = t == "item" and RECYCLING[name]
+  if not r then return nil end
+  local out = { products = {}, self = false }
+  for k, v in pairs(r) do
+    local _, pname = parse(k)
+    out.products["item/" .. pname .. "/" .. q] = v
+    if pname == name then out.self = true end
+  end
+  return out
+end
+
 -- The 2.0 roll rule: one tier up with the chance, then 10% for each further tier.
 function M.quality_odds(from, chance)
   if chance < 0 then chance = 0 elseif chance > 1 then chance = 1 end

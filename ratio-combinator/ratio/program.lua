@@ -3,6 +3,7 @@ local wires = require("ratio/wires")
 local compiler = require("ratio/compiler")
 local runtime = require("ratio/runtime")
 local resolver = require("ratio/resolver")
+local space = require("ratio/space")
 
 local M = {}
 
@@ -162,6 +163,15 @@ local function best_quality_reader(rec, host)
   end
 end
 
+-- `here` and `platform` (spec 7.6), read once per run when first used.
+local function space_reader(host)
+  local v
+  return function(field)
+    if not v then v = space.read(host.surface) end
+    return v[field]
+  end
+end
+
 local function seed_for(unit)
   local s = (unit * 2654435761 + 12345) % 4294967296
   if s < 1000 then s = s + 1000 end -- seeds 0-341 all behave alike (LuaRandomGenerator docs)
@@ -203,6 +213,7 @@ function M.run(rec, unit, budget)
   if p.uses_logistics then ctx.logistics = logistics_reader(rec, host) end
   if p.uses_flow then ctx.flow = flow_reader(host) end
   if p.uses_best_quality then ctx.best_quality = best_quality_reader(rec, host) end
+  if p.uses_space then ctx.space = space_reader(host) end
 
   local committed = c.prog.run(ctx)
   rec.last_ops = ctx.ops

@@ -10,7 +10,9 @@ local resolver = require("ratio/resolver")
 local gui = require("ratio/gui")
 local display = require("ratio/display")
 local probe = require("ratio/probe")
+local probe_space = require("ratio/probe_space")
 local buildtest = require("ratio/buildtest")
+local buildtest_space = require("ratio/buildtest_space")
 
 -- pcall availability is one of the things the self-test checks; don't depend on it.
 local safe_call = pcall or function(f, ...) return true, f(...) end
@@ -116,6 +118,10 @@ script.on_event(defines.events.on_tick, function(e)
     end
   end
   storage.ops_last_tick = total
+
+  -- After the programs, so a change the probe makes shows in the next run.
+  if storage.space_probe then safe_call(probe_space.tick) end
+  if storage.space_test and storage.space_test.trip then safe_call(buildtest_space.tick) end
 end)
 
 -- Re-create a missing helper or wire once a second (spec 3.1).
@@ -267,17 +273,44 @@ commands.add_command("ratio-selftest", "Builds a test rig to your right and meas
   selftest.start(player, cmd.parameter == "keep")
 end)
 
-commands.add_command("ratio-probe", "Writes the game data Ratio reads (quality rolls, machines, recipes, statistics) to script-output/ratio-probe.txt. Stand in a logistic network for the full report.", function(cmd)
+commands.add_command("ratio-probe", "Writes the game data Ratio reads (quality rolls, machines, recipes, statistics) to script-output/ratio-probe.txt. Stand in a logistic network for the full report. /ratio-probe space builds a platform and a silo and tests the hub, the silo and platform travel (script-output/ratio-probe-space.txt).", function(cmd)
   local player = cmd.player_index and game.get_player(cmd.player_index)
   if not player then return end
+  if cmd.parameter == "space" then
+    local ok, err = safe_call(probe_space.start, player)
+    if not ok then player.print("[Ratio] Space probe failed: " .. tostring(err)) end
+    return
+  end
   local ok, err = safe_call(probe.run, player)
   if not ok then player.print("[Ratio] Probe failed: " .. tostring(err)) end
 end)
 
-commands.add_command("ratio-buildtest", "Builds a powered, stocked test factory to your right for the game-data tests (examples 6, 7 and 10, a roboport, read-outs). /ratio-buildtest clear removes it.", function(cmd)
+local SPACE_TEST = {
+  space = function(p) buildtest_space.build(p) end,
+  ["space clear"] = function(p) buildtest_space.clear(p) end,
+  travel = function(p) buildtest_space.travel(p) end,
+  deliver = function(p) buildtest_space.deliver(p) end,
+  fill = function(p) buildtest_space.fill(p) end,
+  report = function(p) buildtest_space.report(p) end,
+  ["goto fulgora"] = function(p) buildtest_space.move(p, "fulgora") end,
+  ["goto nauvis"] = function(p) buildtest_space.move(p, "nauvis") end,
+}
+
+commands.add_command("ratio-buildtest", "Builds a powered, stocked test factory to your right for the game-data tests (examples 6, 7 and 10). /ratio-buildtest clear removes it. Space Age tests: space (a platform and a Fulgora station), space clear, travel, deliver, fill, report, goto fulgora, goto nauvis.", function(cmd)
   local player = cmd.player_index and game.get_player(cmd.player_index)
   if not player then return end
-  if cmd.parameter == "clear" then buildtest.clear(player) else buildtest.build(player) end
+  local param = cmd.parameter and cmd.parameter:gsub("^%s+", ""):gsub("%s+$", "") or ""
+  local space_cmd = SPACE_TEST[param]
+  if space_cmd then
+    local ok, err = safe_call(space_cmd, player)
+    if not ok then player.print("[Ratio] /ratio-buildtest " .. param .. " failed: " .. tostring(err)) end
+  elseif param == "clear" then
+    buildtest.clear(player)
+  elseif param == "" then
+    buildtest.build(player)
+  else
+    player.print("[Ratio] Unknown option '" .. param .. "'. Use clear, space, space clear, travel, deliver, fill, report, goto fulgora or goto nauvis.")
+  end
 end)
 
 -- Test kit for the robot-ghost test (spec 13.6). A mod command, so unlike /c

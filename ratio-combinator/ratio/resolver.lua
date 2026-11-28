@@ -201,6 +201,30 @@ function M.stack(key) return item_data(key).stack end
 function M.per_rocket(key) return item_data(key).per_rocket end
 function M.spoil(key) return item_data(key).spoil end
 
+-- Recycling (spec 7.6). Every recyclable item has a recipe named
+-- <item>-recycling (scrap's is scrap-recycling); the recycler keeps the
+-- item's quality, so the products are re-keyed to it. Returns
+-- { products, self } or nil.
+local recycling_cache = {}
+function M.recycling(key)
+  local c = recycling_cache[key]
+  if c ~= nil then return c or nil end
+  local t, name, q = parse(key)
+  local r = t == "item" and M.recipe(name .. "-recycling")
+  if not r then
+    recycling_cache[key] = false
+    return nil
+  end
+  c = { products = {}, self = false }
+  for k, v in pairs(r.products) do
+    local pt, pname = parse(k)
+    if v ~= 0 then c.products[pt .. "/" .. pname .. "/" .. q] = v end
+    if pt == "item" and pname == name then c.self = true end
+  end
+  recycling_cache[key] = c
+  return c
+end
+
 -- The game's own roll (LuaQualityPrototype.get_roll_chances), with no force,
 -- so every tier counts as unlocked. QUALITY_EFFECT_SCALE converts the
 -- spec's chance (0.248 = 24.8%) into the API's quality effect. /ratio-probe

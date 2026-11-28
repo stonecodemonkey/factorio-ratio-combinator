@@ -842,6 +842,20 @@ function R.logistics(ctx, field)
   return v
 end
 
+-- The space location and platform (spec 7.6). ctx.space(field) reads them;
+-- a combinator off a platform reads exists false, none, 0.
+local PLATFORM_DEFAULT = { exists = false, at = "", destination = "", moving = false, progress = 0, speed = 0 }
+function R.platform(ctx, field)
+  local v
+  if ctx.space then v = ctx.space(field) end
+  if v == nil then return PLATFORM_DEFAULT[field] end
+  return v
+end
+
+function R.here(ctx)
+  return (ctx.space and ctx.space("here")) or ""
+end
+
 function R.best_quality(ctx)
   if ctx.best_quality then return ctx.best_quality() end
   return "normal"
@@ -932,6 +946,23 @@ function R.flow(ctx, b, category)
   end
   ctx.ops = ctx.ops + 5 * n
   return out
+end
+
+-- Expected recycler output for one item, at the item's quality (spec 7.6).
+local EMPTY_RECYCLING = { products = {}, self = false }
+local function recycling(k) return (k ~= "" and res.recycling(k)) or EMPTY_RECYCLING end
+function R.recycle(ctx, k)
+  local out, n = {}, 0
+  for key, v in pairs(recycling(k).products) do
+    out[key] = v
+    n = n + 1
+  end
+  ctx.ops = ctx.ops + 1 + n
+  return out
+end
+function R.self_recycles(ctx, k)
+  ctx.ops = ctx.ops + 1
+  return recycling(k).self
 end
 
 -- Expected share of output at each tier, keyed by quality signals.

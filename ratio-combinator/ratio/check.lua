@@ -55,10 +55,11 @@ local function shape(ty, el) if ty.t == "bundle" then return bundle(el) end retu
 
 -- Built-ins that belong to later milestones come from the catalogue.
 local function later(kind, name) return builtins.later(kind, name) end
-local GLOBALS = { tick = N, now = DUR, best_quality = QUAL }
+local GLOBALS = { tick = N, now = DUR, best_quality = QUAL, here = SIGNAL }
 local RECORDS = {
   silo = { exists = BOOL, ready = BOOL },
   logistics = { exists = BOOL, contents = bundle(N), robots = N, idle_robots = N },
+  platform = { exists = BOOL, at = SIGNAL, destination = SIGNAL, moving = BOOL, progress = N, speed = num("r") },
 }
 -- Fields of Recipe and Machine values, and properties of a Signal (spec 7.3, 4.3).
 local FIELDS = {
@@ -300,6 +301,15 @@ local function flow(node, tys, env)
   return bundle(num("r"))
 end
 B.made, B.used = flow, flow
+-- Recycling (spec 7.6): the item's <name>-recycling recipe.
+local function recyclable(node, tys, env)
+  nargs(node, tys, 1)
+  want_type(node, tys, 1, SIGNAL)
+  local a = node.args[1]
+  if a.k == "sig" and not env.res.recycling(a.key) then fail(a, "'" .. a.name .. "' has no recycling recipe") end
+end
+B.recycle = function(node, tys, env) recyclable(node, tys, env); return bundle(N) end
+B.self_recycles = function(node, tys, env) recyclable(node, tys, env); return BOOL end
 B.quality_odds = function(node, tys)
   nargs(node, tys, 1)
   want_scalar(node, tys, 1, "n")
@@ -516,6 +526,7 @@ function M.check(ast, res)
           if scope.const then fail(n, "a const or a mem's starting value cannot use '" .. n.name .. "'") end
           n.global = n.name
           if n.name == "best_quality" then info.uses_best_quality = true end
+          if n.name == "here" then info.uses_space = true end
           return GLOBALS[n.name]
         end
         if later("global", n.name) then fail(n, "'" .. n.name .. "' arrives in milestone " .. later("global", n.name)) end
@@ -721,6 +732,7 @@ function M.check(ast, res)
         n.record = n.a.name
         info.uses_silo = info.uses_silo or n.record == "silo"
         info.uses_logistics = info.uses_logistics or n.record == "logistics"
+        info.uses_space = info.uses_space or n.record == "platform"
         return rec[n.name]
       end
       local ta = ex(n.a, scope)
@@ -853,7 +865,7 @@ function M.check(ast, res)
       check_guard(s.cond, scope)
       for _, b in ipairs(s.body) do check_stmt(b, scope) end
     elseif k == "request" then
-      fail(s, "'request' arrives in milestone 6")
+      fail(s, "Ratio has no 'request': wire an out to the hub and tick its 'Set requests' (spec 7.6)")
     elseif k == "every" then
       -- Spec 9.5, 6.6 rule 7: a constant Duration; its range is checked once
       -- the consts are computed (compiler.lua).

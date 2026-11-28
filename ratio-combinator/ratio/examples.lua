@@ -174,7 +174,10 @@ warn "No silo wired to the input" when not silo.exists
 
   platform = [==[
 -- Example 5: Space platform supply management.
-input hub = red_in                              -- hub, read contents
+-- The hub has Read contents, Set requests and Send to platform on. It sends
+-- on red only and reads green only, so its contents do not become requests.
+-- The schedule waits for "#signal-D > 0" at each stop.
+input hub = red_in                              -- hub contents
 
 const reserve = {#piercing-rounds-magazine: 2k, #explosive-rocket: 200}
 const export  = {#electronic-circuit: 10k, #low-density-structure: 500}
@@ -184,7 +187,7 @@ let wanted    = reserve + (if at_nauvis then export else {})
 let requests  = wanted - hub where it > 0
 let armed     = all(hub >= reserve)
 
-request wanted when not platform.moving
+out green wanted when not platform.moving       -- hub: set requests
 out green #signal-D = 1 when armed and (count(requests) == 0 or held(not platform.moving, 3min))
 
 show "Rockets still needed" rockets_for(requests)

@@ -6,7 +6,7 @@
 -- m: the milestone that brings it.
 local M = {}
 
-M.CURRENT = 5
+M.CURRENT = 6
 
 M.GROUPS = { "Maths", "Aggregates", "Signals and quality", "Temporal", "Game data", "Globals" }
 
@@ -86,9 +86,9 @@ G = "Globals"
 add(G, "global", "tick", "tick", 2, "The game tick, as a Number.", "out #T = tick")
 add(G, "global", "now", "now", 2, "Time since the game started, as a Duration.", "now in min")
 add(G, "global", "silo", "silo.exists, silo.ready", 4, "The rocket silo wired directly to this combinator's input, and whether a rocket is ready to launch.", "fell(silo.ready)")
-add(G, "global", "here", "here", 6, "This surface's location, such as #location:fulgora.", "here == #location:nauvis")
+add(G, "global", "here", "here", 6, "This surface's location, such as #location:fulgora; none on a platform in transit.", "here == #location:nauvis")
 add(G, "global", "best_quality", "best_quality", 5, "The highest quality this force has unlocked.", "rank(best_quality)")
-add(G, "global", "platform", "platform.at, .moving, ...", 6, "The space platform this combinator is on.", "platform.moving")
+add(G, "global", "platform", "platform.exists, .at, .destination, .moving, .progress, .speed", 6, "The space platform this combinator is on: whether there is one, where it is stopped, where it is going, whether it is in transit, the fraction of the trip done, and its speed (a Rate, in km).", "platform.speed in /s")
 add(G, "global", "logistics", "logistics.exists, .contents, .robots, .idle_robots", 5, "The logistic network this combinator is in: whether there is one, its items, and its logistic robots (all, and idle).", "logistics.idle_robots / max(1, logistics.robots)")
 
 M.list = L

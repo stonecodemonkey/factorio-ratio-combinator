@@ -26,7 +26,7 @@ local TEMPORAL = {
 }
 local GAME = {
   recipe = true, machine = true, machines = true, inputs_for = true, output_of = true, rockets_for = true,
-  stacks = true, made = true, used = true, quality_odds = true,
+  stacks = true, made = true, used = true, quality_odds = true, recycle = true, self_recycles = true,
 }
 local SIGNAL_PROP = { quality = "R.squal", base = "R.sbase", stack = "R.sstack", per_rocket = "R.sper_rocket", spoil_time = "R.sspoil", kind = "R.skind" }
 
@@ -120,6 +120,7 @@ function M.generate(ast, info)
     if name == "output_of" then
       return fmt("R.output_of(ctx, %s, %s, %s, %s, %s)", g(a[1]), num_of(a[2]), g(a[3]), opt("speed", "0"), opt("prod", "0"))
     end
+    if name == "recycle" or name == "self_recycles" then return fmt("R.%s(ctx, %s)", name, g(a[1])) end
     if name == "rockets_for" or name == "stacks" then return fmt("R.%s(ctx, %s)", name, g(a[1])) end
     if name == "made" then return fmt("R.flow(ctx, %s, \"input\")", g(a[1])) end
     if name == "used" then return fmt("R.flow(ctx, %s, \"output\")", g(a[1])) end
@@ -142,6 +143,7 @@ function M.generate(ast, info)
     if k == "name" then
       if n.kindlit then return fmt("%q", n.kindlit) end
       if n.global == "best_quality" then return "R.best_quality(ctx)" end
+      if n.global == "here" then return "R.here(ctx)" end
       if n.global then return "ctx.tick" end
       local d = n.decl
       if d.k == "input" then return "P_" .. d.port end
