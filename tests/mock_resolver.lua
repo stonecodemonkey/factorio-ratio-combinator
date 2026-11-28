@@ -15,6 +15,8 @@ local ITEMS = set({
   "pipe", "pipe-to-ground", "assembling-machine-2", "assembling-machine-3", "quality-module-3",
   "speed-module-3", "piercing-rounds-magazine", "explosive-rocket", "low-density-structure",
   "copper-cable", "speed-module-2", "processing-unit", "foundry", "yumako", "tungsten-carbide",
+  "jellynut", "spoilage", "carbon", "ice", "metallic-asteroid-chunk", "carbonic-asteroid-chunk",
+  "oxide-asteroid-chunk",
 })
 local FLUIDS = set({ "water", "crude-oil", "heavy-oil", "light-oil", "petroleum-gas" })
 local VIRTUAL = {}
@@ -30,7 +32,8 @@ local QUALITIES = {
   legendary = { 4, 5, nil },
 }
 
-local RECIPE_SIGNALS = set({ "basic-oil-processing" })
+local RECIPE_SIGNALS = set({ "basic-oil-processing", "metallic-asteroid-crushing", "carbonic-asteroid-crushing",
+  "oxide-asteroid-crushing" })
 for name in pairs(ITEMS) do RECIPE_SIGNALS[name] = true end
 local TABLES = {
   item = ITEMS, fluid = FLUIDS, virtual = VIRTUAL, recipe = RECIPE_SIGNALS, entity = ENTITIES,

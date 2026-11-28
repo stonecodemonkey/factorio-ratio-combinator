@@ -6,6 +6,7 @@ local blueprint = require("ratio/blueprint")
 local selftest = require("ratio/selftest")
 local compiler = require("ratio/compiler")
 local examples = require("ratio/examples")
+local library = require("ratio/library")
 local resolver = require("ratio/resolver")
 local gui = require("ratio/gui")
 local display = require("ratio/display")
@@ -259,20 +260,29 @@ commands.add_command("ratio-set-source", "Sets the hovered Ratio combinator's pr
   set_source(player, rec, source, "Program")
 end)
 
-commands.add_command("ratio-load", "Loads an example program into the hovered Ratio combinator: /ratio-load <name>. /ratio-load alone lists the names.", function(cmd)
+-- /ratio-load takes a library script's name or a spec example's name.
+local LIBRARY_BY_NAME, LIBRARY_NAMES = {}, {}
+for _, e in ipairs(library) do
+  LIBRARY_BY_NAME[e.name] = e.source
+  LIBRARY_NAMES[#LIBRARY_NAMES + 1] = e.name
+end
+
+commands.add_command("ratio-load", "Loads a library script or a spec example into the hovered Ratio combinator: /ratio-load <name>. /ratio-load alone lists the names.", function(cmd)
   local player = cmd.player_index and game.get_player(cmd.player_index)
   if not player then return end
   local name = cmd.parameter
-  if not name or not examples[name] then
+  local source = name and (LIBRARY_BY_NAME[name] or examples[name])
+  if not source then
     local names = {}
     for n in pairs(examples) do names[#names + 1] = n end
     table.sort(names)
-    player.print("[Ratio] Examples: " .. table.concat(names, ", "))
+    player.print("[Ratio] Library: " .. table.concat(LIBRARY_NAMES, ", "))
+    player.print("[Ratio] Spec examples: " .. table.concat(names, ", "))
     return
   end
   local rec = selected_record(player)
   if not rec then return end
-  set_source(player, rec, examples[name], "Example '" .. name .. "'")
+  set_source(player, rec, source, "'" .. name .. "'")
 end)
 
 commands.add_command("ratio-selftest", "Builds a test rig to your right and measures latency, overflow and more. Add 'keep' to leave the rig.", function(cmd)
@@ -281,12 +291,30 @@ commands.add_command("ratio-selftest", "Builds a test rig to your right and meas
   selftest.start(player, cmd.parameter == "keep")
 end)
 
-commands.add_command("ratio-probe", "Writes the game data Ratio reads (quality rolls, machines, recipes, statistics) to script-output/ratio-probe.txt. Stand in a logistic network for the full report. /ratio-probe space builds a platform and a silo and tests the hub, the silo and platform travel (script-output/ratio-probe-space.txt).", function(cmd)
+commands.add_command("ratio-probe", "Writes the game data Ratio reads (quality rolls, machines, recipes, statistics) to script-output/ratio-probe.txt. Stand in a logistic network for the full report. /ratio-probe space builds a platform and a silo and tests the hub, the silo and platform travel (script-output/ratio-probe-space.txt). /ratio-probe library compiles every library script against the game's prototypes (script-output/ratio-probe-library.txt).", function(cmd)
   local player = cmd.player_index and game.get_player(cmd.player_index)
   if not player then return end
   if cmd.parameter == "space" then
     local ok, err = safe_call(probe_space.start, player)
     if not ok then player.print("[Ratio] Space probe failed: " .. tostring(err)) end
+    return
+  end
+  if cmd.parameter == "library" then
+    -- Compile every library script against the real prototypes.
+    local lines, bad = {}, 0
+    for _, e in ipairs(library) do
+      local prog, err = compiler.compile(e.source, resolver)
+      if not prog then
+        bad = bad + 1
+        lines[#lines + 1] = "ERROR " .. e.name .. ": " .. compiler.format_error(err)
+      else
+        local w = prog.warnings or {}
+        lines[#lines + 1] = "ok    " .. e.name .. (#w > 0 and ("  warnings: " .. table.concat(w, " | ")) or "")
+      end
+    end
+    lines[#lines + 1] = string.format("%d scripts, %d failed", #library, bad)
+    helpers.write_file("ratio-probe-library.txt", table.concat(lines, "\n") .. "\n", false)
+    player.print("[Ratio] Library: " .. lines[#lines] .. ". Details in script-output/ratio-probe-library.txt.")
     return
   end
   local ok, err = safe_call(probe.run, player)

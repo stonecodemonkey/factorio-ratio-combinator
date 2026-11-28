@@ -9,6 +9,7 @@ A Factorio mod: a programmable combinator that runs Ratio, a small signal-flow l
   - `ratio/` holds the compiler, which is pure Lua: lexer, parser, check, codegen, runtime and compiler.
   - `ratio/` also holds the game side: program, wires, entity, gui, display, resolver and space.
   - The in-game test tools are there too: selftest, probe, probe_space, buildtest, buildtest_space and loadtest.
+  - `ratio/library.lua` holds the scripts in the editor's dropdown: practical programs for jobs that are fiddly with vanilla combinators. `ratio/examples.lua` holds the spec's examples, which the tests, the build tests and `/ratio-load` use.
 - `tests/` runs the compiler and runtime outside the game, using a mock resolver.
 - `docs/` holds the spec and its images, the original .docx, and load-test notes.
 - `../_shared/data-raw-dump.json` is the game's prototype dump. Look recipe and entity data up there instead of guessing.
@@ -45,6 +46,7 @@ The user tests in fresh saves with no factory. Any in-game check that needs a se
 | `/ratio-selftest` | Builds a rig and measures latency, overflow and similar | `ratio-selftest.txt` |
 | `/ratio-probe` | Reads the game data Ratio uses | `ratio-probe.txt` |
 | `/ratio-probe space` | Creates a platform and a silo; reports hub requests, silo reads and travel direction | `ratio-probe-space.txt` |
+| `/ratio-probe library` | Compiles every library script against the game's prototypes | `ratio-probe-library.txt` |
 | `/ratio-buildtest [clear]` | Builds a test factory for examples 6, 7 and 10 | read in game |
 | `/ratio-buildtest space`, then `travel`, `deliver`, `fill`, `report`, `goto fulgora` / `goto nauvis` | Builds a platform and a Fulgora station for examples 5 and 8 | `ratio-buildtest-space.txt` (appended) |
 | `/ratio-loadtest run` | Performance suite with 100 to 2,000 combinators | `ratio-loadtest.txt` |

@@ -1094,5 +1094,207 @@ out #A = twice]])
   eq(run(nil).watch, nil)
 end)
 
+---------------------------------------------------------------------------
+-- Script library (the editor's dropdown)
+---------------------------------------------------------------------------
+local library = require("ratio/library")
+local LIB = {}
+for _, e in ipairs(library) do LIB[e.name] = e.source end
+local function R(n) return "recipe/" .. n .. "/normal" end
+
+test("library: every script compiles with no warnings; names and titles are unique", function()
+  local names, titles = {}, {}
+  for _, e in ipairs(library) do
+    if names[e.name] then error("duplicate name " .. e.name) end
+    if titles[e.title] then error("duplicate title " .. e.title) end
+    names[e.name], titles[e.title] = true, true
+    local prog, err = compiler.compile(e.source, mock)
+    if not prog then error(e.name .. ": " .. compiler.format_error(err)) end
+    if #prog.warnings > 0 then error(e.name .. ": " .. table.concat(prog.warnings, " | ")) end
+  end
+  eq(#library, 13, "entries")
+end)
+
+test("library latch: on below low, held until high", function()
+  local run = runner(LIB.latch)
+  local function A(n) return { [V("A")] = n } end
+  local on = { [V("A")] = 1 }
+  sequence(run, {
+    { A(50), {} },
+    { A(15), on },
+    { A(50), on },
+    { A(89), on },
+    { A(90), {} },
+    { A(50), {} },
+    { {}, on },          -- an empty accumulator reads nothing, which is 0
+  })
+end)
+
+test("library clock: pulse, on/off share and phase", function()
+  local run = runner(LIB.clock)
+  local S = V("S")
+  sequence(run, {
+    { {}, { [S] = 1 }, tick = 0 },                     -- the first period starts with the program
+    { {}, { [V("P")] = 1, [S] = 1 }, tick = 600 },
+    { {}, { [S] = 1, [V("T")] = 1 }, tick = 601 },
+    { {}, { [S] = 1, [V("T")] = 119 }, tick = 719 },
+    { {}, { [V("T")] = 120 }, tick = 720 },
+    { {}, { [V("T")] = 599 }, tick = 1199 },
+    { {}, { [V("P")] = 1, [S] = 1 }, tick = 1200 },
+  })
+end)
+
+test("library delay: on after 5 s on, off after 10 s off, blips ignored", function()
+  local run = runner(LIB.delay)
+  local A, D = { [V("A")] = 1 }, { [V("D")] = 1 }
+  sequence(run, {
+    { A, {}, tick = 0 },
+    { A, {}, tick = 299 },
+    { A, D, tick = 300 },
+    { {}, D, tick = 301 },
+    { {}, D, tick = 900 },
+    { {}, {}, tick = 901 },
+    { A, {}, tick = 1000 },     -- a blip
+    { {}, {}, tick = 1001 },
+    { {}, {}, tick = 1400 },
+  })
+end)
+
+test("library counter: counts rising edges, resets on #R", function()
+  local run = runner(LIB.counter)
+  local R_ = { [V("R")] = 1 }
+  local function T(id) return { [V("T")] = id } end
+  local function C(n) return { [V("C")] = n } end
+  sequence(run, {
+    { {}, {} },
+    { T(5), C(1) },
+    { T(5), C(1) },          -- the same train still in the stop
+    { {}, C(1) },
+    { T(7), C(2) },
+    { T(7), {}, R_ },        -- reset
+    { T(7), {}, R_ },        -- reset held: no new count
+    { {}, {} },
+    { T(9), C(1) },
+  })
+  local _, _, ctx = run({}, {})
+  eq(ctx.shows[1][2], "1", "count shown")
+  if not (tonumber(ctx.shows[2][2]) > 0) then error("per hour should be positive: " .. ctx.shows[2][2]) end
+end)
+
+test("library memory: holds last non-zero values, clears on #R", function()
+  local run = runner(LIB.memory)
+  local A, B = V("A"), V("B")
+  sequence(run, {
+    { { [A] = 5, [B] = 3 }, { [A] = 5, [B] = 3 } },
+    { {}, { [A] = 5, [B] = 3 } },
+    { { [A] = 2 }, { [A] = 2, [B] = 3 } },
+    { {}, {}, { [V("R")] = 1 } },
+    { {}, {} },
+  })
+end)
+
+test("library average: smooths and reports the trend", function()
+  local run = runner(LIB.average)
+  run({}, {}, 0)
+  local r, g = run({ [V("A")] = 100 }, {}, 1800)
+  eq(r, { [V("A")] = 63 }, "63% of a step after one window")
+  if not (g[V("A")] and g[V("A")] > 0) then error("rising signal should have a positive trend") end
+end)
+
+test("library top-up: only the missing items", function()
+  local run = runner(LIB.topup)
+  local r, _, ctx = run({ [I("iron-plate")] = 100, [I("iron-gear-wheel")] = 300, [I("coal")] = 5 })
+  eq(r, { [I("iron-plate")] = 300, [I("electronic-circuit")] = 200 })
+  eq(ctx.shows[1][2], "2"); eq(ctx.shows[2][2], "500")
+end)
+
+test("library pick: most needed item, held until its target", function()
+  local run = runner(LIB.pick)
+  local full = { [I("transport-belt")] = 400, [I("inserter")] = 200, [I("small-electric-pole")] = 200,
+                 [I("pipe")] = 200, [I("iron-gear-wheel")] = 500 }
+  local function chest(changes)
+    local c = {}
+    for k, v in pairs(full) do c[k] = v end
+    for k, v in pairs(changes) do c[k] = v end
+    return c
+  end
+  local ins = chest({ [I("inserter")] = 100, [I("pipe")] = 140 })
+  local r, g = run(ins)
+  eq(r, { [I("inserter")] = 1 }, "inserter is half short, pipe 30%")
+  eq(g, { [I("electronic-circuit")] = 10, [I("iron-gear-wheel")] = 10, [I("iron-plate")] = 10 })
+  r = run(chest({ [I("inserter")] = 180, [I("pipe")] = 100 }))
+  eq(r, { [I("inserter")] = 1 }, "sticks with inserter until its target")
+  r = run(chest({ [I("pipe")] = 100 }))
+  eq(r, { [I("pipe")] = 1 }, "then the next most needed")
+  eq(run(full), {}, "nothing needed")
+end)
+
+test("library balance: minus the average and the slack, per item", function()
+  local run = runner(LIB.balance)
+  local _, g = run({}, { [I("iron-plate")] = 600, [I("coal")] = 60 })
+  eq(g, { [I("iron-plate")] = -150, [I("coal")] = -60 })
+  _, g = run({}, {})
+  eq(g, {}, "empty chests: every inserter is enabled")
+end)
+
+test("library train limit: loading and unloading, capped at the room", function()
+  local run = runner(LIB.trainlimit)     -- a train carries 4 x 40 x 50 = 8,000 ore
+  local function ore(n) return { [I("iron-ore")] = n } end
+  sequence(run, {
+    { ore(20000), { [V("L")] = 2 } },
+    { ore(50000), { [V("L")] = 2 } },      -- capped at the room
+    { ore(9000), { [V("L")] = 1 } },
+    { ore(7999), {} },
+  })
+  local unload = runner((LIB.trainlimit:gsub("unloading = false", "unloading = true ")))
+  sequence(unload, {                       -- the chests hold 28,800
+    { ore(12000), { [V("L")] = 2 } },
+    { ore(21000), {} },
+  })
+end)
+
+test("library cracking: hysteresis on heavy and light", function()
+  local run = runner(LIB.cracking)
+  local function tanks(h, l, g)
+    return { ["fluid/heavy-oil/normal"] = h * 25000, ["fluid/light-oil/normal"] = l * 25000, ["fluid/petroleum-gas/normal"] = g * 25000 }
+  end
+  sequence(run, {
+    { tanks(0.85, 0.5, 0.5), { [V("H")] = 1 } },
+    { tanks(0.6, 0.5, 0.5), { [V("H")] = 1 } },
+    { tanks(0.4, 0.85, 0.5), { [V("L")] = 1 } },
+    { tanks(0.4, 0.92, 0.92), { [V("L")] = 1 } },
+    { tanks(0.4, 0.75, 0.96), {} },
+  })
+end)
+
+test("library asteroids: collector filters and a held crushing recipe", function()
+  local run = runner(LIB.asteroids)
+  local M, C, O = I("metallic-asteroid-chunk"), I("carbonic-asteroid-chunk"), I("oxide-asteroid-chunk")
+  local r, g = run({ [M] = 40, [C] = 5, [I("iron-ore")] = 1000, [I("carbon")] = 100, [I("ice")] = 250 })
+  eq(r, { [C] = 1, [O] = 1 }, "metallic is over the cap")
+  eq(g, { [R("carbonic-asteroid-crushing")] = 1 }, "carbon is 80% short; no oxide chunks for ice")
+  r, g = run({ [M] = 40, [C] = 5, [O] = 10, [I("iron-ore")] = 1000, [I("carbon")] = 450 })
+  eq(g, { [R("carbonic-asteroid-crushing")] = 1 }, "held although ice is now further short")
+  r, g = run({ [M] = 40, [C] = 5, [O] = 10, [I("iron-ore")] = 1000, [I("carbon")] = 500 })
+  eq(g, { [R("oxide-asteroid-crushing")] = 1 }, "carbon reached its target")
+end)
+
+test("library gleba: harvest from low to high, per fruit; spoilage warning", function()
+  local run = runner(LIB.gleba)
+  local Y, J = I("yumako"), I("jellynut")
+  sequence(run, {
+    { { [Y] = 1500, [J] = 5000 }, { [Y] = 1 } },
+    { { [Y] = 7999, [J] = 1999 }, { [Y] = 1, [J] = 1 } },
+    { { [Y] = 8000, [J] = 3000 }, { [J] = 1 } },
+    { { [Y] = 5000, [J] = 8000 }, {} },
+  })
+  local spoil = { [Y] = 5000, [J] = 5000, [I("spoilage")] = 10 }
+  local _, _, ctx = run(spoil, {}, 100)
+  _, _, ctx = run(spoil, {}, 1899)
+  eq(#ctx.alerts, 0, "under 30 s")
+  _, _, ctx = run(spoil, {}, 1900)
+  eq(ctx.alerts[1][2], "Spoilage is not being removed")
+end)
+
 print(string.format("%d passed, %d failed", passed, failed))
 return failed

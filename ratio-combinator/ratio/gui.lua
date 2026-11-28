@@ -5,7 +5,7 @@ local program = require("ratio/program")
 local compiler = require("ratio/compiler")
 local resolver = require("ratio/resolver")
 local runtime = require("ratio/runtime")
-local examples = require("ratio/examples")
+local library = require("ratio/library")
 local builtins = require("ratio/builtins")
 
 local M = {}
@@ -15,9 +15,6 @@ local PREFIX = "ratio_"
 local WIDTH, HEIGHT, SIDE = 560, 440, 300
 local RED, GREY, YELLOW = { 1, 0.45, 0.4 }, { 0.7, 0.7, 0.7 }, { 1, 0.85, 0.4 }
 
-local EXAMPLE_NAMES = {}
-for name in pairs(examples) do EXAMPLE_NAMES[#EXAMPLE_NAMES + 1] = name end
-table.sort(EXAMPLE_NAMES)
 
 function M.init_storage()
   storage.editors = storage.editors or {}
@@ -122,7 +119,7 @@ local function toolbar(parent)
   bar.add({ type = "button", name = PREFIX .. "revert", caption = { "ratio-gui.revert" }, tooltip = { "ratio-gui.revert-tooltip" } })
   bar.add({ type = "choose-elem-button", name = PREFIX .. "pick", elem_type = "signal", tooltip = { "ratio-gui.pick-tooltip" } })
   local items = { { "ratio-gui.examples" } }
-  for i, name in ipairs(EXAMPLE_NAMES) do items[i + 1] = name end
+  for i, e in ipairs(library) do items[i + 1] = e.title end
   bar.add({ type = "drop-down", name = PREFIX .. "example", items = items, selected_index = 1, tooltip = { "ratio-gui.examples-tooltip" } })
   bar.add({ type = "button", name = PREFIX .. "reference", caption = { "ratio-gui.reference" }, tooltip = { "ratio-gui.reference-tooltip" } })
 end
@@ -442,9 +439,10 @@ function M.on_selection_changed(e)
   local i = e.element.selected_index
   e.element.selected_index = 1
   if not ed or i < 2 then return end
-  local name = EXAMPLE_NAMES[i - 1]
-  ed.source.text = examples[name]
-  ed.note = { "ratio-gui.example-loaded", name }
+  local e = library[i - 1]
+  if not e then return end
+  ed.source.text = e.source
+  ed.note = { "ratio-gui.example-loaded", e.title }
   M.refresh(e.player_index)
 end
 
