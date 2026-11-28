@@ -2,19 +2,21 @@
 
 A programmable combinator for **Factorio 2.1 with Space Age**. Instead of chaining deciders and arithmetic combinators, you write a few lines of **Ratio**, a small signal-flow language, and one combinator does the job.
 
+![Six small builds, each run by one Ratio combinator, with their readouts shown in alt-mode](docs/images/overview.png)
+
+Here a Ratio combinator keeps a chest stocked with Ratio combinators. It starts the assembler below 10 and stops it at 50:
+
+![A supply chest, an assembler and an output chest, wired to a Ratio combinator that shows "In chest: 9" and "Building: yes"](docs/images/builder.png)
+
 ```ratio
--- Backup steam: run the engines from 20% to 90% accumulator charge.
-input charge = red_in
+input chest = red_in
 
-const low  = {#A: 20}
-const high = {#A: 90}
+let n     = chest[#ratio-combinator]
+let build = latch(on: n < 10, off: n >= 50)
 
-mem was = {}
-let on = max(was where charge[sig] < high[sig],
-             low - charge where it > 0 each 1)
-was := on
-
-out on
+out #ratio-combinator = 1 when build
+show "In chest" n
+show "Building" build
 ```
 
 A Ratio combinator has the same footprint, the same connectors and exactly the same one-tick latency as a vanilla combinator. The rest of your build can't tell it's a mod.
@@ -37,6 +39,8 @@ A Ratio combinator has the same footprint, the same connectors and exactly the s
 
 The side panel shows the live value of every `let`, `mem` and `show` line while the program runs. **Reference** switches it to a list of every built-in function, with examples. In alt-mode, the first four `show` lines appear above the combinator.
 
+![The editor running the Gleba script, with live values for each let, mem and show line](docs/images/editor.png)
+
 Blueprints, copy and paste (Shift + right click, Shift + left click) and cloning all carry the program along.
 
 ## The script library
@@ -58,6 +62,19 @@ Each script does a job players already build from vanilla combinators but find f
 | **Cracking** | Cracks heavy and light oil only when there's too much and room for the product, with hysteresis. |
 | **Asteroids** | Collects only the chunk types you're short of, and crushes the one whose product the platform needs most. |
 | **Gleba** | Harvests fruit only when the buffer chests need it, which means fewer spores and fresher fruit. |
+
+### In action
+
+| | |
+| --- | --- |
+| ![Two rows of buffer chests and two agricultural towers wired to a Ratio combinator showing "Harvesting: 2"](docs/images/gleba.png) | ![Heavy oil, light oil and petroleum gas tanks with pumps into cracking plants, wired to a Ratio combinator](docs/images/cracking.png) |
+| **Gleba:** each tower harvests only while its fruit's buffer is low. | **Cracking:** each pump runs only when its oil is high and there is room for the product. |
+| ![A parked train under six loading chests, with a Ratio combinator showing "Trains it can serve: 2"](docs/images/train-limit.png) | ![An assembler whose recipe a Ratio combinator chooses, showing "Making: 33" and "Waiting: 5"](docs/images/pick.png) |
+| **Train limit:** the stop lets in as many trains as the chests can fill. | **Pick:** one assembler makes whichever item is furthest below its target. |
+
+![A bar of ten lamps filling from green to red every two seconds, driven by the Clock script](docs/images/clock.gif)
+
+**Clock:** the ticks since the last pulse drive a bar of lamps that fills every 2 seconds.
 
 ## The language in two minutes
 

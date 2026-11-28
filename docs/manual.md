@@ -1050,6 +1050,10 @@ Errors are reported when you press **Apply**. The editor shows the line and colu
 Line 4, col 12: cannot emit a Rate. Did you mean `x in /min`?
 ```
 
+Here `const period = 2` is missing its unit, so line 9, which uses it as a duration, is selected and the error appears under the text:
+
+![The editor with line 9 selected and the error "'pulse' needs a Duration here, not a Number" under the program](images/error.png)
+
 Common causes:
 - **A unit left out:** `held(x, 5)` instead of `held(x, 5s)`.
 - **A rate sent without `in`.**
@@ -1144,4 +1148,6 @@ x in /min           convert a rate or duration to a number
 | Game data | `recipe` `machine` `machines` `inputs_for` `output_of` `recycle` `self_recycles` `rockets_for` `quality_odds` `made` `used` |
 | Globals | `now` `tick` `here` `best_quality` `platform` `logistics` `silo` |
 
-The editor's **Reference** button lists all of them, with a description and an example for each.
+The editor's **Reference** button lists all of them, with a description and an example for each:
+
+![The editor with the Reference panel open, listing the maths functions with their descriptions](images/reference.png)
