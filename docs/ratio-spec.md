@@ -338,7 +338,6 @@ Each program run is wrapped in `pcall`, so a bug in the mod's own runtime stops 
 | Per-entity op budget | Map (runtime-global) | 1,000 | 100–10,000 |
 | Total-ops warning threshold | Map (runtime-global) | 50,000 | 1,000–1,000,000 |
 | Show alt-mode text | Per player | On | On / off |
-| Editor font size | Per player | 14 | 10–20 |
 
 ### 3.7 Compatibility
 
