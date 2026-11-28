@@ -1,0 +1,628 @@
+-- Ratio checker: names, types, units, cycles and static rules (spec 4, 6.5, 6.6).
+-- Annotates the syntax tree for the code generator. Errors are raised as
+-- { line, col, msg } tables; checking stops at the first one.
+local TICKS = require("ratio/lexer").TICKS
+
+local M = {}
+
+local function fail(node, msg)
+  error({ line = node.line, col = node.col, msg = msg }, 0)
+end
+
+local function num(dim) return { t = "num", dim = dim } end
+local N, DUR = num("n"), num("t")
+local BOOL, SIGNAL, QUAL = { t = "bool" }, { t = "signal" }, { t = "quality" }
+local function bundle(el) return { t = "bundle", el = el } end
+local EMPTY_EL = { t = "num", dim = "n", empty = true }
+
+local DIM_NAME = { n = "Number", t = "Duration", r = "Rate" }
+
+local function tname(ty)
+  if ty.t == "num" then return DIM_NAME[ty.dim] end
+  if ty.t == "bool" then return "Bool" end
+  if ty.t == "signal" then return "Signal" end
+  if ty.t == "quality" then return "Quality" end
+  if ty.t == "bundle" then
+    return "Bundle of " .. (ty.el.t == "bool" and "Bools" or (DIM_NAME[ty.el.dim] .. "s"))
+  end
+  return ty.t
+end
+M.tname = tname
+
+-- Short type names used by `show` formatting.
+function M.kind(ty)
+  if ty.t == "num" then return DIM_NAME[ty.dim] end
+  if ty.t == "bool" then return "Bool" end
+  if ty.t == "signal" then return "Signal" end
+  if ty.t == "quality" then return "Quality" end
+  return "Bundle"
+end
+
+local function el_of(ty) if ty.t == "bundle" then return ty.el end return ty end
+local function numlike(ty) return ty.t == "num" or ty.t == "bool" end
+local function numdim(ty) if ty.t == "bool" then return "n" end return ty.dim end
+local function plain(el) if el.empty or el.t == "bool" then return N end return el end
+local function as_num(ty)
+  if ty.t == "bool" then return N end
+  if ty.t == "bundle" then return bundle(plain(ty.el)) end
+  return ty
+end
+local function shape(ty, el) if ty.t == "bundle" then return bundle(el) end return el end
+
+-- Built-ins that belong to later milestones.
+local LATER = {
+  prev = 4, delta = 4, rose = 4, fell = 4, changed = 4, since = 4, held = 4, pulse = 4, latch = 4,
+  rate = 4, smooth = 4,
+  recipe = 5, machine = 5, machines = 5, inputs_for = 5, output_of = 5, recycle = 5, self_recycles = 5,
+  rockets_for = 5, quality_odds = 5, made = 5, used = 5, stacks = 5,
+}
+local LATER_GLOBALS = { logistics = 5, best_quality = 5, here = 6, platform = 6, silo = 6 }
+local LATER_PROPS = { stack = 5, per_rocket = 5, spoil_time = 5, kind = 5 }
+local GLOBALS = { tick = N, now = DUR }
+
+local function arith_dim(op, a, b)
+  if op == "+" or op == "-" then return a == b and a or nil end
+  if op == "*" then
+    if a == "n" then return b end
+    if b == "n" then return a end
+    if (a == "r" and b == "t") or (a == "t" and b == "r") then return "n" end
+    return nil
+  end
+  if op == "/" then
+    if b == "n" then return a end
+    if a == b then return "n" end
+    if a == "n" and b == "t" then return "r" end
+    if a == "n" and b == "r" then return "t" end
+    return nil
+  end
+  if op == "%" then
+    if b == "n" or a == b then return a end
+    return nil
+  end
+  if op == "^" then
+    if a == "n" and b == "n" then return "n" end
+    return nil
+  end
+end
+
+local VERB = { ["+"] = "add", ["-"] = "subtract", ["*"] = "multiply", ["/"] = "divide", ["%"] = "take the remainder of", ["^"] = "raise" }
+
+local function emit_msg(el)
+  if el.dim == "r" then return "cannot emit a Rate. Convert it first, for example: x in /min" end
+  return "cannot emit a Duration. Convert it first, for example: x in s"
+end
+
+---------------------------------------------------------------------------
+-- Built-in functions. Each takes (node, arg_types, env) and returns a type.
+---------------------------------------------------------------------------
+local function nargs(node, tys, lo, hi)
+  hi = hi or lo
+  if #tys < lo or #tys > hi then
+    local want = lo == hi and tostring(lo) or (lo .. " to " .. hi)
+    fail(node, "'" .. node.name .. "' takes " .. want .. " argument" .. (hi == 1 and "" or "s") .. ", not " .. #tys)
+  end
+end
+local function want_numeric(node, tys, i)
+  if not numlike(el_of(tys[i])) then
+    fail(node.args[i], "'" .. node.name .. "' needs a number or a Bundle here, not a " .. tname(tys[i]))
+  end
+end
+local function want_scalar(node, tys, i, dim)
+  local ty = tys[i]
+  if ty.t == "bundle" or not numlike(ty) then
+    fail(node.args[i], "'" .. node.name .. "' needs a single number here, not a " .. tname(ty))
+  end
+  if dim and numdim(ty) ~= dim then
+    fail(node.args[i], "'" .. node.name .. "' needs a " .. DIM_NAME[dim] .. " here, not a " .. tname(ty))
+  end
+end
+local function want_bundle(node, tys, i)
+  if tys[i].t ~= "bundle" then
+    fail(node.args[i], "'" .. node.name .. "' needs a Bundle here, not a " .. tname(tys[i]))
+  end
+end
+local function want_type(node, tys, i, t)
+  if tys[i].t ~= t.t then
+    fail(node.args[i], "'" .. node.name .. "' needs a " .. tname(t) .. " here, not a " .. tname(tys[i]))
+  end
+end
+
+local B = {}
+local function elementwise1(node, tys)
+  nargs(node, tys, 1)
+  want_numeric(node, tys, 1)
+  return as_num(tys[1])
+end
+B.abs, B.floor, B.ceil, B.round = elementwise1, elementwise1, elementwise1, elementwise1
+B.sign = function(node, tys)
+  nargs(node, tys, 1)
+  want_numeric(node, tys, 1)
+  return shape(tys[1], N)
+end
+B.sqrt = function(node, tys)
+  nargs(node, tys, 1)
+  want_numeric(node, tys, 1)
+  if numdim(el_of(tys[1])) ~= "n" then fail(node.args[1], "'sqrt' needs a plain Number") end
+  return as_num(tys[1])
+end
+local function minmax(node, tys)
+  if #tys == 0 then fail(node, "'" .. node.name .. "' needs at least one argument") end
+  if #tys == 1 then
+    if tys[1].t ~= "bundle" then
+      fail(node, "'" .. node.name .. "' of a single value needs a Bundle; give two or more numbers to compare them")
+    end
+    node.mode = "agg"
+    return plain(tys[1].el)
+  end
+  local dim, any_bundle
+  for i, ty in ipairs(tys) do
+    want_numeric(node, tys, i)
+    local d = numdim(el_of(ty))
+    if dim and d ~= dim then fail(node.args[i], "all arguments of '" .. node.name .. "' must have the same unit") end
+    dim = dim or d
+    any_bundle = any_bundle or ty.t == "bundle"
+  end
+  node.mode = any_bundle and "elem" or "scalar"
+  if any_bundle then return bundle(num(dim)) end
+  return num(dim)
+end
+B.min, B.max = minmax, minmax
+B.clamp = function(node, tys)
+  nargs(node, tys, 3)
+  want_numeric(node, tys, 1)
+  local d = numdim(el_of(tys[1]))
+  want_scalar(node, tys, 2, d)
+  want_scalar(node, tys, 3, d)
+  return as_num(tys[1])
+end
+B.random = function(node, tys, env)
+  nargs(node, tys, 1)
+  want_scalar(node, tys, 1, "n")
+  env.info.uses_random = true
+  return N
+end
+local function bits(node, tys)
+  nargs(node, tys, 2)
+  for i = 1, 2 do
+    want_numeric(node, tys, i)
+    if numdim(el_of(tys[i])) ~= "n" then fail(node.args[i], "bitwise functions need plain Numbers") end
+  end
+  if tys[1].t == "bundle" or tys[2].t == "bundle" then return bundle(N) end
+  return N
+end
+B.bit_and, B.bit_or, B.bit_xor = bits, bits, bits
+B.shift = function(node, tys)
+  nargs(node, tys, 2)
+  want_numeric(node, tys, 1)
+  if numdim(el_of(tys[1])) ~= "n" then fail(node.args[1], "'shift' needs a plain Number") end
+  want_scalar(node, tys, 2, "n")
+  return shape(tys[1], N)
+end
+local function agg_value(node, tys)
+  nargs(node, tys, 1)
+  want_bundle(node, tys, 1)
+  return plain(tys[1].el)
+end
+B.sum, B.avg = agg_value, agg_value
+B.count = function(node, tys) nargs(node, tys, 1); want_bundle(node, tys, 1); return N end
+local function arg_pick(node, tys) nargs(node, tys, 1); want_bundle(node, tys, 1); return SIGNAL end
+B.argmin, B.argmax = arg_pick, arg_pick
+local function topk(node, tys)
+  nargs(node, tys, 2)
+  want_bundle(node, tys, 1)
+  want_scalar(node, tys, 2, "n")
+  return tys[1]
+end
+B.top, B.bottom = topk, topk
+local function anyall(node, tys) nargs(node, tys, 1); want_bundle(node, tys, 1); return BOOL end
+B.any, B.all = anyall, anyall
+B.with_quality = function(node, tys)
+  nargs(node, tys, 2)
+  want_type(node, tys, 1, SIGNAL)
+  want_type(node, tys, 2, QUAL)
+  return SIGNAL
+end
+local function of_quality(result)
+  return function(node, tys)
+    nargs(node, tys, 1)
+    want_type(node, tys, 1, QUAL)
+    return result
+  end
+end
+B.rank, B.level, B.next = of_quality(N), of_quality(N), of_quality(QUAL)
+
+-- Built-ins whose arguments are not ordinary values.
+local RAW = {}
+RAW.quality = function(node, env)
+  local a = node.args[1]
+  if #node.args ~= 1 or a.k ~= "sig" or (a.kind and a.kind ~= "quality") or a.quality then
+    fail(node, "write quality(#name), for example quality(#legendary)")
+  end
+  if not env.res.quality_exists(a.name) then fail(a, "unknown quality '" .. a.name .. "'") end
+  node.qname = a.name
+  return QUAL
+end
+
+local function is_builtin_name(name)
+  return B[name] or RAW[name] or GLOBALS[name] or LATER[name] or LATER_GLOBALS[name]
+end
+
+---------------------------------------------------------------------------
+-- The checker
+---------------------------------------------------------------------------
+function M.check(ast, res)
+  local info = { lets = {}, consts = {}, mems = {}, mem_sigs = {}, ports = {}, updates = {}, uses_random = false, est = 0 }
+  local env = { info = info, res = res }
+  local decls, ndecls = {}, 0
+  local busy = {}
+  local mult = 1
+  local ex
+
+  local function unify(a, b, node, what)
+    if a.t == "bundle" and b.t == "bundle" then
+      if a.el.empty then return b end
+      if b.el.empty then return a end
+      if a.el.t == "bool" and b.el.t == "bool" then return a end
+      if numdim(a.el) ~= numdim(b.el) then fail(node, what .. ": " .. tname(a) .. " and " .. tname(b) .. " do not match") end
+      return bundle(plain(a.el))
+    end
+    if a.t ~= b.t or (a.t == "num" and a.dim ~= b.dim) then
+      fail(node, what .. ": " .. tname(a) .. " and " .. tname(b) .. " do not match")
+    end
+    return a
+  end
+
+  local function decl_type(name, ref)
+    local d = decls[name]
+    if d.k == "input" then return bundle(N) end
+    if d.ty then return d.ty end
+    if busy[name] then
+      fail(ref, "'" .. name .. "' depends on itself; a let cannot refer to itself, directly or through other lets")
+    end
+    busy[name] = true
+    local saved = mult
+    mult = 1
+    local ty = ex(d.expr, { const = d.k ~= "let", what = d.k })
+    mult = saved
+    if d.k == "mem" and ty.t == "bundle" and ty.el.empty then ty = bundle(N) end
+    if d.k == "mem" and (ty.t == "bundle" and ty.el.t == "bool") then ty = bundle(N) end
+    d.ty = ty
+    busy[name] = nil
+    if d.k == "let" then info.lets[#info.lets + 1] = d
+    elseif d.k == "const" then info.consts[#info.consts + 1] = d
+    else info.mems[#info.mems + 1] = d end
+    return ty
+  end
+
+  local function cmp_type(n, op, ta, tb)
+    if ta.t == "bundle" or tb.t == "bundle" then
+      local ea, eb = el_of(ta), el_of(tb)
+      if not (numlike(ea) and numlike(eb)) then
+        fail(n, "cannot compare a " .. tname(ta) .. " with a " .. tname(tb))
+      end
+      if numdim(ea) ~= numdim(eb) then
+        fail(n, "cannot compare a " .. tname(ta) .. " with a " .. tname(tb) .. ": the units differ")
+      end
+      n.bundle = true
+      return bundle(BOOL)
+    end
+    if ta.t ~= tb.t then fail(n, "cannot compare a " .. tname(ta) .. " with a " .. tname(tb)) end
+    if ta.t == "num" then
+      if ta.dim ~= tb.dim then fail(n, "cannot compare a " .. tname(ta) .. " with a " .. tname(tb) .. ": the units differ") end
+      return BOOL, "num"
+    end
+    if ta.t == "quality" then return BOOL, "quality" end
+    if ta.t == "signal" or ta.t == "bool" then
+      if op ~= "==" and op ~= "!=" then fail(n, tname(ta) .. " values can only be compared with == and !=") end
+      return BOOL, "eq"
+    end
+    fail(n, "cannot compare " .. tname(ta) .. " values")
+  end
+
+  local function check_inner(n, scope)
+    local k = n.k
+    if k == "num" then return num(n.dim) end
+    if k == "bool" then return BOOL end
+    if k == "none" then return SIGNAL end
+    if k == "sig" then
+      local key, e = res.signal(n.kind, n.name, n.quality)
+      if not key then fail(n, e) end
+      n.key = key
+      return SIGNAL
+    end
+    if k == "qual" then
+      if not res.quality_exists(n.name) then fail(n, "the quality '" .. n.name .. "' does not exist in this game") end
+      return QUAL
+    end
+    if k == "it" then
+      if not scope.it then fail(n, "'it' can only be used inside where, each or by") end
+      return scope.it
+    end
+    if k == "sigvar" then
+      if not scope.sig then fail(n, "'sig' can only be used inside where, each or by") end
+      return SIGNAL
+    end
+    if k == "port" then
+      if scope.const then fail(n, "a const or a mem's starting value cannot read the wires") end
+      info.ports[n.port] = true
+      return bundle(N)
+    end
+    if k == "name" then
+      local d = decls[n.name]
+      if not d then
+        if GLOBALS[n.name] then
+          if scope.const then fail(n, "a const or a mem's starting value cannot use '" .. n.name .. "'") end
+          n.global = n.name
+          return GLOBALS[n.name]
+        end
+        if LATER_GLOBALS[n.name] then fail(n, "'" .. n.name .. "' arrives in milestone " .. LATER_GLOBALS[n.name]) end
+        if B[n.name] or RAW[n.name] or LATER[n.name] then fail(n, "'" .. n.name .. "' is a function; call it with ( )") end
+        fail(n, "unknown name '" .. n.name .. "'")
+      end
+      if scope.const and d.k ~= "const" then
+        fail(n, "a const or a mem's starting value can only use literals and other consts, not the " .. d.k .. " '" .. n.name .. "'")
+      end
+      if d.k == "input" then info.ports[d.port] = true end
+      n.decl = d
+      return decl_type(n.name, n)
+    end
+    if k == "call" then
+      local name = n.name
+      if decls[name] then fail(n, "'" .. name .. "' is a name in this program, not a function") end
+      if LATER[name] then fail(n, "'" .. name .. "' arrives in milestone " .. LATER[name]) end
+      if next(n.named) then fail(n, "'" .. name .. "' takes no named arguments") end
+      if RAW[name] then return RAW[name](n, env) end
+      local b = B[name]
+      if not b then fail(n, "unknown function '" .. name .. "'") end
+      local tys = {}
+      for i, a in ipairs(n.args) do tys[i] = ex(a, scope) end
+      return b(n, tys, env)
+    end
+    if k == "bundle" then
+      local el
+      for _, e in ipairs(n.entries) do
+        local kt = ex(e.key, scope)
+        if kt.t ~= "signal" then fail(e.key, "a bundle key must be a Signal, such as #iron-plate") end
+        local vt = ex(e.val, scope)
+        if vt.t ~= "num" and vt.t ~= "bool" then fail(e.val, "a bundle value must be a number, not a " .. tname(vt)) end
+        local vel = plain(vt)
+        if el and el.dim ~= vel.dim then fail(e.val, "all values in a bundle must have the same unit") end
+        el = el or vel
+      end
+      return bundle(el or EMPTY_EL)
+    end
+    if k == "bin" then
+      local op = n.op
+      local ta, tb = ex(n.a, scope), ex(n.b, scope)
+      if op == "and" or op == "or" then
+        if ta.t == "bool" and tb.t == "bool" then return BOOL end
+        if (ta.t == "bundle" or tb.t == "bundle") and numlike(el_of(ta)) and numlike(el_of(tb)) then
+          n.bundle = true
+          return bundle(BOOL)
+        end
+        fail(n, "'" .. op .. "' needs Bools, not a " .. tname(ta) .. " and a " .. tname(tb))
+      end
+      local ea, eb = el_of(ta), el_of(tb)
+      if not numlike(ea) or not numlike(eb) then
+        fail(n, "cannot use '" .. op .. "' on a " .. tname(ta) .. " and a " .. tname(tb))
+      end
+      local da, db = numdim(ea), numdim(eb)
+      local d = arith_dim(op, da, db)
+      if not d then
+        fail(n, "cannot " .. VERB[op] .. " a " .. DIM_NAME[da] .. " and a " .. DIM_NAME[db] .. ": the units do not fit together")
+      end
+      if ta.t == "bundle" or tb.t == "bundle" then
+        n.bundle = true
+        return bundle(num(d))
+      end
+      return num(d)
+    end
+    if k == "un" then
+      local ta = ex(n.a, scope)
+      if n.op == "not" then
+        if ta.t == "bool" then return BOOL end
+        if ta.t == "bundle" and numlike(ta.el) then n.bundle = true; return bundle(BOOL) end
+        fail(n, "'not' needs a Bool, not a " .. tname(ta))
+      end
+      if not numlike(el_of(ta)) then fail(n, "cannot negate a " .. tname(ta)) end
+      if ta.t == "bundle" then n.bundle = true; return bundle(plain(ta.el)) end
+      return plain(ta)
+    end
+    if k == "cmp" then
+      local ty, mode = cmp_type(n, n.op, ex(n.a, scope), ex(n.b, scope))
+      n.mode = mode
+      return ty
+    end
+    if k == "chain" then
+      local tys = {}
+      for i, item in ipairs(n.items) do
+        tys[i] = ex(item, scope)
+        if tys[i].t == "bundle" then fail(item, "chained comparisons such as a < b < c work on single values, not Bundles") end
+      end
+      n.modes = {}
+      for i, op in ipairs(n.ops) do
+        local _, mode = cmp_type(n, op, tys[i], tys[i + 1])
+        n.modes[i] = mode
+      end
+      return BOOL
+    end
+    if k == "if" then
+      local tc = ex(n.c, scope)
+      if tc.t ~= "bool" then
+        fail(n.c, "an if condition must be a single Bool, not a " .. tname(tc) .. " (use where to filter a Bundle)")
+      end
+      return unify(ex(n.a, scope), ex(n.b, scope), n, "both branches of an if must have the same type")
+    end
+    if k == "conv" then
+      local ta = ex(n.a, scope)
+      local el = el_of(ta)
+      local want = n.per and "r" or "t"
+      if el.t ~= "num" or el.dim ~= want then
+        fail(n, "'in " .. (n.per and "/" or "") .. n.unit .. "' converts a " .. DIM_NAME[want] .. ", not a " .. tname(ta))
+      end
+      local ticks = TICKS[n.unit]
+      n.factor = n.per and ticks or (1 / ticks)
+      if ta.t == "bundle" then n.bundle = true; return bundle(N) end
+      return N
+    end
+    if k == "index" then
+      local ta, ti = ex(n.a, scope), ex(n.i, scope)
+      if ta.t ~= "bundle" then fail(n, "only a Bundle can be indexed with [ ], not a " .. tname(ta)) end
+      if ti.t ~= "signal" then fail(n.i, "the index must be a Signal, not a " .. tname(ti)) end
+      if ta.el.t == "bool" then n.elbool = true; return BOOL end
+      return plain(ta.el)
+    end
+    if k == "prop" then
+      local ta = ex(n.a, scope)
+      if ta.t == "signal" then
+        if n.name == "quality" then return QUAL end
+        if n.name == "base" then return SIGNAL end
+        if LATER_PROPS[n.name] then fail(n, "'." .. n.name .. "' arrives in milestone " .. LATER_PROPS[n.name]) end
+        fail(n, "'." .. n.name .. "' is not a property of a Signal")
+      end
+      fail(n, "'." .. n.name .. "' needs a Signal on its left, not a " .. tname(ta))
+    end
+    if k == "clause" then
+      local tb = ex(n.a, scope)
+      if tb.t ~= "bundle" then fail(n, "'" .. n.op .. "' needs a Bundle on its left, not a " .. tname(tb)) end
+      n.elbool = tb.el.t == "bool"
+      local inner = { const = scope.const, it = tb.el.empty and N or tb.el, sig = true }
+      local saved = mult
+      mult = mult * 30
+      local body = ex(n.body, inner)
+      mult = saved
+      if n.op == "where" then
+        if body.t ~= "bool" then fail(n.body, "a where condition must be a single Bool, not a " .. tname(body)) end
+        return tb
+      elseif n.op == "each" then
+        if body.t ~= "num" and body.t ~= "bool" then fail(n.body, "each needs a number for every entry, not a " .. tname(body)) end
+        n.boolbody = body.t == "bool"
+        return bundle(body)
+      else
+        if body.t == "signal" then n.bykind = "signal"
+        elseif body.t == "quality" then n.bykind = "quality"
+        else fail(n.body, "by needs a Signal or a Quality to group by, not a " .. tname(body)) end
+        return tb
+      end
+    end
+    fail(n, "internal: unknown node " .. tostring(k))
+  end
+
+  ex = function(n, scope)
+    local ty = check_inner(n, scope)
+    n.ty = ty
+    info.est = info.est + (ty.t == "bundle" and 30 or 1) * mult
+    return ty
+  end
+
+  ---------------------------------------------------------------------------
+  -- Statements
+  ---------------------------------------------------------------------------
+  local function check_guard(g, scope)
+    if not g then return end
+    local ty = ex(g, scope)
+    if ty.t ~= "bool" then fail(g, "a when condition must be a single Bool, not a " .. tname(ty)) end
+  end
+
+  local check_stmt
+  check_stmt = function(s, scope)
+    local k = s.k
+    if k == "out" then
+      local ty = ex(s.expr, scope)
+      if s.sig then
+        local key, e = res.signal(s.sig.kind, s.sig.name, s.sig.quality)
+        if not key then fail(s.sig, e) end
+        s.sig.key = key
+        if ty.t == "num" then
+          if ty.dim ~= "n" then fail(s.expr, emit_msg(ty)) end
+        elseif ty.t ~= "bool" then
+          fail(s.expr, "'out #signal =' needs a number, not a " .. tname(ty))
+        end
+      else
+        if ty.t ~= "bundle" then
+          if ty.t == "num" or ty.t == "bool" then
+            fail(s.expr, "out needs a Bundle. To emit a single number, name its signal: out #A = value")
+          end
+          fail(s.expr, "out needs a Bundle, not a " .. tname(ty))
+        end
+        if ty.el.t == "num" and ty.el.dim ~= "n" then fail(s.expr, emit_msg(ty.el)) end
+      end
+      check_guard(s.guard, scope)
+    elseif k == "update" then
+      local d = decls[s.name]
+      if not d then fail(s, "unknown name '" .. s.name .. "'") end
+      if d.k ~= "mem" then fail(s, "only mem cells can be updated; '" .. s.name .. "' is a " .. d.k) end
+      local mt = decl_type(s.name, s)
+      local ty = ex(s.expr, scope)
+      local u = info.updates[s.name]
+      if not u then
+        u = { assign = 0, delta = 0 }
+        info.updates[s.name] = u
+      end
+      if s.op == ":=" then
+        u.assign = u.assign + 1
+        if u.assign > 1 then
+          fail(s, "'" .. s.name .. "' already has a := update. A mem cell can have only one; combine them with if ... then ... else")
+        end
+        unify(mt, ty, s.expr, "the new value must match the mem cell's type")
+      else
+        u.delta = u.delta + 1
+        if mt.t == "bundle" then
+          if ty.t ~= "bundle" then fail(s.expr, s.op .. " on a Bundle mem cell needs a Bundle") end
+          unify(mt, ty, s.expr, "the change must match the mem cell's type")
+        elseif mt.t == "num" then
+          if ty.t == "bundle" or not numlike(ty) or numdim(ty) ~= mt.dim then
+            fail(s.expr, "the change must be a " .. tname(mt) .. ", not a " .. tname(ty))
+          end
+        else
+          fail(s, "+= and -= work on numbers and Bundles, not on a " .. tname(mt))
+        end
+      end
+      if u.assign > 0 and u.delta > 0 then
+        fail(s, "'" .. s.name .. "' mixes := with += or -=; a mem cell uses one or the other")
+      end
+      check_guard(s.guard, scope)
+    elseif k == "show" then
+      if s.expr then ex(s.expr, scope) end
+      check_guard(s.guard, scope)
+    elseif k == "alert" then
+      check_guard(s.guard, scope)
+    elseif k == "when" then
+      check_guard(s.cond, scope)
+      for _, b in ipairs(s.body) do check_stmt(b, scope) end
+    elseif k == "request" then
+      fail(s, "'request' arrives in milestone 6")
+    else
+      fail(s, "internal: unknown statement " .. tostring(k))
+    end
+  end
+
+  for _, s in ipairs(ast.stmts) do
+    if s.k == "every" then fail(s, "'every' blocks arrive in milestone 4") end
+    if s.k == "input" or s.k == "const" or s.k == "let" or s.k == "mem" then
+      if decls[s.name] then fail(s, "'" .. s.name .. "' is already declared on line " .. decls[s.name].line) end
+      if is_builtin_name(s.name) then fail(s, "'" .. s.name .. "' is a built-in name; choose another") end
+      decls[s.name] = s
+      ndecls = ndecls + 1
+    end
+  end
+  if ndecls > 120 then fail(ast.stmts[1], "a program can declare at most 120 names") end
+
+  local top = {}
+  local mems = 0
+  for _, s in ipairs(ast.stmts) do
+    if decls[s.name] == s then
+      decl_type(s.name, s)
+      if s.k == "mem" then
+        mems = mems + 1
+        if mems > 32 then fail(s, "a program can have at most 32 mem cells") end
+      end
+    else
+      check_stmt(s, top)
+    end
+  end
+  for _, d in ipairs(info.mems) do info.mem_sigs[d.name] = tname(d.ty) end
+  return info
+end
+
+return M
