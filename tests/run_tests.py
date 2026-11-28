@@ -3,8 +3,12 @@
 Uses lupa's Lua 5.2 runtime (the Lua version Factorio uses):
     python -m pip install -r tests/requirements.txt
     python tests/run_tests.py
+
+Also compiles every ```ratio code block in the player docs, so the examples
+there cannot drift from the language.
 """
 import pathlib
+import re
 import sys
 
 from lupa import lua52
@@ -12,6 +16,31 @@ from lupa import lua52
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 MOD = ROOT / "ratio-combinator"
 TESTS = ROOT / "tests"
+DOCS = [ROOT / "README.md", ROOT / "docs" / "manual.md"]
+
+CHECK = '''function(src)
+  local compiler = require("ratio/compiler")
+  local prog, err = compiler.compile(src, require("mock_resolver"))
+  if not prog then return "does not compile: " .. compiler.format_error(err) end
+  if #prog.warnings > 0 then return "warns: " .. table.concat(prog.warnings, " | ") end
+  return nil
+end'''
+
+
+def check_docs(lua) -> int:
+    check = lua.eval(CHECK)
+    blocks = failed = 0
+    for doc in DOCS:
+        text = doc.read_text(encoding="utf-8")
+        for m in re.finditer(r"```ratio\n(.*?)```", text, re.S):
+            blocks += 1
+            problem = check(m.group(1))
+            if problem:
+                failed += 1
+                line = text[: m.start()].count("\n") + 1
+                print(f"FAIL  {doc.relative_to(ROOT).as_posix()}:{line}: example {problem}")
+    print(f"{blocks} doc examples, {failed} failing")
+    return failed
 
 
 def main() -> int:
@@ -19,6 +48,7 @@ def main() -> int:
     path = ";".join(str(p / "?.lua").replace("\\", "/") for p in (MOD, TESTS))
     lua.execute(f'package.path = "{path};" .. package.path')
     failed = lua.execute('return require("test_compiler")')
+    failed += check_docs(lua)
     return 1 if failed else 0
 
 

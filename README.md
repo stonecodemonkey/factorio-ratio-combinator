@@ -2,7 +2,7 @@
 
 A programmable combinator for **Factorio 2.1 with Space Age**. Instead of chaining deciders and arithmetic combinators, you write a few lines of **Ratio**, a small signal-flow language, and one combinator does the job.
 
-```
+```ratio
 -- Backup steam: run the engines from 20% to 90% accumulator charge.
 input charge = red_in
 
@@ -61,7 +61,7 @@ Each script does a job players already build from vanilla combinators but find f
 
 ## The language in two minutes
 
-```
+```ratio
 input chest = red_in                 -- name a wire: red_in, green_in or both_in
 const target = {#iron-plate: 400}    -- fixed values, decided when you press Apply
 let short = target - chest where it > 0    -- recomputed every tick

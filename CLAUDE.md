@@ -35,7 +35,7 @@ python -m pip install -r tests/requirements.txt   # lupa: Lua 5.2, as Factorio u
 python tests/run_tests.py
 ```
 
-These cover the compiler and runtime, including every spec example tick by tick. `run_tests.py` does not syntax-check the game-side files, so also compile every `ratio-combinator/**/*.lua` with lupa's `load()`.
+These cover the compiler and runtime, including every spec example and every library script tick by tick. They also compile every ```` ```ratio ```` block in `README.md` and `docs/manual.md`, so player docs can't drift; tag Ratio examples there as `ratio` and keep illustrative non-code as `text`. `run_tests.py` does not syntax-check the game-side files, so also compile every `ratio-combinator/**/*.lua` with lupa's `load()`.
 
 ## In-game tests
 
