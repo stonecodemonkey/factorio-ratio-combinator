@@ -10,6 +10,12 @@ For the language itself, see the [manual](../manual.md). For general-purpose scr
 | --- | --- |
 | [Biter farm delivery](biter-farm-delivery.md) | Loads exact amounts of three items from a chest, one item at a time, and sends the train on once the load and 500 Bioflux are aboard. |
 
+## Production
+
+| Scenario | What it does |
+| --- | --- |
+| [Productivity module 3](productivity-module-3.md) | Keeps an electromagnetic plant's requester chest stocked, and requests a biter egg only when the plant needs one and the module chest has room, so no eggs hatch. |
+
 ## Adding a scenario
 
 1. Copy an existing guide and keep its sections: the intro, a screenshot, **The script**, **Building it**, **How it works**, **Changing it** and **Things to know**.

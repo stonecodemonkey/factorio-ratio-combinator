@@ -17,6 +17,7 @@ local ITEMS = set({
   "copper-cable", "speed-module-2", "processing-unit", "foundry", "yumako", "tungsten-carbide",
   "jellynut", "spoilage", "carbon", "ice", "metallic-asteroid-chunk", "carbonic-asteroid-chunk",
   "oxide-asteroid-chunk", "ratio-combinator", "flying-robot-frame", "bioflux",
+  "biter-egg", "productivity-module-2", "productivity-module-3",
 })
 local FLUIDS = set({ "water", "crude-oil", "heavy-oil", "light-oil", "petroleum-gas" })
 local VIRTUAL = {}
