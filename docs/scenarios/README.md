@@ -1,0 +1,18 @@
+# Scenarios
+
+Worked builds, each run by one Ratio combinator. Every guide has a screenshot, the complete script, wiring steps, an explanation and the limits to know about. Paste the script into the combinator's editor and adjust the constants at the top.
+
+For the language itself, see the [manual](../manual.md). For general-purpose scripts, open **Load script…** in the combinator's editor.
+
+## Trains
+
+| Scenario | What it does |
+| --- | --- |
+| [Biter farm delivery](biter-farm-delivery.md) | Loads exact amounts of three items from a chest, one item at a time, and sends the train on once the load and 500 Bioflux are aboard. |
+
+## Adding a scenario
+
+1. Copy an existing guide and keep its sections: the intro, a screenshot, **The script**, **Building it**, **How it works**, **Changing it** and **Things to know**.
+2. Name the file in lowercase with hyphens, for example `backup-steam.md`. Save its screenshot as `images/<same name>.png`.
+3. Tag the script's code block `ratio`. `python tests/run_tests.py` compiles every `ratio` block here, so a guide can't fall behind the language. If it reports an unknown signal, add the item to `tests/mock_resolver.lua`.
+4. Add a row to a table above, under the right heading, or start a new heading.

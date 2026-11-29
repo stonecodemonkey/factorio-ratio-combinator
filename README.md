@@ -98,7 +98,7 @@ warn "Out of plates" when chest[#iron-plate] == 0
   - Aggregates: `sum`, `count`, `min`, `max`, `avg`, `argmax`, `argmin`, `top` and `bottom`.
 - **`every 1s:`** runs a block once a second, for expensive work.
 
-The **[language manual](docs/manual.md)** teaches every construct with an example you can paste into the editor. The [specification](docs/ratio-spec.md) holds the full grammar, the execution model and the measurements behind them.
+The **[language manual](docs/manual.md)** teaches every construct with an example you can paste into the editor. The [specification](docs/ratio-spec.md) holds the full grammar, the execution model and the measurements behind them. The **[scenario guides](docs/scenarios/README.md)** walk through complete builds, such as loading a supply train with exact amounts.
 
 ## Settings
 
