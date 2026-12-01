@@ -487,9 +487,19 @@ M.PROGRAMS = {
 local MEASURE_TICKS = 60 * 60
 local P = {}
 
-function M.count_event()
+function M.count_event(e)
   local r = storage.railnet
-  if r and r.measure then r.measure.events = r.measure.events + 1 end
+  if not (r and r.measure) then return end
+  r.measure.events = r.measure.events + 1
+  if e.train and e.train.valid and e.train.state == e.old_state then
+    r.measure.same_state = (r.measure.same_state or 0) + 1
+  end
+  if r.stranded and r.stranded.valid and e.train == r.stranded then
+    local m = r.measure
+    m.stranded_events = m.stranded_events or {}
+    m.stranded_events[#m.stranded_events + 1] = (game.tick - m.t0) .. ": " ..
+      name_of(defines.train_state, e.old_state) .. " -> " .. name_of(defines.train_state, e.train.state)
+  end
 end
 
 function M.report(player)
@@ -568,8 +578,13 @@ local function finish(r)
       for _, a in ipairs(rec.alerts or {}) do put_line("    alert: " .. tostring(a[2] or a[1])) end
     end
   end
+  put_line("events where the state did not change: " .. tostring(m.same_state or 0))
   if r.stranded and r.stranded.valid then
-    put_line("stranded train: " .. name_of(defines.train_state, r.stranded.state))
+    local since = saved_since[r.stranded.id]
+    put_line("stranded train: " .. name_of(defines.train_state, r.stranded.state) .. "; built " ..
+      string.format("%.1f", (game.tick - r.built) / 60) .. " s ago; its stuck timer started " ..
+      (since and string.format("%.1f s ago (tick %d)", (game.tick - since) / 60, since) or "never"))
+    put_line("stranded train's events while measuring: " .. (m.stranded_events and table.concat(m.stranded_events, "; ") or "none"))
   end
 
   local header = "Ratio rail network report: " .. r.size .. " x " .. r.size .. " roundabouts, " .. r.trains ..

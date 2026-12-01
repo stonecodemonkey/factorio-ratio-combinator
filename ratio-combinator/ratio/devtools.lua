@@ -55,7 +55,7 @@ end
 -- the train probe.
 function M.on_train_state(e)
   if storage.train_probe then safe_call(probe_trains.on_state, e) end
-  if storage.railnet and storage.railnet.measure then railnet.count_event() end
+  if storage.railnet and storage.railnet.measure then railnet.count_event(e) end
 end
 
 commands.add_command("ratio-selftest", "Builds a test rig to your right and measures latency, overflow and more. Add 'keep' to leave the rig.", function(cmd)
