@@ -1115,6 +1115,33 @@ test("library: every script compiles with no warnings; names and titles are uniq
   eq(#library, 13, "entries")
 end)
 
+local scene_scripts = require("ratio/scene_scripts")
+
+test("scene scripts: every one compiles with no warnings", function()
+  for name, src in pairs(scene_scripts) do
+    local prog, err = compiler.compile(src, mock)
+    if not prog then error(name .. ": " .. compiler.format_error(err)) end
+    if #prog.warnings > 0 then error(name .. ": " .. table.concat(prog.warnings, " | ")) end
+  end
+end)
+
+test("scene alarms: sounds after the settle time, holds while hovering, clears past the margin", function()
+  local run, env = runner(scene_scripts.alarms)
+  local stock = { [I("iron-plate")] = 4900, [I("copper-plate")] = 20000, [I("steel-plate")] = 2000, [I("processing-unit")] = 500 }
+  env.logistics = { exists = true, contents = stock, robots = 0, idle_robots = 0 }
+  local function L(ticks)
+    local r
+    for _ = 1, ticks do r = run() end
+    return (r and r[V("L")]) or 0
+  end
+  eq(L(1700), 0, "below the mark, inside the settle time")
+  eq(L(200), 1, "sounds after 30 s")
+  stock[I("iron-plate")] = 5200
+  eq(L(600), 1, "above the mark but inside the margin: still on")
+  stock[I("iron-plate")] = 5600
+  eq(L(2), 0, "past the mark + 10%: clears")
+end)
+
 test("library latch: on below low, held until high", function()
   local run = runner(LIB.latch)
   local function A(n) return { [V("A")] = n } end

@@ -50,6 +50,7 @@ The user tests in fresh saves with no factory. Any in-game check that needs a se
 | `/ratio-buildtest [clear]` | Builds a test factory for examples 6, 7 and 10 | read in game |
 | `/ratio-buildtest space`, then `travel`, `deliver`, `fill`, `report`, `goto fulgora` / `goto nauvis` | Builds a platform and a Fulgora station for examples 5 and 8 | `ratio-buildtest-space.txt` (appended) |
 | `/ratio-showcase [clear]` | Builds six scenes for README screenshots on concrete with brick borders, and gives the kit | `ratio-showcase.txt` |
+| `/ratio-scene <name> [clear]` | Builds the setup from a scenario guide for its screenshot: `alarms` | `ratio-scene.txt` (only if something failed) |
 | `/ratio-loadtest run` | Performance suite with 100 to 2,000 combinators | `ratio-loadtest.txt` |
 | `/ratio-kit`, `/ratio-load <example>`, `/ratio-info`, `/ratio-set-source` | Test helpers | — |
 

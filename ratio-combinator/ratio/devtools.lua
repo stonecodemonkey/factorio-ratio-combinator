@@ -1,5 +1,5 @@
 -- Development tools: the test commands (/ratio-selftest, /ratio-probe,
--- /ratio-buildtest, /ratio-loadtest, /ratio-kit, /ratio-showcase) and the tick
+-- /ratio-buildtest, /ratio-loadtest, /ratio-kit, /ratio-showcase, /ratio-scene) and the tick
 -- hooks they need. control.lua calls before_tick and after_tick.
 --
 -- Not shipped: tools/package.py replaces this file with a stub that returns
@@ -15,6 +15,7 @@ local probe_space = require("ratio/probe_space")
 local buildtest = require("ratio/buildtest")
 local buildtest_space = require("ratio/buildtest_space")
 local showcase = require("ratio/showcase")
+local scenes = require("ratio/scenes")
 local loadtest = require("ratio/loadtest")
 
 local safe_call = pcall or function(f, ...) return true, f(...) end
@@ -197,6 +198,16 @@ commands.add_command("ratio-showcase", "Builds six scenes for screenshots to you
   if cmd.parameter == "clear" then ok, err = safe_call(showcase.clear, player)
   else ok, err = safe_call(showcase.build, player, give_kit) end
   if not ok then player.print("[Ratio] Showcase failed: " .. tostring(err)) end
+end)
+
+commands.add_command("ratio-scene", "Builds the setup from a scenario guide to your right, ready for its screenshot: /ratio-scene alarms (logistics stock alarms). /ratio-scene clear removes it. Notes: script-output/ratio-scene.txt.", function(cmd)
+  local player = cmd.player_index and game.get_player(cmd.player_index)
+  if not player then return end
+  local param = cmd.parameter and cmd.parameter:gsub("^%s+", ""):gsub("%s+$", "") or ""
+  local ok, err
+  if param == "clear" then ok, err = safe_call(scenes.clear, player)
+  else ok, err = safe_call(scenes.build, player, param) end
+  if not ok then player.print("[Ratio] Scene failed: " .. tostring(err)) end
 end)
 
 return M

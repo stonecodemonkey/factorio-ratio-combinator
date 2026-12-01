@@ -29,7 +29,7 @@ Today `alert` and `warn` show only in the combinator's editor and status icon. T
 
 ### Logistics stock alarms
 
-Waiting for the user's screenshot. Script tested outside the game: an alarm sets when an item crosses its mark (after 30 s), stays on while it hovers, and clears only 10% past the mark. Two programmable speakers: `L > 0` "Stock low" and `H > 0` "Stock high".
+Waiting for the user's screenshot: `/ratio-scene alarms` builds the setup (iron low, processing units high), and both alarms sound after 30 s. The script is `ratio/scene_scripts.lua`; keep this copy and the guide's the same. Script tested outside the game: an alarm sets when an item crosses its mark (after 30 s), stays on while it hovers, and clears only 10% past the mark. Two programmable speakers: `L > 0` "Stock low" and `H > 0` "Stock high".
 
 ```ratio
 -- Stock alarms with hysteresis: an alarm sets when an item crosses its mark
@@ -40,7 +40,7 @@ Waiting for the user's screenshot. Script tested outside the game: an alarm sets
 --   Speaker 2: condition H > 0, alert "Stock high".
 
 const low    = {#iron-plate: 5k, #copper-plate: 5k, #steel-plate: 1k, #processing-unit: 200}
-const high   = {#iron-plate: 50k, #copper-plate: 50k}
+const high   = {#iron-plate: 50k, #copper-plate: 50k, #processing-unit: 2k}
 const margin = 0.1                     -- clear 10% past the mark
 const settle = 30s                     -- must be out of range this long to sound
 

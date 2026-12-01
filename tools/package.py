@@ -22,6 +22,7 @@ DIST = ROOT / "dist"
 DEV_MODULES = {
     "ratio/examples", "ratio/selftest", "ratio/probe", "ratio/probe_space",
     "ratio/buildtest", "ratio/buildtest_space", "ratio/showcase",
+    "ratio/scenes", "ratio/scene_scripts",
     "ratio/loadtest", "ratio/loadtest_programs",
 }
 DEVTOOLS = "ratio/devtools"
