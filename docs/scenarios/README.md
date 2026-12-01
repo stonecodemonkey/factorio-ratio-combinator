@@ -16,6 +16,12 @@ For the language itself, see the [manual](../manual.md). For general-purpose scr
 | --- | --- |
 | [Productivity module 3](productivity-module-3.md) | Keeps an electromagnetic plant's requester chest stocked, and requests a biter egg only when the plant needs one and the module chest has room, so no eggs hatch. |
 
+## Logistics
+
+| Scenario | What it does |
+| --- | --- |
+| [Logistics stock alarms](logistics-stock-alarms.md) | Watches chosen items in the logistic network and sounds a game alert through programmable speakers when one runs low or high, with hysteresis so a hovering level doesn't keep re-alarming. |
+
 ## Adding a scenario
 
 1. Copy an existing guide and keep its sections: the intro, a screenshot, **The script**, **Building it**, **How it works**, **Changing it** and **Things to know**.
