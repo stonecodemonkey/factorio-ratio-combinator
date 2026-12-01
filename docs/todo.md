@@ -8,7 +8,7 @@ Fixes already made in the code, waiting for the next release. When a release is 
 
 | Fixed | Change | Changelog line | Check in game |
 | --- | --- | --- | --- |
-| 2026-12-01 | Item weight set to 20 kg in `data.lua`, so 50 Ratio combinators fit in a rocket like vanilla combinators (was 44) | "Ratio combinators now weigh 20 kg, so 50 fit in a rocket, the same as vanilla combinators." | Full restart; the item tooltip shows 50 per rocket |
+| 2026-12-01 | Item weight set to 20 kg in `data.lua`, so 50 Ratio combinators fit in a rocket like vanilla combinators (was 44) | "Ratio combinators now weigh 20 kg, so 50 fit in a rocket, the same as vanilla combinators." Confirmed 2026-12-01: the tooltip shows 50 per rocket |
 
 ## Features
 
