@@ -24,7 +24,3 @@ Design and decisions: [trains-research.md](trains-research.md).
 ### Decide: real game alerts from `alert`
 
 Today `alert` and `warn` show only in the combinator's editor and status icon. They could also raise a game alert with the item's icon and name, so no programmable speaker is needed and the alert can say which item. Not decided yet; if wanted, it goes on the roadmap.
-
-## Not pushed
-
-Everything since `5a0a68f` is committed but not pushed: the trains research, this list, `/ratio-scene` and the stock-alarm guide. `git log origin/main..HEAD` shows it. Push only when the user asks.
