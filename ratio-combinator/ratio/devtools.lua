@@ -17,6 +17,7 @@ local buildtest = require("ratio/buildtest")
 local buildtest_space = require("ratio/buildtest_space")
 local showcase = require("ratio/showcase")
 local scenes = require("ratio/scenes")
+local railnet = require("ratio/railnet")
 local loadtest = require("ratio/loadtest")
 
 local safe_call = pcall or function(f, ...) return true, f(...) end
@@ -46,6 +47,7 @@ function M.after_tick(timing, total, writes, over, skipped)
   if timing then loadtest.after_tick(total, writes, over, skipped) end
   if storage.space_probe then safe_call(probe_space.tick) end
   if storage.train_probe then safe_call(probe_trains.tick) end
+  if storage.railnet and storage.railnet.measure then safe_call(railnet.tick) end
   if storage.space_test and storage.space_test.trip then safe_call(buildtest_space.tick) end
 end
 
@@ -53,6 +55,7 @@ end
 -- the train probe.
 function M.on_train_state(e)
   if storage.train_probe then safe_call(probe_trains.on_state, e) end
+  if storage.railnet and storage.railnet.measure then railnet.count_event() end
 end
 
 commands.add_command("ratio-selftest", "Builds a test rig to your right and measures latency, overflow and more. Add 'keep' to leave the rig.", function(cmd)
@@ -222,6 +225,20 @@ commands.add_command("ratio-scene", "Builds the setup from a scenario guide to y
   if param == "clear" then ok, err = safe_call(scenes.clear, player)
   else ok, err = safe_call(scenes.build, player, param) end
   if not ok then player.print("[Ratio] Scene failed: " .. tostring(err)) end
+end)
+
+commands.add_command("ratio-railnet", "Large rail networks for testing the trains built-in, on a separate lab surface. /ratio-railnet build [size] builds size x size roundabouts with stations and trains (default 8). /ratio-railnet report measures for 60 s. /ratio-railnet visit goes there and back. /ratio-railnet clear deletes the surface. /ratio-railnet probe checks the track-laying turtle.", function(cmd)
+  local player = cmd.player_index and game.get_player(cmd.player_index)
+  if not player then return end
+  local param = cmd.parameter and cmd.parameter:gsub("^%s+", ""):gsub("%s+$", "") or ""
+  local word, arg = param:match("^(%S*)%s*(.*)$")
+  local f = ({ probe = railnet.probe, visit = railnet.visit, build = railnet.build, report = railnet.report, clear = railnet.clear })[word]
+  if not f then
+    player.print("[Ratio] Use /ratio-railnet build [size], report, visit, clear or probe.")
+    return
+  end
+  local ok, err = safe_call(f, player, arg)
+  if not ok then player.print("[Ratio] /ratio-railnet " .. param .. " failed: " .. tostring(err)) end
 end)
 
 return M
