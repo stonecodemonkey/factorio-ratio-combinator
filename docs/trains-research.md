@@ -117,10 +117,10 @@ show "Longest stuck, s" trains.longest_stuck in s
 - The state-change event fires only when a train changes state. Keeping one tick per train ID is a small table.
 - Event handlers run identically on every multiplayer client, so this stays deterministic.
 
-### Questions to settle before building it
+### Decisions (Dec 1, 2026)
 
-1. Surface and force only, or all surfaces? Other built-ins see only their own surface.
-2. Which states count as stuck? `destination_full` is normal at depots with train limits.
-3. Group filter in the first version, or later?
-4. Ticks recorded before a save have to survive loading. Store them in `storage`, and fill them for existing trains when the mod is added to a running game.
+1. **This surface only**, like the other built-ins.
+2. **`destination_full` is not stuck.** It is normal at depots with train limits. `trains.stuck` and `trains.longest_stuck` count `wait_signal` and `no_path` only; `trains.full` still reports `destination_full` trains.
+3. **Group filter in the first version.**
+4. **The state-change ticks live in `storage`.** Lua variables outside `storage` are lost when a game loads. A player who joins a multiplayer game loads it from the host's save, so their copy would have no ticks while the host's has them, and the two would compute different results: a desync. Saving them also keeps "stuck for 10 minutes" correct across a save and load. Trains that exist when the mod is added to a running game, or that the mod has no tick for, start counting from that moment.
 5. This is the first built-in that sees beyond the combinator's own wires and its logistic network. Spec principle 2.8.5, no hidden effects, still holds because it only reads.
