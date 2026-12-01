@@ -8,6 +8,7 @@ local library = require("ratio/library")
 local resolver = require("ratio/resolver")
 local gui = require("ratio/gui")
 local display = require("ratio/display")
+local trains = require("ratio/trains")
 -- Development tools: the test commands and their tick hooks. A release zip
 -- replaces ratio/devtools.lua with a stub that returns an empty table
 -- (tools/package.py), so the hooks are missing and devtools becomes nil.
@@ -83,6 +84,15 @@ script.on_event(defines.events.on_object_destroyed, function(e)
     remove(e.useful_id)
   end
 end)
+
+------------------------------------------------------------------------
+-- Trains: stuck timers and arrivals for the trains built-in
+------------------------------------------------------------------------
+script.on_event(defines.events.on_train_changed_state, function(e)
+  safe_call(trains.on_state, e)
+  if devtools and devtools.on_train_state then devtools.on_train_state(e) end
+end)
+script.on_event(defines.events.on_train_created, function(e) safe_call(trains.on_created, e) end)
 
 ------------------------------------------------------------------------
 -- Running programs

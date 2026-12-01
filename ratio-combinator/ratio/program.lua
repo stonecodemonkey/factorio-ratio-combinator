@@ -4,6 +4,7 @@ local compiler = require("ratio/compiler")
 local runtime = require("ratio/runtime")
 local resolver = require("ratio/resolver")
 local space = require("ratio/space")
+local trains = require("ratio/trains")
 
 local M = {}
 
@@ -194,6 +195,13 @@ local function logistics_reader(rec, host)
   end
 end
 
+-- The trains record for this combinator's surface and force (ratio/trains.lua).
+local function trains_reader(host)
+  return function(field, group)
+    return trains.read(host.surface, host.force, field, group)
+  end
+end
+
 -- Production statistics of this surface, per tick (spec 7.4). get_flow_count
 -- with one_minute precision gives a per-minute value for items and fluids.
 local function flow_reader(host)
@@ -312,6 +320,7 @@ function M.run(rec, unit, budget, tick)
       flow = p.uses_flow and flow_reader(host) or nil,
       best_quality = p.uses_best_quality and best_quality_reader(rec, host) or nil,
       space = p.uses_space and space_reader(host) or nil,
+      trains = p.uses_trains and trains_reader(host) or nil,
     }
     c.fns = fns
   end
@@ -320,7 +329,7 @@ function M.run(rec, unit, budget, tick)
     shows = {}, alerts = {}, warn = false,
     watch = (storage.watched and storage.watched[unit]) and {} or nil,
     rand = fns.rand, silo = fns.silo, logistics = fns.logistics, flow = fns.flow,
-    best_quality = fns.best_quality, space = fns.space,
+    best_quality = fns.best_quality, space = fns.space, trains = fns.trains,
   }
   -- Temporal and every-block state belongs to one version of the source: an
   -- edit starts it afresh (spec 2.5). The compile cache is rebuilt after every

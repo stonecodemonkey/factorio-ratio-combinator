@@ -49,10 +49,11 @@ function M.after_tick(timing, total, writes, over, skipped)
   if storage.space_test and storage.space_test.trip then safe_call(buildtest_space.tick) end
 end
 
--- The train probe watches state changes. Nothing else in the mod uses this event yet.
-script.on_event(defines.events.on_train_changed_state, function(e)
+-- control.lua's on_train_changed_state handler passes each event here, for
+-- the train probe.
+function M.on_train_state(e)
   if storage.train_probe then safe_call(probe_trains.on_state, e) end
-end)
+end
 
 commands.add_command("ratio-selftest", "Builds a test rig to your right and measures latency, overflow and more. Add 'keep' to leave the rig.", function(cmd)
   local player = cmd.player_index and game.get_player(cmd.player_index)

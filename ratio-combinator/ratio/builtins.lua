@@ -89,6 +89,7 @@ add(G, "global", "silo", "silo.exists, silo.ready", 4, "The rocket silo wired di
 add(G, "global", "here", "here", 6, "This surface's location, such as #location:fulgora; none on a platform in transit.", "here == #location:nauvis")
 add(G, "global", "best_quality", "best_quality", 5, "The highest quality this force has unlocked.", "rank(best_quality)")
 add(G, "global", "platform", "platform.exists, .at, .destination, .moving, .progress, .speed", 6, "The space platform this combinator is on: whether there is one, where it is stopped, where it is going, whether it is in transit, the fraction of the trip done, and its speed (a Rate, in km).", "platform.speed in /s")
+add(G, "global", "trains", "trains.count, .moving, .at_signal, .no_path, .full, .no_schedule, .manual, .stuck, .longest_stuck, .arrivals; trains(\"group\").field", 6, "Trains on this surface: how many, how many in each state, how many are stuck (at a signal or with no path), the longest any has been stuck, and arrivals at stations per minute. trains(\"Ore\") counts one train group. Updated once a second.", "warn \"Train stuck\" when trains.longest_stuck > 2min")
 add(G, "global", "logistics", "logistics.exists, .contents, .robots, .idle_robots", 5, "The logistic network this combinator is in: whether there is one, its items, and its logistic robots (all, and idle).", "logistics.idle_robots / max(1, logistics.robots)")
 
 M.list = L

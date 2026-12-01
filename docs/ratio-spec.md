@@ -1432,7 +1432,7 @@ Ratio trades general-purpose power for guaranteed safety and a factory-shaped vo
 | Signal properties | `.quality` `.base` `.stack` `.per_rocket` `.spoil_time` `.kind` |
 | Game data (11) | `recipe` `machine` `machines` `inputs_for` `output_of` `recycle` `self_recycles` `rockets_for` `quality_odds` `made` `used` |
 | Temporal (11) | `prev` `delta` `rose` `fell` `changed` `since` `held` `pulse` `latch` `rate` `smooth` |
-| Globals (7) | `now` `tick` `here` `best_quality` `platform` `logistics` `silo` |
+| Globals (8) | `now` `tick` `here` `best_quality` `platform` `logistics` `silo` `trains` |
 | Statements | `out` `show` `alert` `warn` |
 
 That is 51 functions and 7 globals. Functions with Bundle arguments apply element-wise unless they are aggregates.

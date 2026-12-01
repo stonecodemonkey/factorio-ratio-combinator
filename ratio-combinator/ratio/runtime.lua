@@ -864,6 +864,15 @@ function R.silo(ctx, field)
   return ctx.silo(field) == true
 end
 
+-- trains.<field> and trains("group").<field>: counts for this surface and
+-- force, refreshed once a second by ratio/trains.lua. 0 outside the game.
+function R.trains(ctx, field, group)
+  ctx.ops = ctx.ops + 1
+  local v
+  if ctx.trains then v = ctx.trains(field, group) end
+  return v or 0
+end
+
 local LOGISTICS_DEFAULT = { exists = false, robots = 0, idle_robots = 0 }
 function R.logistics(ctx, field)
   local v

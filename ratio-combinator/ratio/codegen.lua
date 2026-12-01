@@ -218,6 +218,7 @@ function M.generate(ast, info)
     end
     if k == "prop" then
       op1()
+      if n.group then return fmt("R.trains(ctx, %q, %q)", n.name, n.group) end
       if n.record then return fmt("R.%s(ctx, %q)", n.record, n.name) end
       local t = n.a.ty.t
       if t == "recipe" then return fmt("R.rfield(%s, %q)", g(n.a), n.name) end

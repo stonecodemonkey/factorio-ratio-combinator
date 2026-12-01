@@ -46,7 +46,7 @@ The user tests in fresh saves with no factory. Any in-game check that needs a se
 | `/ratio-selftest` | Builds a rig and measures latency, overflow and similar | `ratio-selftest.txt` |
 | `/ratio-probe` | Reads the game data Ratio uses | `ratio-probe.txt` |
 | `/ratio-probe space` | Creates a platform and a silo; reports hub requests, silo reads and travel direction | `ratio-probe-space.txt` |
-| `/ratio-probe trains [clear]` | Builds five test tracks (signal, no path, destination full, station, no schedule) and records train states, events and schedule timings for 30 s | `ratio-probe-trains.txt` |
+| `/ratio-probe trains [clear]` | Builds five test tracks (signal, no path, destination full, station, no schedule) and a Ratio combinator reading the `trains` built-in; records train states, events and the combinator's values for 30 s | `ratio-probe-trains.txt` |
 | `/ratio-probe library` | Compiles every library script against the game's prototypes | `ratio-probe-library.txt` |
 | `/ratio-buildtest [clear]` | Builds a test factory for examples 6, 7 and 10 | read in game |
 | `/ratio-buildtest space`, then `travel`, `deliver`, `fill`, `report`, `goto fulgora` / `goto nauvis` | Builds a platform and a Fulgora station for examples 5 and 8 | `ratio-buildtest-space.txt` (appended) |

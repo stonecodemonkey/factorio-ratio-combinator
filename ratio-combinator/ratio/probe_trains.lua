@@ -12,9 +12,34 @@
 --   station:  a train that drives to a stop and waits there 10 minutes
 --   idle:     an automatic train with no schedule
 -- Everything stays afterwards; /ratio-probe trains clear removes it.
+local entity = require("ratio/entity")
+
 local M = {}
 
 local D = defines.direction
+
+-- A Ratio combinator beside the tracks reads every trains field; the report
+-- compares its values with what the tracks should give.
+local PROGRAM = table.concat({
+  'show "count" trains.count',
+  'show "moving" trains.moving',
+  'show "at_signal" trains.at_signal',
+  'show "no_path" trains.no_path',
+  'show "full" trains.full',
+  'show "no_schedule" trains.no_schedule',
+  'show "manual" trains.manual',
+  'show "stuck" trains.stuck',
+  'show "longest_stuck" trains.longest_stuck',
+  'show "arrivals /min" trains.arrivals in /min',
+  'show "group count" trains("Ratio probe group").count',
+  'show "group arrivals /min" trains("Ratio probe group").arrivals in /min',
+  'warn "stuck over 20 s" when trains.longest_stuck > 20s',
+}, "\n")
+local EXPECTED = {
+  count = "6", moving = "0", at_signal = "1", no_path = "1", full = "1", no_schedule = "1", manual = "1",
+  stuck = "2", ["longest_stuck"] = "about 30 s (the no-path train, stuck from the start)",
+  ["arrivals /min"] = "1", ["group count"] = "1", ["group arrivals /min"] = "1",
+}
 local RUN_TICKS = 60 * 30
 local SAMPLE_EVERY = 120
 local LINE_GAP = 10       -- tiles between tracks
@@ -175,6 +200,8 @@ local function build(t)
   t.stops.station = stop_at(t, y(3), 60, "Ratio probe station")
   trains.station = loco(t, y(3), 8)
   send(t, trains.station, "Ratio probe station", 36000)
+  local ok, err = pcall(function() trains.station.group = "Ratio probe group" end)
+  if not ok then add(t, "could not put the station train in a group: " .. tostring(err)) end
 
   -- 5. Idle: automatic with no schedule.
   rails(t, y(4), 0, 10)
@@ -182,6 +209,17 @@ local function build(t)
   pcall(function() trains.idle.manual_mode = false end)
 
   for label, tr in pairs(trains) do t.label_of[tr.id] = label end
+
+  -- 6. A powered Ratio combinator reading the trains built-in.
+  local px, py = X(t, 20), y(5)
+  local eei = place(t, { name = "electric-energy-interface", position = { px - 3, py } })
+  pcall(function()
+    eei.electric_buffer_size = 1e9
+    eei.power_production = 1e7
+  end)
+  place(t, { name = "substation", position = { px, py + 3 } })
+  t.ratio = place(t, { name = entity.HOST, position = { px + 0.5, py }, direction = D.north })
+  entity.register(t.ratio, PROGRAM)
 end
 
 ---------------------------------------------------------------------------
@@ -249,6 +287,22 @@ local function manager_report(t)
   add(t, "get_train_stops is_full=true: " .. line(ok and v or ("ERROR " .. tostring(v))))
 end
 
+local function ratio_report(t)
+  local rec = t.ratio and t.ratio.valid and storage.combinators[t.ratio.unit_number]
+  if not rec then
+    add(t, "Ratio combinator: missing")
+    return
+  end
+  add(t, "Ratio combinator status: " .. tostring(rec.status) .. (rec.error and (", error " .. rec.error) or ""))
+  for _, sh in ipairs(rec.shows or {}) do
+    local want = EXPECTED[sh[1]]
+    local got = tostring(sh[2])
+    local mark = (want == nil or want:find(" ")) and "  " or (got == want and "ok" or "!!")
+    add(t, mark .. " trains " .. sh[1] .. " = " .. got .. (want and ("   (expected " .. want .. ")") or ""))
+  end
+  for _, a in ipairs(rec.alerts or {}) do add(t, "   alert: " .. tostring(a[2] or a[1])) end
+end
+
 local function group_test(t)
   local tr = t.trains.station
   if not (tr and tr.valid) then return end
@@ -287,6 +341,7 @@ local function finish(t)
   sample(t)
   stop_report(t)
   manager_report(t)
+  ratio_report(t)
   group_test(t)
   t.done = true
   local text = table.concat(t.lines, "\n")
@@ -339,7 +394,7 @@ function M.start(player)
   local t = {
     player_index = player.index, t0 = game.tick, lines = {}, ents = {}, trains = {}, stops = {}, label_of = {},
     surface = player.surface, force = player.force,
-    area = { { base.x - 2, base.y - 4 }, { base.x + 2 * RAILS + 4, base.y + 4 * LINE_GAP + 4 } },
+    area = { { base.x - 2, base.y - 4 }, { base.x + 2 * RAILS + 4, base.y + 5 * LINE_GAP + 6 } },
   }
   local blocking = 0
   for _, e in ipairs(t.surface.find_entities_filtered({ area = t.area })) do

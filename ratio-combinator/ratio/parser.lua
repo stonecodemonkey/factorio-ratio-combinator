@@ -71,7 +71,12 @@ function M.parse(tokens)
           named[t.v] = expr()
         else
           if next(named) then fail(t, "plain arguments must come before named ones") end
-          args[#args + 1] = expr()
+          if t.k == "STR" then
+            pos = pos + 1
+            args[#args + 1] = node("str", t, { v = t.v })
+          else
+            args[#args + 1] = expr()
+          end
         end
       until not accept("OP", ",")
       expect("OP", ")", "')' to close the argument list")

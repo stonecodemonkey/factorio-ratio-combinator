@@ -51,6 +51,8 @@ local function runner(src, budget)
       -- env.flow[key] = { input = per tick, output = per tick }
       flow = function(key, category) return env.flow and env.flow[key] and env.flow[key][category] or 0 end,
       logistics = function(field) if env.logistics then return env.logistics[field] end end,
+      -- env.trains[group or ""] = { field = value }
+      trains = function(field, group) local t = env.trains and env.trains[group or ""]; return t and t[field] end,
       best_quality = function() return env.best_quality or "normal" end,
       -- env.space: the fields of here and platform, as space.read returns them
       space = function(field) if env.space then return env.space[field] end end,
@@ -656,7 +658,7 @@ test("built-in catalogue matches the checker", function()
     if not (e.sig and e.desc and e.example and e.group) then error(e.name .. " is missing reference text") end
   end
   eq(fns, 51, "functions (spec 13.3)")
-  eq(globals, 7, "globals (spec 13.3)")
+  eq(globals, 8, "globals (spec 13.3)")
   for _, name in ipairs(check.function_names()) do
     if not builtins.by_kind.fn[name] then error("the checker has '" .. name .. "' but the catalogue does not") end
   end
@@ -1321,6 +1323,126 @@ test("library gleba: harvest from low to high, per fruit; spoilage warning", fun
   eq(#ctx.alerts, 0, "under 30 s")
   _, _, ctx = run(spoil, {}, 1900)
   eq(ctx.alerts[1][2], "Spoilage is not being removed")
+end)
+
+
+---------------------------------------------------------------------------
+-- The trains built-in
+---------------------------------------------------------------------------
+test("trains: record fields and trains(\"group\") reach the game side", function()
+  local run, env = runner([[
+let stuck_ore = trains("Ore").stuck
+out #S = trains.stuck
+out #O = stuck_ore
+out #L = 1 when trains.longest_stuck > 2min
+show "Arrivals, /min" trains.arrivals in /min
+]])
+  env.trains = { [""] = { stuck = 3, longest_stuck = 7300, arrivals = 2 / 3600 }, Ore = { stuck = 1 } }
+  local r, _, ctx = run()
+  eq(r, { [V("S")] = 3, [V("O")] = 1, [V("L")] = 1 })
+  eq(ctx.shows[1][2], "2")
+  env.trains = nil
+  r = run()
+  eq(r, {}, "no game data: every field reads 0")
+end)
+
+test("trains: compile errors point at the fix", function()
+  has(compile_error('show "x" trains').msg, "is a record")
+  has(compile_error('show "x" trains("Ore")').msg, "needs a field")
+  has(compile_error('show "x" trains(1).stuck').msg, "in quotes")
+  has(compile_error('show "x" trains.bogus').msg, "no field 'bogus'")
+  has(compile_error('show "x" max("a", 1)').msg, "text in quotes")
+  has(compile_error('const c = trains.stuck').msg, "cannot use")
+end)
+
+test("trains: a program's own name 'trains' still wins (scripts from 1.0 keep compiling)", function()
+  local run = runner("let trains = 2\nout #T = trains * 3")
+  eq(run(), { [V("T")] = 6 })
+  has(compile_error("let trains = 2\nshow \"x\" trains.stuck").msg, "needs a Signal")
+  compile(LIB.trainlimit)
+end)
+
+test("trains: a program that reads trains is never skipped as pure", function()
+  local prog = compile("show \"x\" trains.count")
+  eq(prog.uses_trains, true)
+end)
+
+-- ratio/trains.lua against a stand-in for the game.
+test("trains game side: counts, stuck timers, groups, arrivals and cleanup", function()
+  local saved = { defines = defines, game = game, storage = storage }
+  defines = { train_state = {
+    on_the_path = 0, no_schedule = 1, no_path = 2, arrive_signal = 3, wait_signal = 4,
+    arrive_station = 5, wait_station = 6, manual_control_stop = 7, manual_control = 8, destination_full = 9,
+  } }
+  local S = defines.train_state
+  local surface, force = { index = 1 }, { index = 1 }
+  local stock = { valid = true, surface = surface, force = force }
+  local list = {}
+  local function train(id, state, group, speed)
+    local t = { id = id, state = state, group = group, speed = speed or 0, valid = true, front_stock = stock, carriages = { stock } }
+    list[#list + 1] = t
+    return t
+  end
+  game = { tick = 1000, train_manager = {
+    get_trains = function(f)
+      local out = {}
+      for _, t in ipairs(list) do if not f.group or t.group == f.group then out[#out + 1] = t end end
+      return out
+    end,
+    get_train_by_id = function(id) for _, t in ipairs(list) do if t.id == id then return t end end end,
+  } }
+  storage = {}
+  package.loaded["ratio/trains"] = nil
+  local ok, err = pcall(function()
+    local trains = require("ratio/trains")
+    local a = train(1, S.wait_signal, "Ore")
+    local b = train(2, S.no_path)
+    train(3, S.on_the_path, "Ore", 0.5)
+    train(4, S.destination_full)
+    train(5, S.manual_control)
+    trains.on_state({ train = a, tick = 400 })     -- a stuck since tick 400
+    local function read(field, group) return trains.read(surface, force, field, group) end
+    eq(read("count"), 5)
+    eq(read("moving"), 1)
+    eq(read("at_signal"), 1)
+    eq(read("no_path"), 1)
+    eq(read("full"), 1, "destination full is counted but not stuck")
+    eq(read("manual"), 1)
+    eq(read("stuck"), 2)
+    eq(read("longest_stuck"), 600, "a: 1000 - 400; b had no tick and starts now")
+    eq(read("count", "Ore"), 2)
+    eq(read("stuck", "Ore"), 1)
+
+    game.tick = 1030
+    b.state = S.on_the_path
+    eq(read("no_path"), 1, "within a second the cached counts stay")
+    game.tick = 1060
+    eq(read("no_path"), 0, "after a second they are recounted")
+    eq(read("longest_stuck"), 660)
+
+    -- Arrivals: changes into wait_station, counted over the last minute.
+    a.state = S.wait_station
+    trains.on_state({ train = a, tick = 1060 })
+    b.state = S.wait_station
+    trains.on_state({ train = b, tick = 1070 })
+    game.tick = 1120
+    eq(read("arrivals") * 3600, 2, "two arrivals in the last minute")
+    eq(read("arrivals", "Ore") * 3600, 1, "one of them in the Ore group")
+    game.tick = 1060 + 3600 + 60
+    eq(read("arrivals") * 3600, 0, "a minute later they have aged out")
+
+    -- Splitting a train replaces its id; cleanup drops trains that are gone.
+    trains.on_created({ train = { id = 9, valid = true }, old_train_id_1 = 1, tick = game.tick })
+    eq(storage.trains.since[1], nil)
+    eq(storage.trains.since[9], game.tick)
+    table.remove(list, 2)                           -- train 2 removed
+    game.tick = game.tick + 3600
+    read("count")
+    eq(storage.trains.since[2], nil, "cleanup removes trains that no longer exist")
+  end)
+  defines, game, storage = saved.defines, saved.game, saved.storage
+  package.loaded["ratio/trains"] = nil
+  if not ok then error(err, 0) end
 end)
 
 print(string.format("%d passed, %d failed", passed, failed))

@@ -60,6 +60,10 @@ local RECORDS = {
   silo = { exists = BOOL, ready = BOOL },
   logistics = { exists = BOOL, contents = bundle(N), robots = N, idle_robots = N },
   platform = { exists = BOOL, at = SIGNAL, destination = SIGNAL, moving = BOOL, progress = N, speed = num("r") },
+  trains = {
+    count = N, moving = N, at_signal = N, no_path = N, full = N, no_schedule = N, manual = N,
+    stuck = N, longest_stuck = DUR, arrivals = num("r"),
+  },
 }
 -- Fields of Recipe and Machine values, and properties of a Signal (spec 7.3, 4.3).
 local FIELDS = {
@@ -378,6 +382,11 @@ end
 local EDGE = { rose = true, fell = true, changed = true }
 M.MAX_SITES = 64
 
+-- Built-ins added after 1.0 that a program may still use as its own name, so
+-- scripts written before them keep compiling. The program's name wins, and
+-- the built-in is unavailable in that program.
+local SHADOWABLE = { trains = true }
+
 local function is_builtin_name(name)
   return B[name] or RAW[name] or T[name] or GLOBALS[name] or RECORDS[name]
     or builtins.by_kind.fn[name] or builtins.by_kind.global[name]
@@ -407,7 +416,7 @@ end
 function M.check(ast, res)
   local info = {
     lets = {}, consts = {}, mems = {}, mem_sigs = {}, ports = {}, updates = {}, uses_random = false, est = 0,
-    sites = 0, everys = {}, warnings = {}, uses_silo = false, uses_logistics = false,
+    sites = 0, everys = {}, warnings = {}, uses_silo = false, uses_logistics = false, uses_trains = false,
     -- How each wire is read (milestone 7): port_keys[port] = { key = true } for
     -- uses of the form port[#literal], port_full[port] for any other use.
     port_keys = {}, port_full = {}, port_outside_every = false,
@@ -572,6 +581,9 @@ function M.check(ast, res)
     if k == "call" then
       local name = n.name
       if decls[name] then fail(n, "'" .. name .. "' is a name in this program, not a function") end
+      if name == "trains" then
+        fail(n, "trains(\"group\") needs a field: trains(\"Ore\").stuck, .longest_stuck, .at_signal and so on")
+      end
       if later("fn", name) then fail(n, "'" .. name .. "' arrives in milestone " .. later("fn", name)) end
       if T[name] then
         if scope.it then
@@ -751,6 +763,21 @@ function M.check(ast, res)
       if ta.el.t == "bool" then n.elbool = true; return BOOL end
       return plain(ta.el)
     end
+    if k == "str" then
+      fail(n, "text in quotes can only be a label (show, alert, warn) or a train group: trains(\"Ore\").stuck")
+    end
+    if k == "prop" and n.a.k == "call" and n.a.name == "trains" and not decls.trains then
+      -- trains("group").field: the trains record for one train group.
+      local c = n.a
+      if next(c.named) or #c.args ~= 1 or c.args[1].k ~= "str" then
+        fail(c, "write the train group's name in quotes: trains(\"Ore\")." .. n.name)
+      end
+      if scope.const then fail(n, "a const or a mem's starting value cannot use 'trains'") end
+      if not RECORDS.trains[n.name] then fail(n, "'trains' has no field '" .. n.name .. "'") end
+      n.record, n.group = "trains", c.args[1].v
+      info.uses_trains = true
+      return RECORDS.trains[n.name]
+    end
     if k == "prop" then
       local rec = n.a.k == "name" and not decls[n.a.name] and RECORDS[n.a.name]
       if rec then
@@ -760,6 +787,7 @@ function M.check(ast, res)
         info.uses_silo = info.uses_silo or n.record == "silo"
         info.uses_logistics = info.uses_logistics or n.record == "logistics"
         info.uses_space = info.uses_space or n.record == "platform"
+        info.uses_trains = info.uses_trains or n.record == "trains"
         return rec[n.name]
       end
       local ta = ex(n.a, scope)
@@ -920,7 +948,7 @@ function M.check(ast, res)
 
   local function declare(s)
     if decls[s.name] then fail(s, "'" .. s.name .. "' is already declared on line " .. decls[s.name].line) end
-    if is_builtin_name(s.name) then fail(s, "'" .. s.name .. "' is a built-in name; choose another") end
+    if is_builtin_name(s.name) and not SHADOWABLE[s.name] then fail(s, "'" .. s.name .. "' is a built-in name; choose another") end
     decls[s.name] = s
     ndecls = ndecls + 1
   end
