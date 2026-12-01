@@ -1608,6 +1608,7 @@ None. Possible later work: the per-run overhead of non-pure programs, and writin
 | 1.2 | Lower per-run overhead for non-pure programs; fewer slot writes for outputs that change every tick | Profiles of real factories show either one dominates |
 | Ratio 2.0 | Parameterised `let` (pure, non-recursive macros); blueprint-level shared constants | Evidence from 1.0 that repetition is a real pain |
 | Not planned | Loops, recursion, I/O, general entity writes, embedded Lua | Conflict with the core guarantees |
+| Declined (Dec 1, 2026) | Making `alert` and `warn` raise game alerts | Would change what released scripts do. Game alerts come from programmable speakers on a wire; see the logistics stock alarms guide |
 
 ## Sources
 

@@ -20,7 +20,3 @@ Design and decisions: [trains-research.md](trains-research.md).
 2. Build it: state counts cached once a second, state-change ticks in `storage`, `trains.stuck(d)`, `trains.longest_stuck`, `trains.arrivals` and the group filter.
 3. Compiler tests, a build-test command that sets up stuck trains, then a local test in a fresh save. **Don't push until the user has tested it locally.**
 4. Manual section, spec section, changelog.
-
-### Decide: real game alerts from `alert`
-
-Today `alert` and `warn` show only in the combinator's editor and status icon. They could also raise a game alert with the item's icon and name, so no programmable speaker is needed and the alert can say which item. Not decided yet; if wanted, it goes on the roadmap.
