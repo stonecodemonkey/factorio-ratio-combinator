@@ -58,7 +58,7 @@ The test commands change the player's force: they unlock recipes, space platform
 
 ## Releasing
 
-0. Do every item under "Next bug-fix release" in [docs/todo.md](docs/todo.md), then clear that section. Minor fixes wait there instead of getting their own release. Keep the rest of the to-do list there too: features, guides waiting for screenshots, unpushed work.
+0. Add every item under "Next bug-fix release" in [docs/todo.md](docs/todo.md) to the changelog and check it in game, then clear that section. Minor fixes are made right away and wait there instead of getting their own release. Keep the rest of the to-do list there too: features, guides waiting for screenshots, unpushed work.
 1. Bump `version` in `ratio-combinator/info.json` and add a matching entry at the top of `ratio-combinator/changelog.txt`, in Factorio's changelog format.
 2. Run `python tests/run_tests.py`, then `python tools/package.py`. It writes `dist/ratio-combinator_<version>.zip` and stops on a changelog/version mismatch, a missing thumbnail, a syntax error, or a shipped file that requires a left-out module.
 3. The zip leaves out every test module and replaces `ratio/devtools.lua` with a stub returning `{}`, so a release has no test commands. The stub must not return nil: `require` turns nil into `true`.

@@ -91,6 +91,10 @@ item.place_result = "ratio-combinator"
 item.icons = tinted_icons(data.raw.item["arithmetic-combinator"])
 item.icon = nil
 item.order = (item.order or "c") .. "-z"
+-- 20 kg (weights are in grams), so 50 fit in a rocket like vanilla combinators.
+-- Without it the weight comes from the recipe, which holds two whole
+-- combinators, and only 44 fit. The selector combinator does the same.
+item.weight = 20000
 
 local recipe = {
   type = "recipe",

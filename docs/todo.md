@@ -4,11 +4,11 @@ Everything waiting to be done, in one place. Tick items off by deleting them onc
 
 ## Next bug-fix release
 
-Small fixes that don't justify a release of their own. When a release is prepared, do every item here, add each to `changelog.txt`, and clear this section.
+Fixes already made in the code, waiting for the next release. When a release is prepared, add each to `changelog.txt`, check it in game, and clear this section. Small fixes are made right away and wait here, rather than getting a release of their own.
 
-| Found | Fix | Where | Notes |
+| Fixed | Change | Changelog line | Check in game |
 | --- | --- | --- | --- |
-| 2026-11-29 | Set the item weight to 20 kg, so 50 fit in a rocket like vanilla combinators (now 44) | `data.lua`, item section: `item.weight = 20 * kg` | The weight is computed from the recipe, which is heavier than a vanilla combinator's. The selector combinator gets a fixed 20 kg for the same reason. Prototype change: needs a full restart to test. |
+| 2026-12-01 | Item weight set to 20 kg in `data.lua`, so 50 Ratio combinators fit in a rocket like vanilla combinators (was 44) | "Ratio combinators now weigh 20 kg, so 50 fit in a rocket, the same as vanilla combinators." | Full restart; the item tooltip shows 50 per rocket |
 
 ## Features
 
