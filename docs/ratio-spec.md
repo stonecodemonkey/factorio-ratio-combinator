@@ -1604,6 +1604,7 @@ None. Possible later work: the per-run overhead of non-pure programs, and writin
 | --- | --- | --- |
 | 1.0 | This specification | — |
 | 1.1 | Four inputs through hidden input helpers; `raw_cost(item)` recipe-tree expansion where the chain is unique; more `show` formatting | Player demand; helper cost measured in 1.0 |
+| 1.1 | A `trains` built-in: trains on this surface by state (at a signal, no path, destination full), trains stuck longer than a set time, the longest stuck and arrivals per minute. Research in [trains-research.md](trains-research.md) | Player demand; the state-change event and a once-a-second count are measured to be cheap |
 | 1.2 | Lower per-run overhead for non-pure programs; fewer slot writes for outputs that change every tick | Profiles of real factories show either one dominates |
 | Ratio 2.0 | Parameterised `let` (pure, non-recursive macros); blueprint-level shared constants | Evidence from 1.0 that repetition is a real pain |
 | Not planned | Loops, recursion, I/O, general entity writes, embedded Lua | Conflict with the core guarantees |
