@@ -16,7 +16,7 @@ Fixes already made in the code, waiting for the next release. When a release is 
 
 Design and decisions: [trains-research.md](trains-research.md).
 
-1. Add `/ratio-probe trains` and check the items marked **(verify)** in the research in game: the state names, the event fields and what `ticks_in_station` counts.
+1. ~~Probe~~: done Dec 1, 2026 (`/ratio-probe trains`); findings in the research doc's "Confirmed in game".
 2. Build it: state counts cached once a second, state-change ticks in `storage`, `trains.stuck(d)`, `trains.longest_stuck`, `trains.arrivals` and the group filter.
 3. Compiler tests, a build-test command that sets up stuck trains, then a local test in a fresh save. **Don't push until the user has tested it locally.**
 4. Manual section, spec section, changelog.

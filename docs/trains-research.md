@@ -1,6 +1,6 @@
 # Trains: what a script can know
 
-Research for a possible `trains` built-in (spec section 13.7). Read from the Factorio Lua API, version 2.1.26, on Dec 1, 2026. Items marked **(verify)** were read from a summary of the page rather than its exact text, or the docs leave their meaning open. Check them in game before relying on them.
+Research for a possible `trains` built-in (spec section 13.7). Read from the Factorio Lua API, version 2.1.26, on Dec 1, 2026. Every item first marked (verify) was checked in game by `/ratio-probe trains` on Dec 1, 2026; see [Confirmed in game](#confirmed-in-game).
 
 ## The question
 
@@ -29,7 +29,7 @@ Can a Ratio combinator tell a player that trains are stuck: waiting at a signal,
 | `passengers`, `kill_count` | Riders and kills |
 | `get_schedule()` | The full schedule (`LuaSchedule`, below) |
 
-### The ten states (`defines.train_state`) (verify: wording from a summary)
+### The ten states (`defines.train_state`)
 
 | State | Meaning | Stuck? |
 | --- | --- | --- |
@@ -48,11 +48,11 @@ Can a Ratio combinator tell a player that trains are stuck: waiting at a signal,
 | Member | Gives |
 | --- | --- |
 | `current` | Index of the current destination in the schedule |
-| `ticks_in_station` | How long the train has been at its current station, in ticks (verify: whether it counts only time stopped) |
-| `tick_of_last_activity` | The last tick the train counted as active, for the "inactivity" wait condition |
+| `ticks_in_station` | Documented as time at the current station, but reads infinity (`math.huge`) for a train waiting at a stop. **Not usable.** |
+| `tick_of_last_activity` | The last tick the train counted as active, for the "inactivity" wait condition. Resets when a train arrives at a stop, but not while it drives, so it says nothing about time stuck. |
 | `tick_of_last_schedule_change` | When the schedule last changed |
 
-These are the only durations the API gives, and both are about stations. **Nothing gives time spent waiting at a signal, or time without a path.**
+These are the only durations the API gives. Neither measures time stuck: **nothing gives time spent waiting at a signal, or time without a path.**
 
 ## Finding trains (`game.train_manager`)
 
@@ -61,7 +61,7 @@ These are the only durations the API gives, and both are about stations. **Nothi
 - `get_train_by_id(id)`.
 - There are no counts or statistics here, only lists.
 
-## Events (verify: fields read from a summary)
+## Events
 
 | Event | When | Fields |
 | --- | --- | --- |
@@ -87,6 +87,29 @@ Most of these already reach a wire through the stop's or signal's own circuit se
 ## Alerts
 
 The game has its own `train_no_path` and `train_out_of_fuel` alerts. It has no alert for a train that waits at a signal too long, or for "destination full".
+
+## Confirmed in game
+
+`/ratio-probe trains` (Factorio 2.1.25, Dec 1, 2026) built five test tracks and watched them for 30 seconds. Every train reached the state it was set up for.
+
+| Question | Answer |
+| --- | --- |
+| State values | `on_the_path`=0, `no_schedule`=1, `no_path`=2, `arrive_signal`=3, `wait_signal`=4, `arrive_station`=5, `wait_station`=6, `manual_control_stop`=7, `manual_control`=8, `destination_full`=9 |
+| `on_train_changed_state` fields | `name`, `old_state`, `tick`, `train`. `tick` equals `game.tick`. |
+| States a trip passes through | `on_the_path` → `arrive_signal` → `wait_signal` at a red signal; `on_the_path` → `arrive_station` → `wait_station` at a stop. Every change raised an event. |
+| Events when a schedule is set by script | Two per train in the same tick: one from `manual_control`, then one from `no_schedule`. Harmless for timers, which only keep the latest tick. |
+| `has_path` | True while waiting at a signal; false for `no_path`, `destination_full`, `no_schedule` and while waiting at a stop |
+| `signal` | The rail signal entity while arriving at or waiting at it |
+| `ticks_in_station` | Infinity while waiting at a stop: not usable |
+| `tick_of_last_activity` | Resets on arrival at a stop, not while driving: not a stuck timer |
+| `trains_count` | Counts trains heading to or stopped at the stop. A train with no path or a full destination is not counted. |
+| `get_train_stop_trains()` | Counts every train whose schedule names the stop, including ones with no path |
+| `get_trains` filters | Surface and force, `is_moving`, `is_manual` and `group` all work |
+| `get_train_stops{is_full = true}` | Returns the stop whose limit is 0 |
+| Train groups | Setting `train.group` works, keeps the schedule and doesn't change the state; `get_trains{group = ...}` finds it |
+| Rail signals | For trains running east, a signal placed on the stop's side faces west in `defines.direction` terms |
+
+**For the design:** time stuck has to be measured from `on_train_changed_state`, as planned. Counting by state means walking `get_trains{surface, force}` and reading `state`, which is cheap once a second. Arrivals are changes into `wait_station`.
 
 ## What a `trains` built-in could offer
 
