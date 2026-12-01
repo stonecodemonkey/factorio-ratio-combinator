@@ -443,7 +443,11 @@ function M.build(player, size)
     end
   end)
 
-  storage.railnet = { size = size, trains = #n.trains, stops = #n.stops, built = game.tick, stranded = n.stranded, ratios = ratios }
+  storage.railnet = {
+    size = size, trains = #n.trains, stops = #n.stops, built = game.tick, ratios = ratios,
+    stranded = n.stranded, stranded_id = n.stranded and n.stranded.valid and n.stranded.id,
+    stranded_log = { "0.0 s: built; stuck timer " .. tostring(storage.trains and n.stranded and storage.trains.since[n.stranded.id]) },
+  }
   local parts = {}
   for k, v in pairs(n.counts) do parts[#parts + 1] = k .. " " .. v end
   table.sort(parts)
@@ -487,9 +491,29 @@ M.PROGRAMS = {
 local MEASURE_TICKS = 60 * 60
 local P = {}
 
+-- Every state change and new train of the stranded train, from the build on.
+local function trace(r, what)
+  r.stranded_log = r.stranded_log or {}
+  if #r.stranded_log < 40 then
+    r.stranded_log[#r.stranded_log + 1] = string.format("%.1f s: %s", (game.tick - r.built) / 60, what)
+  end
+end
+
+function M.on_created(e)
+  local r = storage.railnet
+  if not (r and r.stranded and r.stranded.valid and e.train and e.train.valid) then return end
+  if e.train == r.stranded or e.old_train_id_1 == r.stranded_id or e.old_train_id_2 == r.stranded_id then
+    trace(r, "train created, id " .. e.train.id .. " (old ids " .. tostring(e.old_train_id_1) .. ", " .. tostring(e.old_train_id_2) .. ")")
+  end
+end
+
 function M.count_event(e)
   local r = storage.railnet
-  if not (r and r.measure) then return end
+  if not r then return end
+  if r.stranded and r.stranded.valid and e.train and e.train.valid and e.train == r.stranded then
+    trace(r, name_of(defines.train_state, e.old_state) .. " -> " .. name_of(defines.train_state, e.train.state))
+  end
+  if not r.measure then return end
   r.measure.events = r.measure.events + 1
   if e.train and e.train.valid and e.train.state == e.old_state then
     r.measure.same_state = (r.measure.same_state or 0) + 1
@@ -585,6 +609,24 @@ local function finish(r)
       string.format("%.1f", (game.tick - r.built) / 60) .. " s ago; its stuck timer started " ..
       (since and string.format("%.1f s ago (tick %d)", (game.tick - since) / 60, since) or "never"))
     put_line("stranded train's events while measuring: " .. (m.stranded_events and table.concat(m.stranded_events, "; ") or "none"))
+    put_line("stranded train since the build: " .. table.concat(r.stranded_log or {}, "; "))
+  end
+  -- The trains stuck longest: where they are and what they wait for.
+  local stuck = {}
+  for _, tr in ipairs(list) do
+    local st = tr.state
+    if (st == defines.train_state.wait_signal or st == defines.train_state.no_path) and saved_since[tr.id] then
+      stuck[#stuck + 1] = { tr = tr, for_s = (game.tick - saved_since[tr.id]) / 60 }
+    end
+  end
+  table.sort(stuck, function(a, b) return a.for_s > b.for_s end)
+  for i = 1, math.min(8, #stuck) do
+    local tr, info = stuck[i].tr, {}
+    pcall(function() info.at = { math.floor(tr.front_stock.position.x), math.floor(tr.front_stock.position.y) } end)
+    pcall(function() if tr.signal then info.signal = { tr.signal.name, math.floor(tr.signal.position.x), math.floor(tr.signal.position.y) } end end)
+    pcall(function() if tr.path_end_stop then info.heading_to = tr.path_end_stop.backer_name end end)
+    info.group = tr.group
+    put_line(string.format("stuck %.0f s: train %d, %s, ", stuck[i].for_s, tr.id, name_of(defines.train_state, tr.state)) .. line(info))
   end
 
   local header = "Ratio rail network report: " .. r.size .. " x " .. r.size .. " roundabouts, " .. r.trains ..

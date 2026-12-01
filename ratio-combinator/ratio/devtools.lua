@@ -53,9 +53,13 @@ end
 
 -- control.lua's on_train_changed_state handler passes each event here, for
 -- the train probe.
+function M.on_train_created(e)
+  if storage.railnet then safe_call(railnet.on_created, e) end
+end
+
 function M.on_train_state(e)
   if storage.train_probe then safe_call(probe_trains.on_state, e) end
-  if storage.railnet and storage.railnet.measure then railnet.count_event(e) end
+  if storage.railnet then safe_call(railnet.count_event, e) end
 end
 
 commands.add_command("ratio-selftest", "Builds a test rig to your right and measures latency, overflow and more. Add 'keep' to leave the rig.", function(cmd)
