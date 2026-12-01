@@ -12,6 +12,7 @@ local examples = require("ratio/examples")
 local selftest = require("ratio/selftest")
 local probe = require("ratio/probe")
 local probe_space = require("ratio/probe_space")
+local probe_trains = require("ratio/probe_trains")
 local buildtest = require("ratio/buildtest")
 local buildtest_space = require("ratio/buildtest_space")
 local showcase = require("ratio/showcase")
@@ -44,8 +45,14 @@ end
 function M.after_tick(timing, total, writes, over, skipped)
   if timing then loadtest.after_tick(total, writes, over, skipped) end
   if storage.space_probe then safe_call(probe_space.tick) end
+  if storage.train_probe then safe_call(probe_trains.tick) end
   if storage.space_test and storage.space_test.trip then safe_call(buildtest_space.tick) end
 end
+
+-- The train probe watches state changes. Nothing else in the mod uses this event yet.
+script.on_event(defines.events.on_train_changed_state, function(e)
+  if storage.train_probe then safe_call(probe_trains.on_state, e) end
+end)
 
 commands.add_command("ratio-selftest", "Builds a test rig to your right and measures latency, overflow and more. Add 'keep' to leave the rig.", function(cmd)
   local player = cmd.player_index and game.get_player(cmd.player_index)
@@ -53,12 +60,18 @@ commands.add_command("ratio-selftest", "Builds a test rig to your right and meas
   selftest.start(player, cmd.parameter == "keep")
 end)
 
-commands.add_command("ratio-probe", "Writes the game data Ratio reads (quality rolls, machines, recipes, statistics) to script-output/ratio-probe.txt. Stand in a logistic network for the full report. /ratio-probe space builds a platform and a silo and tests the hub, the silo and platform travel (script-output/ratio-probe-space.txt). /ratio-probe library compiles every library script against the game's prototypes (script-output/ratio-probe-library.txt).", function(cmd)
+commands.add_command("ratio-probe", "Writes the game data Ratio reads (quality rolls, machines, recipes, statistics) to script-output/ratio-probe.txt. Stand in a logistic network for the full report. /ratio-probe space builds a platform and a silo and tests the hub, the silo and platform travel (script-output/ratio-probe-space.txt). /ratio-probe library compiles every library script against the game's prototypes (script-output/ratio-probe-library.txt). /ratio-probe trains builds test tracks and records train states and events (script-output/ratio-probe-trains.txt); /ratio-probe trains clear removes them.", function(cmd)
   local player = cmd.player_index and game.get_player(cmd.player_index)
   if not player then return end
   if cmd.parameter == "space" then
     local ok, err = safe_call(probe_space.start, player)
     if not ok then player.print("[Ratio] Space probe failed: " .. tostring(err)) end
+    return
+  end
+  if cmd.parameter == "trains" or cmd.parameter == "trains clear" then
+    local f = cmd.parameter == "trains" and probe_trains.start or probe_trains.clear
+    local ok, err = safe_call(f, player)
+    if not ok then player.print("[Ratio] Train probe failed: " .. tostring(err)) end
     return
   end
   if cmd.parameter == "library" then

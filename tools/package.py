@@ -20,7 +20,7 @@ DIST = ROOT / "dist"
 
 # Development-only modules (all loaded through ratio/devtools.lua).
 DEV_MODULES = {
-    "ratio/examples", "ratio/selftest", "ratio/probe", "ratio/probe_space",
+    "ratio/examples", "ratio/selftest", "ratio/probe", "ratio/probe_space", "ratio/probe_trains",
     "ratio/buildtest", "ratio/buildtest_space", "ratio/showcase",
     "ratio/scenes", "ratio/scene_scripts",
     "ratio/loadtest", "ratio/loadtest_programs",
