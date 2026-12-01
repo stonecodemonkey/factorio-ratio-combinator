@@ -18,5 +18,5 @@ Design and decisions: [trains-research.md](trains-research.md).
 
 1. ~~Probe~~: done Dec 1, 2026 (`/ratio-probe trains`); findings in the research doc's "Confirmed in game".
 2. ~~Build it~~: done. `ratio/trains.lua` (game side, data in `storage.trains`), the `trains` record and `trains("group")` in the compiler, 5 new tests. A program's own name `trains` still wins, so 1.0 scripts keep compiling. Not built: `trains.stuck(d)` (a count over a threshold); `trains.longest_stuck > 2min` covers the alarm.
-3. Local test in game: `/ratio-probe trains` now also places a Ratio combinator reading every field and reports its values against the expected ones. **Don't push until the user has tested it locally.**
+3. ~~Local test in game~~: passed Dec 1, 2026. `/ratio-probe trains`: all 12 values as expected, the 20 s warning fired.
 4. Manual section, spec section, changelog.
