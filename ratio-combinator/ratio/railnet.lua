@@ -265,6 +265,16 @@ local function roundabout(n, cx, cy)
   for _, r in ipairs(ROUNDABOUT) do
     put(n, { name = r[1], position = { cx + r[2], cy + r[3] }, direction = r[4] })
   end
+  -- A radar inside the ring, so remote view shows the trains live. Radars
+  -- 160 tiles apart, each keeping about 224 tiles around it live, cover the
+  -- whole network. Each has its own power.
+  put(n, { name = "radar", position = { cx, cy } })
+  put(n, { name = "substation", position = { cx - 4, cy } })
+  local eei = put(n, { name = "electric-energy-interface", position = { cx + 4, cy } })
+  if eei then
+    eei.electric_buffer_size = 1e7
+    eei.power_production = 1e6
+  end
 end
 
 -- A one-way track from a to b (inclusive) along x or y, straight rails every 2 tiles.
