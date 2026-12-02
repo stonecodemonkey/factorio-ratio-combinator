@@ -4,7 +4,7 @@ Sound an alarm when a train has been stuck too long, and find it in one click. I
 
 One Ratio combinator does the watching. It needs no input wire: the `trains` built-in reads every train on its surface. A programmable speaker on its output raises the alarm, and the combinator's editor lists the stuck trains, each with a **Show** button that takes you there.
 
-![Two tracks with a stuck train on each, a Ratio combinator showing "Stuck: 2", "Longest stuck" and "No path: 1", and a programmable speaker on its output](images/stuck-train-alarm.png)
+![A train with no path on a broken track, and a Ratio combinator showing "Stuck: 2", "Longest stuck: 71 s" and "No path: 1", wired to a programmable speaker](images/stuck-train-alarm.png)
 
 ## The script
 
@@ -44,7 +44,7 @@ warn "A train has been stuck too long" when stuck_long
 
 Open the combinator. Under the live values, **Stuck trains** lists up to 10 trains, longest first: how long each has waited, why, and where it's heading. **Show** takes you to that train in remote view.
 
-![The Ratio editor's live values, with the Stuck trains list and a Show button beside each train](images/stuck-train-list.png)
+![The Ratio editor with the script, and under its live values the Stuck trains list: "1 min 54 s no path → Copper drop" and "1 min 52 s at a signal → Iron pickup", each with a Show button](images/stuck-train-list.png)
 
 In remote view you see the train live where radars cover the track, which a rail network usually has.
 
