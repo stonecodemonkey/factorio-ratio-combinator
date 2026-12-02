@@ -231,14 +231,14 @@ commands.add_command("ratio-scene", "Builds the setup from a scenario guide to y
   if not ok then player.print("[Ratio] Scene failed: " .. tostring(err)) end
 end)
 
-commands.add_command("ratio-railnet", "Large rail networks for testing the trains built-in, on a separate lab surface. /ratio-railnet build [size] builds size x size roundabouts with stations and trains (default 8). /ratio-railnet report measures for 60 s. /ratio-railnet visit goes there and back. /ratio-railnet clear deletes the surface. /ratio-railnet probe checks the track-laying turtle.", function(cmd)
+commands.add_command("ratio-railnet", "Large rail networks for testing the trains built-in, on a separate lab surface. /ratio-railnet build [size] [percent] builds size x size roundabouts with stations, and trains on that percentage of them (defaults 8 and 40). /ratio-railnet report measures for 60 s. /ratio-railnet visit goes there and back. /ratio-railnet clear deletes the surface. /ratio-railnet probe checks the track-laying turtle.", function(cmd)
   local player = cmd.player_index and game.get_player(cmd.player_index)
   if not player then return end
   local param = cmd.parameter and cmd.parameter:gsub("^%s+", ""):gsub("%s+$", "") or ""
   local word, arg = param:match("^(%S*)%s*(.*)$")
   local f = ({ probe = railnet.probe, visit = railnet.visit, build = railnet.build, report = railnet.report, clear = railnet.clear })[word]
   if not f then
-    player.print("[Ratio] Use /ratio-railnet build [size], report, visit, clear or probe.")
+    player.print("[Ratio] Use /ratio-railnet build [size] [percent], report, visit, clear or probe.")
     return
   end
   local ok, err = safe_call(f, player, arg)

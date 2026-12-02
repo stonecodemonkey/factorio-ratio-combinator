@@ -335,7 +335,11 @@ local function siding(n, start_pos, heading, name_index)
   end
   signal_at(n, "rail-signal", t.finish.out_signal_location)
   -- A train on the siding: locomotive at the stop, one wagon behind.
-  if stop and n.want_trains > #n.trains then
+  -- Trains are spread evenly over the sidings: every siding where the
+  -- running share crosses a whole number gets one.
+  n.siding_count = n.siding_count + 1
+  local k = n.siding_count
+  if stop and math.floor(k * n.density) > math.floor((k - 1) * n.density) then
     local front = { x = p.x - 3 * h.dx, y = p.y - 3 * h.dy }
     local loco = put(n, { name = "locomotive", position = front, direction = heading })
     if loco then
@@ -355,16 +359,21 @@ local function route(g)
   return { current = 1, records = records }
 end
 
-function M.build(player, size)
-  size = math.max(2, math.min(tonumber(size) or 8, 16))
-  lines = { "Ratio rail network, " .. size .. " x " .. size .. " roundabouts, built at tick " .. game.tick }
+-- args: "<size> [percent]": size x size roundabouts; trains on this percentage
+-- of the station sidings (default 40).
+function M.build(player, args)
+  local a, b = tostring(args or ""):match("^%s*(%d*)%s*(%d*)")
+  local size = math.max(2, math.min(tonumber(a) or 8, 16))
+  local density = math.max(1, math.min(tonumber(b) or 40, 100)) / 100
+  lines = { "Ratio rail network, " .. size .. " x " .. size .. " roundabouts, trains on " .. math.floor(density * 100) ..
+    "% of the sidings, built at tick " .. game.tick }
   local half = (size - 1) * SPACING / 2
   local radius = math.ceil((half + SPACING) / 32) + 1
   local surface = M.surface(radius)
   for _, e in ipairs(surface.find_entities()) do if e.valid and e.type ~= "character" then e.destroy() end end
   local n = {
     surface = surface, force = player.force, counts = {}, failed = {}, stops = {}, trains = {},
-    bad_sidings = 0, want_trains = math.floor(size * (size - 1) * 4 * 0.7),
+    bad_sidings = 0, density = density, siding_count = 0,
   }
   local function centre(i) return 2 * math.floor((i * SPACING - half) / 2) end
 
@@ -443,8 +452,15 @@ function M.build(player, size)
     end
   end)
 
+  -- Chart it all, so remote view and the map show the network.
+  pcall(function()
+    local reach = half + SPACING
+    player.force.chart(surface, { { -reach, -reach }, { reach, reach } })
+  end)
+
   storage.railnet = {
     size = size, trains = #n.trains, stops = #n.stops, built = game.tick, ratios = ratios,
+    home = { centre(0) - 72, centre(0) - 46 },   -- beside the Ratio combinators
     stranded = n.stranded, stranded_id = n.stranded and n.stranded.valid and n.stranded.id,
     stranded_log = { "0.0 s: built; stuck timer " .. tostring(storage.trains and n.stranded and storage.trains.since[n.stranded.id]) },
   }
@@ -665,7 +681,8 @@ function M.visit(player)
     return
   end
   storage.railnet_return = { surface = player.surface.name, position = player.position }
-  player.teleport({ 30, 20 }, surface)
+  local home = storage.railnet and storage.railnet.home or { 30, 20 }
+  player.teleport(home, surface)
 end
 
 return M
