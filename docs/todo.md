@@ -19,4 +19,6 @@ Design and decisions: [trains-research.md](trains-research.md).
 1. ~~Probe~~: done Dec 1, 2026 (`/ratio-probe trains`); findings in the research doc's "Confirmed in game".
 2. ~~Build it~~: done. `ratio/trains.lua` (game side, data in `storage.trains`), the `trains` record and `trains("group")` in the compiler, 5 new tests. A program's own name `trains` still wins, so 1.0 scripts keep compiling. Not built: `trains.stuck(d)` (a count over a threshold); `trains.longest_stuck > 2min` covers the alarm.
 3. ~~Local test in game~~: passed Dec 1, 2026. `/ratio-probe trains`: all 12 values as expected, the 20 s warning fired.
-4. Manual section, spec section, changelog.
+4. Stuck-train list in the editor: done, waiting for the in-game check. Programs that read `trains` list up to 10 stuck trains (longest first; all trains, or the groups the program names) with a Show button that opens remote view on the train. No chat: player features stay in the GUI.
+5. Large-network test: `/ratio-railnet build 12` (369 trains) holds 60 UPS; a recount costs 0.23 ms once a second, an event 0.8 µs. Open: one train in the generated network stays stuck from the start (a deadlock in the layout?) and the stranded train's timer started 45 s late. The report now lists the longest-stuck trains and traces the stranded one.
+6. Manual section, spec section, changelog.

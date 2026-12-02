@@ -1367,6 +1367,14 @@ test("trains: a program that reads trains is never skipped as pure", function()
   eq(prog.uses_trains, true)
 end)
 
+test("trains: the editor's stuck list covers all trains or just the groups the program names", function()
+  local all = compile('show "x" trains.count\nshow "y" trains("Ore").stuck')
+  eq(all.trains_all, true)
+  local groups = compile('show "x" trains("Ore").stuck\nshow "y" trains("Coal").at_signal')
+  eq(groups.trains_all, false)
+  eq(groups.train_groups, { Ore = true, Coal = true })
+end)
+
 -- ratio/trains.lua against a stand-in for the game.
 test("trains game side: counts, stuck timers, groups, arrivals and cleanup", function()
   local saved = { defines = defines, game = game, storage = storage }
@@ -1412,6 +1420,16 @@ test("trains game side: counts, stuck timers, groups, arrivals and cleanup", fun
     eq(read("longest_stuck"), 600, "a: 1000 - 400; b had no tick and starts now")
     eq(read("count", "Ore"), 2)
     eq(read("stuck", "Ore"), 1)
+
+    -- The editor's list: longest first; groups filter it.
+    local all = trains.stuck_trains(surface, force)
+    eq(#all, 2)
+    eq(all[1].train.id, 1, "a, stuck longest, comes first")
+    eq(all[1].stuck, 600)
+    eq(all[2].train.id, 2)
+    local ore = trains.stuck_trains(surface, force, { Ore = true })
+    eq(#ore, 1)
+    eq(ore[1].train.id, 1)
 
     game.tick = 1030
     b.state = S.on_the_path

@@ -110,6 +110,9 @@ function M.compile(source, resolver)
     uses_best_quality = result.info.uses_best_quality,
     uses_space = result.info.uses_space,
     uses_trains = result.info.uses_trains,
+    -- Which trains the editor's stuck list covers: all, or these groups.
+    trains_all = result.info.trains_all,
+    train_groups = result.info.train_groups,
     read_red = wire_reads(result.info, "red"),
     read_green = wire_reads(result.info, "green"),
     -- Every input use is inside an every block: inputs are needed only on

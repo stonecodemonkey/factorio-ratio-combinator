@@ -12,6 +12,7 @@ local M = {}
 local S = defines.train_state
 local STUCK = { [S.wait_signal] = true, [S.no_path] = true }
 local REFRESH = 60     -- ticks between recounts
+local TOP = 10         -- stuck trains kept for the editor's list
 local WINDOW = 3600    -- arrivals are counted over the last minute
 local CLEAN = 3600     -- ticks between removing entries for trains that are gone
 
@@ -86,6 +87,7 @@ local function count(d, surface, force, group, tick)
     count = 0, moving = 0, at_signal = 0, no_path = 0, full = 0, no_schedule = 0, manual = 0,
     stuck = 0, longest_stuck = 0, arrivals = 0,
   }
+  local stuck = {}
   for _, train in ipairs(game.train_manager.get_trains(filter)) do
     local state = train.state
     c.count = c.count + 1
@@ -105,8 +107,15 @@ local function count(d, surface, force, group, tick)
         d.since[train.id] = tick
       end
       if tick - since > c.longest_stuck then c.longest_stuck = tick - since end
+      stuck[#stuck + 1] = { id = train.id, since = since }
     end
   end
+  table.sort(stuck, function(a, b)
+    if a.since ~= b.since then return a.since < b.since end
+    return a.id < b.id
+  end)
+  for i = TOP + 1, #stuck do stuck[i] = nil end
+  c.top = stuck
   prune_arrivals(d, tick)
   local n = 0
   local si, fi = surface.index, force.index
@@ -117,19 +126,52 @@ local function count(d, surface, force, group, tick)
   return c
 end
 
--- One field of the trains record for a combinator's surface and force, and
--- optionally one train group.
-function M.read(surface, force, field, group)
-  local d = data()
-  local tick = game.tick
-  if tick - d.cleaned >= CLEAN then clean(d, tick) end
+local function entry_for(d, surface, force, group, tick)
   local key = surface.index .. ":" .. force.index .. ":" .. (group or "")
   local entry = d.cache[key]
   if not entry or tick - entry.at >= REFRESH then
     entry = { at = tick, c = count(d, surface, force, group, tick) }
     d.cache[key] = entry
   end
-  return entry.c[field]
+  return entry
+end
+
+-- The longest-stuck trains for the editor's list: all trains on the surface
+-- (groups == nil), or those in any of the named groups. Longest first, at
+-- most TOP. Each: { train = LuaTrain, stuck = ticks }.
+function M.stuck_trains(surface, force, groups)
+  local d = data()
+  local tick = game.tick
+  local found, seen = {}, {}
+  local function take(group)
+    for _, s in ipairs(entry_for(d, surface, force, group, tick).c.top or {}) do
+      if not seen[s.id] then
+        seen[s.id] = true
+        local train = game.train_manager.get_train_by_id(s.id)
+        if train and train.valid then found[#found + 1] = { train = train, stuck = tick - s.since } end
+      end
+    end
+  end
+  if groups then
+    for g in pairs(groups) do take(g) end
+  else
+    take(nil)
+  end
+  table.sort(found, function(a, b)
+    if a.stuck ~= b.stuck then return a.stuck > b.stuck end
+    return a.train.id < b.train.id
+  end)
+  for i = TOP + 1, #found do found[i] = nil end
+  return found
+end
+
+-- One field of the trains record for a combinator's surface and force, and
+-- optionally one train group.
+function M.read(surface, force, field, group)
+  local d = data()
+  local tick = game.tick
+  if tick - d.cleaned >= CLEAN then clean(d, tick) end
+  return entry_for(d, surface, force, group, tick).c[field]
 end
 
 return M

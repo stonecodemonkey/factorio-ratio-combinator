@@ -8,6 +8,7 @@ local runtime = require("ratio/runtime")
 local library = require("ratio/library")
 local builtins = require("ratio/builtins")
 local blueprint = require("ratio/blueprint")
+local trains = require("ratio/trains")
 
 local M = {}
 
@@ -213,6 +214,11 @@ function M.open(player, rec)
   local values = pane.add({ type = "table", column_count = 2, draw_horizontal_line_after_headers = false })
   values.style.horizontal_spacing = 12
   values.style.vertical_spacing = 4
+  -- Stuck trains, for programs that read the trains built-in.
+  local stuck = pane.add({ type = "flow", direction = "vertical" })
+  stuck.style.vertical_spacing = 2
+  stuck.style.top_margin = 8
+  stuck.visible = false
   local ref = right.add({ type = "scroll-pane", horizontal_scroll_policy = "never" })
   ref.style.width = SIDE
   ref.style.height = HEIGHT + 36
@@ -223,7 +229,7 @@ function M.open(player, rec)
   footer.style.top_margin = 6
 
   storage.editors[player.index] = {
-    unit = unit, frame = frame, source = box, error = err, values = values, footer = footer,
+    unit = unit, frame = frame, source = box, error = err, values = values, footer = footer, stuck = stuck,
     side_title = side_title, values_pane = pane, ref_pane = ref,
     note = draft and { "ratio-gui.draft-note" } or (rec.ghost and { "ratio-gui.ghost-note" }) or nil,
   }
@@ -313,6 +319,90 @@ local function set_caption(el, caption)
   if el.valid and el.caption ~= caption then el.caption = caption end
 end
 
+local function duration(ticks)
+  local s = math.floor(ticks / 60)
+  if s < 60 then return s .. " s" end
+  if s < 3600 then return math.floor(s / 60) .. " min " .. (s % 60) .. " s" end
+  return math.floor(s / 3600) .. " h " .. math.floor(s % 3600 / 60) .. " min"
+end
+
+local function destination(train)
+  local ok, name = pcall(function()
+    if train.path_end_stop then return train.path_end_stop.backer_name end
+    local sched = train.schedule
+    local r = sched and sched.records and sched.records[sched.current]
+    return r and r.station
+  end)
+  return ok and name or "?"
+end
+
+local function stuck_caption(item)
+  local train = item.train
+  local why = train.state == defines.train_state.no_path and "ratio-gui.stuck-no-path" or "ratio-gui.stuck-signal"
+  local group = train.group
+  return { "", { "ratio-gui.stuck-row", duration(item.stuck), { why }, destination(train) },
+    (group and group ~= "") and { "ratio-gui.stuck-group", group } or "" }
+end
+
+-- The list of stuck trains under the live values: rebuilt when the trains in
+-- it change, otherwise only the captions are updated.
+local function refresh_stuck(ed, rec, prog)
+  local box = ed.stuck
+  if not (box and box.valid) then return end
+  if not (prog and prog.uses_trains) then
+    if box.visible then box.visible = false; box.clear(); ed.stuck_key = nil end
+    return
+  end
+  local host = rec.entity
+  local list = trains.stuck_trains(host.surface, host.force, (not prog.trains_all) and prog.train_groups or nil)
+  local ids = {}
+  for i, item in ipairs(list) do ids[i] = item.train.id end
+  local key = table.concat(ids, ",")
+  if ed.stuck_key ~= key or not ed.stuck_rows then
+    box.clear()
+    box.visible = true
+    box.add({ type = "label", style = "caption_label", caption = { "ratio-gui.stuck-trains" } })
+    ed.stuck_rows = {}
+    if #list == 0 then
+      local l = box.add({ type = "label", caption = { "ratio-gui.stuck-none" } })
+      l.style.font_color = GREY
+    end
+    for i, item in ipairs(list) do
+      local row = box.add({ type = "flow", direction = "horizontal" })
+      row.style.vertical_align = "center"
+      local l = row.add({ type = "label", caption = "" })
+      l.style.single_line = false
+      l.style.maximal_width = SIDE - 80
+      l.style.minimal_width = SIDE - 80
+      local b = row.add({ type = "button", name = PREFIX .. "train_" .. item.train.id,
+        caption = { "ratio-gui.show-train" }, tooltip = { "ratio-gui.show-train-tooltip" } })
+      b.style.minimal_width = 56
+      b.style.height = 24
+      ed.stuck_rows[i] = l
+    end
+    ed.stuck_key = key
+  end
+  for i, item in ipairs(list) do
+    local l = ed.stuck_rows[i]
+    if l and l.valid then l.caption = stuck_caption(item) end
+  end
+end
+
+-- Remote view, centred on and following the train.
+local function show_train(player, id)
+  local train = game.train_manager.get_train_by_id(id)
+  if not (train and train.valid) then return end
+  local loco = train.front_stock or train.carriages[1]
+  if not (loco and loco.valid) then return end
+  M.close(player)
+  local ok = pcall(function() player.centered_on = loco end)
+  if not ok then
+    pcall(function()
+      player.set_controller({ type = defines.controllers.remote, position = loco.position, surface = loco.surface })
+    end)
+  end
+end
+
 local function count_keys(map)
   local c = 0
   for _ in pairs(map or {}) do c = c + 1 end
@@ -351,6 +441,8 @@ function M.refresh(player_index)
   for i, a in ipairs(rec.alerts or {}) do
     if r.alerts[i] then set_caption(r.alerts[i], a[1]) end
   end
+  local ok, err = pcall(refresh_stuck, ed, rec, prog)
+  if not ok then log("[Ratio] stuck trains list: " .. tostring(err)) end
 
   -- Error line: the running program's error, or else its compile warnings and
   -- a note from the last action.
@@ -435,6 +527,11 @@ function M.on_click(e)
   if not (name and name:sub(1, #PREFIX) == PREFIX) then return end
   if name == PREFIX .. "close" then
     M.close(game.get_player(e.player_index))
+    return
+  end
+  local train_id = tonumber(name:match("^" .. PREFIX .. "train_(%d+)$"))
+  if train_id then
+    show_train(game.get_player(e.player_index), train_id)
     return
   end
   local ed, rec, player = editor_of(e)

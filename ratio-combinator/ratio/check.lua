@@ -417,6 +417,7 @@ function M.check(ast, res)
   local info = {
     lets = {}, consts = {}, mems = {}, mem_sigs = {}, ports = {}, updates = {}, uses_random = false, est = 0,
     sites = 0, everys = {}, warnings = {}, uses_silo = false, uses_logistics = false, uses_trains = false,
+    trains_all = false, train_groups = {},
     -- How each wire is read (milestone 7): port_keys[port] = { key = true } for
     -- uses of the form port[#literal], port_full[port] for any other use.
     port_keys = {}, port_full = {}, port_outside_every = false,
@@ -776,6 +777,7 @@ function M.check(ast, res)
       if not RECORDS.trains[n.name] then fail(n, "'trains' has no field '" .. n.name .. "'") end
       n.record, n.group = "trains", c.args[1].v
       info.uses_trains = true
+      info.train_groups[n.group] = true
       return RECORDS.trains[n.name]
     end
     if k == "prop" then
@@ -788,6 +790,7 @@ function M.check(ast, res)
         info.uses_logistics = info.uses_logistics or n.record == "logistics"
         info.uses_space = info.uses_space or n.record == "platform"
         info.uses_trains = info.uses_trains or n.record == "trains"
+        if n.record == "trains" then info.trains_all = true end
         return rec[n.name]
       end
       local ta = ex(n.a, scope)
