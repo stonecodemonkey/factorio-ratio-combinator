@@ -33,4 +33,24 @@ show "Items high" count(high_on)
 show "Most over" argmax(high_on * (stock - high) / high)
 warn "No logistic network here" when not logistics.exists
 ]==],
+
+  trains = [==[
+-- Stuck train alarm: sound an alarm when a train has been stuck too long.
+-- No input wire: reads the trains on this surface.
+-- Red output: #T = 1 while a train has been stuck too long.
+--   Programmable speaker: condition T > 0, alert "Train stuck".
+-- The editor lists the stuck trains, with a Show button for each.
+
+const too_long = 1min                 -- short waits at signals are normal
+
+let stuck_long = trains.longest_stuck > too_long
+
+out red #T = 1 when stuck_long
+
+show "Stuck" trains.stuck
+show "Longest stuck" trains.longest_stuck
+show "No path" trains.no_path
+show "Arrivals, per min" trains.arrivals in /min
+warn "A train has been stuck too long" when stuck_long
+]==],
 }

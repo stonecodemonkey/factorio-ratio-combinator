@@ -9,6 +9,7 @@ For the language itself, see the [manual](../manual.md). For general-purpose scr
 | Scenario | What it does |
 | --- | --- |
 | [Biter farm delivery](biter-farm-delivery.md) | Loads exact amounts of three items from a chest, one item at a time, and sends the train on once the load and 500 Bioflux are aboard. |
+| [Stuck train alarm](stuck-train-alarm.md) | Sounds an alarm when a train has been stuck at a signal or without a path for too long, and lists the stuck trains in the editor with a button to go to each. |
 
 ## Production
 

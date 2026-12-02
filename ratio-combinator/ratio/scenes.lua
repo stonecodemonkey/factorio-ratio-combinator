@@ -74,6 +74,7 @@ local function ground(b)
   end
   if #water > 0 then b.surface.set_tiles(water) end
   b.surface.set_tiles(tiles)
+  if b.own_power then return end
 
   local eei = place(b, "electric-energy-interface", 2, 2)
   pcall(function()
@@ -148,6 +149,91 @@ SCENES.alarms = {
   end,
 }
 
+-- Stuck train alarm: two tracks with a train stuck on each, a radar, the
+-- Ratio combinator with the guide's script and a programmable speaker.
+--   Top track:    a parked train holds the block past a signal, so the
+--                 second train waits at the signal.
+--   Bottom track: the stop is on a separate piece of track: no path.
+-- Placements follow /ratio-probe trains: straight rails on odd tiles, a stop
+-- 2 tiles to the right of an eastbound track, signals at the rail end's own
+-- outgoing-signal location.
+SCENES.trains = {
+  w = 90, h = 34,
+  title = "Stuck train alarm",
+  own_power = true,          -- the usual power row would cross the tracks
+  build = function(b)
+    local function odd(v) v = math.floor(v); return (v % 2 == 0) and v + 1 or v end
+    local x0, ty, by = odd(b.o.x + 4), odd(b.o.y + 7), odd(b.o.y + 17)
+    local function abs_place(name, x, y, dir)
+      local e = b.surface.create_entity({ name = name, position = { x, y }, direction = dir or D.north,
+        force = b.force, create_build_effect_smoke = false })
+      if not e then error("could not place " .. name .. " at " .. x .. ", " .. y) end
+      b.ents[#b.ents + 1] = e
+      return e
+    end
+    local function rails(y, from, to)
+      for k = from, to do abs_place("straight-rail", x0 + 2 * k, y, D.east) end
+    end
+    local function loco(x, y)
+      local e = abs_place("locomotive", x, y, D.east)
+      e.get_inventory(defines.inventory.fuel).insert({ name = "nuclear-fuel", count = 1 })
+      abs_place("cargo-wagon", x - 7, y, D.east)
+      return e.train
+    end
+    local function send(train, station)
+      train.schedule = { current = 1, records = { { station = station,
+        wait_conditions = { { type = "time", compare_type = "or", ticks = 36000 } } } } }
+      train.manual_mode = false
+    end
+
+    -- Top track: stuck at a signal.
+    rails(ty, 0, 40)
+    local stop = abs_place("train-stop", x0 + 76, ty + 2, D.east)
+    stop.backer_name = "Iron pickup"
+    local rail = b.surface.find_entities_filtered({ name = "straight-rail", position = { x0 + 40, ty } })[1]
+    for _, rd in ipairs({ defines.rail_direction.front, defines.rail_direction.back }) do
+      local e = rail.get_rail_end(rd)
+      if e.location.direction == D.east then
+        local loc = e.out_signal_location
+        abs_place("rail-signal", loc.position.x, loc.position.y, loc.direction)
+      end
+    end
+    loco(x0 + 62, ty)                                   -- parked, manual
+    send(loco(x0 + 20, ty), "Iron pickup")
+
+    -- Bottom track: no path.
+    rails(by, 0, 15)
+    rails(by, 25, 40)
+    local island = abs_place("train-stop", x0 + 76, by + 2, D.east)
+    island.backer_name = "Copper drop"
+    send(loco(x0 + 20, by), "Copper drop")
+
+    -- The combinator, its speaker and a radar, with power.
+    local r = place(b, entity.HOST, 30.5, 27)
+    entity.register(r, scripts.trains)
+    local sp = place(b, "programmable-speaker", 35.5, 27.5)
+    wire(b, r, W.combinator_output_red, sp, W.circuit_red, "the combinator to the speaker")
+    local ok, err = pcall(function()
+      sp.get_or_create_control_behavior().circuit_condition = { first_signal = virtual("T"), comparator = ">", constant = 0 }
+      sp.alert_parameters = { show_alert = true, show_on_map = true,
+        icon_signal_id = { type = "item", name = "locomotive" }, alert_message = "Train stuck" }
+      local p = sp.parameters
+      p.playback_mode = "global"
+      sp.parameters = p
+    end)
+    if not ok then note(b, "speaker settings: " .. tostring(err)) end
+    place(b, "radar", 40.5, 27.5)
+    place(b, "substation", 34, 30)
+    local eei = place(b, "electric-energy-interface", 26, 30)
+    pcall(function()
+      eei.electric_buffer_size = 1e9
+      eei.power_production = 1e7
+    end)
+    return "A train stuck at a signal (top), one with no path (bottom), the alarm combinator and a speaker. " ..
+      "The alarm sounds after 1 minute; open the combinator to see the stuck-trains list."
+  end,
+}
+
 ---------------------------------------------------------------------------
 -- Commands
 ---------------------------------------------------------------------------
@@ -176,6 +262,7 @@ function M.build(player, name)
   local b = {
     surface = player.surface, force = player.force, o = o, w = scene.w, h = scene.h,
     area = { { o.x, o.y }, { o.x + scene.w, o.y + scene.h } }, ents = {}, notes = {},
+    own_power = scene.own_power,
   }
   local blocking = 0
   for _, e in ipairs(b.surface.find_entities_filtered({ area = b.area })) do

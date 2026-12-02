@@ -22,3 +22,9 @@ Design and decisions: [trains-research.md](trains-research.md).
 4. ~~Stuck-train list in the editor~~: done and checked in game; Show goes to the train, and with radar coverage it is live. Programs that read `trains` list up to 10 stuck trains (longest first; all trains, or the groups the program names) with a Show button that opens remote view on the train. No chat: player features stay in the GUI.
 5. ~~Large-network test~~: passed Dec 1, 2026. `/ratio-railnet build 12` (12 x 12 roundabouts, 528 stops, 211 trains at 40%, a radar per roundabout): 60 UPS, recount 0.21 ms once a second, under 1.3 µs an event, 700 arrivals a minute, no gridlock; only the stranded train stays stuck, and its timer is exact. At 70% with trains bunched the network gridlocked, and the built-in and the editor list found every stuck train.
 6. ~~Manual and spec~~: done (manual 16, "Trains"; spec 7, the trains table; grammar; roadmap). The changelog is written at release.
+
+## Scenario guides
+
+### Stuck train alarm
+
+Written: `docs/scenarios/stuck-train-alarm.md`, in the index. Waiting for two screenshots from `/ratio-scene trains`: the scene in alt-mode after the alarm sounds (`images/stuck-train-alarm.png`), and the editor with the stuck-trains list (`images/stuck-train-list.png`).

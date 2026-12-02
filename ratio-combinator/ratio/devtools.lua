@@ -221,7 +221,7 @@ commands.add_command("ratio-showcase", "Builds six scenes for screenshots to you
   if not ok then player.print("[Ratio] Showcase failed: " .. tostring(err)) end
 end)
 
-commands.add_command("ratio-scene", "Builds the setup from a scenario guide to your right, ready for its screenshot: /ratio-scene alarms (logistics stock alarms). /ratio-scene clear removes it. Notes: script-output/ratio-scene.txt.", function(cmd)
+commands.add_command("ratio-scene", "Builds the setup from a scenario guide to your right, ready for its screenshot: /ratio-scene alarms (logistics stock alarms), /ratio-scene trains (stuck train alarm). /ratio-scene clear removes it. Notes: script-output/ratio-scene.txt.", function(cmd)
   local player = cmd.player_index and game.get_player(cmd.player_index)
   if not player then return end
   local param = cmd.parameter and cmd.parameter:gsub("^%s+", ""):gsub("%s+$", "") or ""
