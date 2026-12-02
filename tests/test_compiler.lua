@@ -1367,6 +1367,17 @@ test("trains: a program that reads trains is never skipped as pure", function()
   eq(prog.uses_trains, true)
 end)
 
+test("trains: the editor's stuck list appears only for programs that read the trains built-in", function()
+  -- gui.lua shows the list only when the running program has uses_trains.
+  eq(compile('show "x" trains.stuck').uses_trains, true)
+  eq(compile('show "x" trains("Ore").stuck').uses_trains, true)
+  eq(compile('input c = red_in\nshow "x" sum(c)').uses_trains, false, "no trains")
+  eq(compile('-- counts trains\nshow "x" 1').uses_trains, false, "the word in a comment")
+  eq(compile('show "trains" 1').uses_trains, false, "the word in a label")
+  eq(compile('let trains = 2\nshow "x" trains').uses_trains, false, "the program's own name trains")
+  eq(compile(LIB.trainlimit).uses_trains, false, "the 1.0 train-limit script")
+end)
+
 test("trains: the editor's stuck list covers all trains or just the groups the program names", function()
   local all = compile('show "x" trains.count\nshow "y" trains("Ore").stuck')
   eq(all.trains_all, true)
