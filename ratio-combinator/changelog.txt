@@ -1,4 +1,16 @@
 ---------------------------------------------------------------------------------------------------
+Version: 1.1.0
+Date: 2026-12-01
+  Features:
+    - The trains built-in: trains.count, .moving, .at_signal, .no_path, .full, .no_schedule, .manual, .stuck, .longest_stuck and .arrivals, for the trains on the combinator's surface. trains("Ore") gives the same for one train group. A train is stuck while it waits at a signal or has no path; waiting for a full station is counted under .full instead.
+    - For programs that read trains, the editor lists up to 10 stuck trains, longest first, with how long, why and where to. Show opens remote view on the train.
+  Changes:
+    - Ratio combinators now weigh 20 kg, so 50 fit in a rocket, the same as vanilla combinators (was 44).
+  Info:
+    - Scripts from 1.0 work unchanged. A program that already uses its own name trains keeps it; the built-in is then unavailable in that program.
+    - Train data updates once a second. Stuck times are kept in the save; a train already stuck when you update counts from then.
+    - New scenario guides on the homepage, including a stuck train alarm and logistics stock alarms.
+---------------------------------------------------------------------------------------------------
 Version: 1.0.0
 Date: 2026-11-28
   Major Features:
