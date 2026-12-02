@@ -10,7 +10,7 @@ The mod targets **Factorio 2.1 with Space Age only**. It requires the `space-age
 
 Draft 1 was written as a proposal for a built-in engine feature. This draft keeps the language but fits it to what a mod can do: the entity, numbers, inputs, budgets, editor and some built-ins changed (section 0).
 
-The design rests on seven decisions:
+The design rests on eight decisions:
 
 1. **The wire is the data structure.** The central type is the *Bundle*, a set of signal → number pairs. It is the same thing a red or green wire carries. Arithmetic on bundles is element-wise, which replaces the `each` wildcard.
 2. **Definitions, not statements.** Lines can be written in any order. Every `let` is a pure formula, and cycles are compile errors. All state changes are committed together at the end of the tick.
@@ -19,6 +19,7 @@ The design rests on seven decisions:
 5. **Game data is built in.** Recipes, machines, quality tiers, recycling yields, stack sizes, rocket capacity and platform state are read-only built-ins, read from the game's prototypes. The player never retypes values the game already knows.
 6. **Cost is bounded and visible.** Every program has an estimated cost per tick that is shown in the editor, and a measured cost that is capped by a budget. `every 1s:` blocks run part of a program at a lower rate. No program can hang or behave differently on different machines.
 7. **Failure is silent and safe.** Division by zero gives 0, a missing signal reads as 0, emitted values are converted to wire integers exactly as a vanilla arithmetic combinator would, and an empty `argmax` gives `none`. Nothing a program does can crash the entity, the mod or the game.
+8. **The editor explains the program; it does not manage the factory.** The editor and alt-mode may show only what explains the running program's own values: a value, the list behind a value (such as the stuck trains behind `trains.longest_stuck`), or a way to go and look at it (remote view). They never change the world. Managing trains, stations or other entities, such as sending a train somewhere or editing a schedule, is out of scope; a program acts on the factory only through its output wires. Added Dec 1, 2026 with the stuck-trains list, to keep the combinator a circuit component.
 
 Ratio programs are compiled to Lua inside the mod, but players never write or see Lua. A Ratio combinator keeps the same circuit contract as a vanilla combinator (section 2.8), so it can be dropped into any existing circuit build. The v1.0 surface is 31 reserved words plus the five quality names, 9 types and 51 built-in functions. The basics take about 10 minutes to learn: `input`, `let`, `out`, `when`, and bundle arithmetic.
 
