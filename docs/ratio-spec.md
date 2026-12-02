@@ -636,7 +636,7 @@ primary      = NUMBER | DURATION | RATE | SIGNAL
              | "(" expr ")" ;
 quality_lit  = "normal" | "uncommon" | "rare" | "epic" | "legendary" ;
 call_args    = "(" [ arg { "," arg } [ "," ] ] ")" ;
-arg          = [ IDENT ":" ] expr ;                        (* named: latch(on: a, off: b) *)
+arg          = [ IDENT ":" ] ( expr | STRING ) ;           (* named: latch(on: a, off: b); STRING only in trains("group") *)
 bundle_lit   = "{" [ entry { "," entry } [ "," ] ] "}" ;
 entry        = expr ":" expr ;                             (* key must be a Signal *)
 ```
@@ -738,6 +738,29 @@ The network is looked up once a second and cached, because the combinator does n
 let free_bots = logistics.idle_robots / max(1, logistics.robots)
 warn "Bots under 10% idle" when logistics.exists and free_bots < 0.1
 ```
+
+**Trains (1.1).** `trains` counts the trains of the combinator's force on its surface. `trains("group")` is the same record for one train group; the group name is a quoted string, the only place outside labels where Ratio accepts one.
+
+| Built-in | Type | Meaning | Reads | Status |
+| --- | --- | --- | --- | --- |
+| `trains.count` | Number | Trains | `game.train_manager.get_trains{surface, force[, group]}` | ✓ |
+| `trains.moving` | Number | Trains with a speed other than 0 | `LuaTrain.speed` | ✓ |
+| `trains.at_signal` | Number | Trains in `wait_signal` | `LuaTrain.state` | ✓ |
+| `trains.no_path` | Number | Trains in `no_path` | `LuaTrain.state` | ✓ |
+| `trains.full` | Number | Trains in `destination_full` | `LuaTrain.state` | ✓ |
+| `trains.no_schedule` | Number | Trains in `no_schedule` | `LuaTrain.state` | ✓ |
+| `trains.manual` | Number | Trains in `manual_control` or `manual_control_stop` | `LuaTrain.state` | ✓ |
+| `trains.stuck` | Number | Trains in `wait_signal` or `no_path` | `LuaTrain.state` | ✓ |
+| `trains.longest_stuck` | Duration | The longest time any stuck train has been in its state | `on_train_changed_state` ticks | ✓ |
+| `trains.arrivals` | Rate | Changes into `wait_station` over the last minute | `on_train_changed_state` | ✓ |
+
+Research and in-game findings: [trains-research.md](trains-research.md). The game gives no time-in-state, so `ratio/trains.lua` records the tick of every `on_train_changed_state` in `storage.trains.since`, by train ID. A train with no recorded tick (one that existed before the mod) counts from the first time it is seen stuck. Arrivals are kept for one minute in `storage.trains.arrivals`. Both live in `storage`, so every multiplayer client computes the same values and they survive a save.
+
+Counts are refreshed once a second per surface, force and group, and cached in `storage.trains.cache`; each cache entry also keeps the 10 longest-stuck trains for the editor. Measured with `/ratio-railnet` on 12 x 12 roundabouts (2.1.25, Dec 1, 2026): a recount of 212 to 370 trains costs 0.21 to 0.28 ms, and the event handler under 0.0013 ms per event at about 100 events a second. 60 UPS held throughout.
+
+**Stuck trains in the editor.** For a program that reads `trains`, the live-values panel lists up to 10 stuck trains, longest first: how long, why, where to, and the group. **Show** sets `LuaPlayer.centered_on` to the train's front stock, which opens remote view following it. The list covers all trains if the program reads `trains.field`, or the groups it names if it only reads `trains("group").field`. Nothing is written to the world.
+
+**Compatibility.** `trains` arrived after 1.0, so a program may still declare its own `trains` (the 1.0 train-limit library script does). The program's name wins, and the built-in is unavailable in that program.
 
 ### 7.3 Recipes and machines
 
@@ -1604,7 +1627,7 @@ None. Possible later work: the per-run overhead of non-pure programs, and writin
 | --- | --- | --- |
 | 1.0 | This specification | — |
 | 1.1 | Four inputs through hidden input helpers; `raw_cost(item)` recipe-tree expansion where the chain is unique; more `show` formatting | Player demand; helper cost measured in 1.0 |
-| 1.1 | A `trains` built-in: trains on this surface by state (at a signal, no path, destination full), trains stuck longer than a set time, the longest stuck and arrivals per minute. Research in [trains-research.md](trains-research.md) | Player demand; the state-change event and a once-a-second count are measured to be cheap |
+| 1.1 | **Built:** the `trains` built-in (section 7) with `trains("group")` and the editor's stuck-trains list. Not built: a count of trains stuck longer than a set time; `trains.longest_stuck > d` covers the alarm | Done; measured cheap with 370 trains |
 | 1.2 | Lower per-run overhead for non-pure programs; fewer slot writes for outputs that change every tick | Profiles of real factories show either one dominates |
 | Ratio 2.0 | Parameterised `let` (pure, non-recursive macros); blueprint-level shared constants | Evidence from 1.0 that repetition is a real pain |
 | Not planned | Loops, recursion, I/O, general entity writes, embedded Lua | Conflict with the core guarantees |

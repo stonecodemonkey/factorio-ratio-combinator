@@ -944,6 +944,44 @@ show "Plates in network" logistics.contents[#iron-plate]
 
 A roboport can put the same numbers on a wire, which costs less. `logistics` is for places where no roboport is nearby.
 
+### Trains
+
+`trains` counts the trains on the combinator's surface, by what they are doing, and tells you how long the worst one has been stuck. A train is **stuck** while it waits at a signal or has no path. A train waiting for a full station is counted under `.full`, not as stuck, because that's normal at stations with train limits.
+
+| Field | Gives |
+| --- | --- |
+| `.count` | all trains |
+| `.moving` | trains that are moving |
+| `.at_signal` | trains waiting at a signal |
+| `.no_path` | trains that can't reach their destination |
+| `.full` | trains waiting because every stop they could go to is full |
+| `.no_schedule` | automatic trains with nowhere to go |
+| `.manual` | trains in manual mode |
+| `.stuck` | trains at a signal or with no path |
+| `.longest_stuck` | the longest any train has been stuck, as a Duration |
+| `.arrivals` | arrivals at stations over the last minute, as a Rate |
+
+```ratio
+warn "A train has been stuck for 2 minutes" when trains.longest_stuck > 2min
+show "Stuck" trains.stuck
+show "Arrivals, per min" trains.arrivals in /min
+```
+
+Short waits at signals are part of normal traffic, so compare `.longest_stuck` with a time rather than alarming on `.stuck > 0`.
+
+**One train group.** `trains("Ore")` gives the same fields for the trains in the group named Ore. The name goes in quotes:
+
+```ratio
+show "Ore trains stuck" trains("Ore").stuck
+warn "An ore train is stuck" when trains("Ore").longest_stuck > 1min
+```
+
+**Finding a stuck train.** When a program reads `trains`, the editor lists up to 10 stuck trains under the live values, longest first, with how long each has waited, why, and where it's heading. **Show** takes you to that train in remote view. The list covers the trains the program reads: all of them for `trains`, or only the named groups for `trains("Ore")`.
+
+The values update once a second. Stuck times are measured from when a train last changed what it was doing, and are kept in the save. A train that was already stuck when you added the mod counts from then.
+
+If your program already has its own name `trains`, it keeps working: your name wins, and the built-in isn't available in that program.
+
 ### Rocket silo
 
 Wire a rocket silo directly to the combinator's input, in either colour, and `silo` reads it:
@@ -1146,7 +1184,7 @@ x in /min           convert a rate or duration to a number
 | Signals and quality | `with_quality` `level` `rank` `next` `quality` `stacks` |
 | Time | `prev` `delta` `rose` `fell` `changed` `since` `held` `pulse` `latch` `rate` `smooth` |
 | Game data | `recipe` `machine` `machines` `inputs_for` `output_of` `recycle` `self_recycles` `rockets_for` `quality_odds` `made` `used` |
-| Globals | `now` `tick` `here` `best_quality` `platform` `logistics` `silo` |
+| Globals | `now` `tick` `here` `best_quality` `platform` `logistics` `silo` `trains` |
 
 The editor's **Reference** button lists all of them, with a description and an example for each:
 
