@@ -124,6 +124,8 @@ warn "Can't reach the cruise speed" when moving and not descending and fill_sp >
 - **The ramp down** is a straight line from the cruise speed, `D` km before arrival, to the arrival speed. The fill is scaled down with it.
 - **Parked**, the script tops the thrusters up to the learned cruise fill, ready for departure.
 
+![The combinator's editor near the end of a smooth trip: under its live values, "Ramping down: yes", "Speed, km/s: 36.04", "Setpoint, km/s: 32.46", "Fill, %: 1", "Learned fill 1st half, %: 28.13", "Learned fill 2nd half, %: 18.40", "Km left: 327.91". The pump is off, and the platform is still above the line: here drag sets the pace (see Things to know). The test platform's copy of the script ends with extra debug outputs.](images/thruster-ramping-down.png)
+
 ## Changing it
 
 - **Cruise speed:** `T` on the green input, or `cruise_default`. If the platform can't reach it, the combinator warns "Can't reach the cruise speed" and the thrusters run flat out.
