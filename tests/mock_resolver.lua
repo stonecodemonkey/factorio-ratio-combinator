@@ -19,7 +19,7 @@ local ITEMS = set({
   "oxide-asteroid-chunk", "ratio-combinator", "flying-robot-frame", "bioflux",
   "biter-egg", "productivity-module-2", "productivity-module-3",
 })
-local FLUIDS = set({ "water", "crude-oil", "heavy-oil", "light-oil", "petroleum-gas" })
+local FLUIDS = set({ "water", "crude-oil", "heavy-oil", "light-oil", "petroleum-gas", "thruster-fuel", "thruster-oxidizer" })
 local VIRTUAL = {}
 for c in ("ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"):gmatch(".") do VIRTUAL["signal-" .. c] = true end
 local ENTITIES = set({ "assembling-machine-2", "assembling-machine-3", "rocket-silo", "foundry" })

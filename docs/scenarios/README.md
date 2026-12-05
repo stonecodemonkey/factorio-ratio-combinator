@@ -23,6 +23,12 @@ For the language itself, see the [manual](../manual.md). For general-purpose scr
 | --- | --- |
 | [Logistics stock alarms](logistics-stock-alarms.md) | Watches chosen items in the logistic network and sounds a game alert through programmable speakers when one runs low or high, with hysteresis so a hovering level doesn't keep re-alarming. |
 
+## Space platforms
+
+| Scenario | What it does |
+| --- | --- |
+| [Thruster speed control](thruster-speed-control.md) | Holds a platform at a cruise speed with one fuel pump, learning the fuel level that holds it, with a smooth ramp up and down or a fast run straight to the cruise speed. |
+
 ## Adding a scenario
 
 1. Copy an existing guide and keep its sections: the intro, a screenshot, **The script**, **Building it**, **How it works**, **Changing it** and **Things to know**.
