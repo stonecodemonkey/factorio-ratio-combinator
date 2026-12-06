@@ -36,7 +36,7 @@ A Ratio combinator has the same footprint, the same connectors and exactly the s
 2. Craft one from an arithmetic combinator, a decider combinator and 5 advanced circuits.
 3. Place it and wire it like any combinator: inputs on one end, outputs on the other.
 4. Open it. The editor replaces the usual combinator window.
-5. Pick a script from **Load script…**, check the wiring notes at the top, and press **Apply**. Or write your own: see the [language manual](docs/manual.md).
+5. Pick a script from **Load script…**, check the wiring notes at the top, and press **Apply**. Or write your own: new to scripting? Start with the [tutorial](docs/tutorial.md). Otherwise, see the [language manual](docs/manual.md).
 
 The side panel shows the live value of every `let`, `mem` and `show` line while the program runs. **Reference** switches it to a list of every built-in function, with examples. In alt-mode, the first four `show` lines appear above the combinator.
 
@@ -99,7 +99,7 @@ warn "Out of plates" when chest[#iron-plate] == 0
   - Aggregates: `sum`, `count`, `min`, `max`, `avg`, `argmax`, `argmin`, `top` and `bottom`.
 - **`every 1s:`** runs a block once a second, for expensive work.
 
-The **[language manual](docs/manual.md)** teaches every construct with an example you can paste into the editor. The [specification](docs/ratio-spec.md) holds the full grammar, the execution model and the measurements behind them. The **[scenario guides](docs/scenarios/README.md)** walk through complete builds, such as loading a supply train with exact amounts.
+The **[tutorial](docs/tutorial.md)** is for players who have never written a script: each lesson starts from a vanilla combinator build and shows the Ratio line that does the same job. The **[language manual](docs/manual.md)** teaches every construct with an example you can paste into the editor. The [specification](docs/ratio-spec.md) holds the full grammar, the execution model and the measurements behind them. The **[scenario guides](docs/scenarios/README.md)** walk through complete builds, such as loading a supply train with exact amounts.
 
 ## Settings
 
