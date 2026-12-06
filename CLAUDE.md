@@ -11,7 +11,7 @@ A Factorio mod: a programmable combinator that runs Ratio, a small signal-flow l
   - The in-game test tools are there too: selftest, probe, probe_space, buildtest, buildtest_space, loadtest and showcase. `ratio/devtools.lua` registers their commands and tick hooks, and it is the only file that requires them, so a release can leave them all out.
   - `ratio/library.lua` holds the scripts in the editor's dropdown: practical programs for jobs that are fiddly with vanilla combinators. `ratio/examples.lua` holds the spec's examples, which the tests, the build tests and `/ratio-load` use.
 - `tests/` runs the compiler and runtime outside the game, using a mock resolver.
-- `docs/` holds the spec and its images, the original .docx, and load-test notes.
+- `docs/` holds the spec and its images, the original .docx, and load-test notes. `docs/signal-names.md`, the list of item and fluid signal names, is generated: after a game update, regenerate the dump, then run `python tools/signal_names.py` (it reads the English names from the Steam install, or from the data folder you pass it).
 - `../_shared/data-raw-dump.json` is the game's prototype dump. Look recipe and entity data up there instead of guessing.
 
 ## Target

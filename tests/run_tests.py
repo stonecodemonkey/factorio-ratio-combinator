@@ -16,7 +16,7 @@ from lupa import lua52
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 MOD = ROOT / "ratio-combinator"
 TESTS = ROOT / "tests"
-DOCS = [ROOT / "README.md", ROOT / "docs" / "manual.md", ROOT / "docs" / "portal.md",
+DOCS = [ROOT / "README.md", ROOT / "docs" / "manual.md", ROOT / "docs" / "portal.md", ROOT / "docs" / "tutorial.md",
         *sorted((ROOT / "docs" / "scenarios").glob("*.md"))]
 
 CHECK = '''function(src)
