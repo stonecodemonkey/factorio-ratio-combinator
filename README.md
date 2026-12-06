@@ -99,7 +99,7 @@ warn "Out of plates" when chest[#iron-plate] == 0
   - Aggregates: `sum`, `count`, `min`, `max`, `avg`, `argmax`, `argmin`, `top` and `bottom`.
 - **`every 1s:`** runs a block once a second, for expensive work.
 
-The **[tutorial](docs/tutorial.md)** is for players who have never written a script: each lesson starts from a vanilla combinator build and shows the Ratio line that does the same job. The **[language manual](docs/manual.md)** teaches every construct with an example you can paste into the editor. The [specification](docs/ratio-spec.md) holds the full grammar, the execution model and the measurements behind them. The **[scenario guides](docs/scenarios/README.md)** walk through complete builds, such as loading a supply train with exact amounts.
+The **[tutorial](docs/tutorial.md)** is for players who have never written a script: each lesson starts from a vanilla combinator build and shows the Ratio line that does the same job. The **[language manual](docs/manual.md)** teaches every construct with an example you can paste into the editor. The [specification](docs/ratio-spec.md) holds the full grammar, the execution model and the measurements behind them. Five appendices are for looking things up, starting with [the `#` name of every item and fluid](docs/appendix-a-signal-names.md) and [what each building sends on a wire](docs/appendix-b-wire-signals.md). The **[scenario guides](docs/scenarios/README.md)** walk through complete builds, such as loading a supply train with exact amounts.
 
 ## Settings
 

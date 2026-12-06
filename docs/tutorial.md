@@ -66,7 +66,7 @@ show "Iron plates" red_in[#iron-plate]
 ```
 
 - `red_in` is the red input wire.
-- `#iron-plate` is the signal. A `#` in front of a name means "the signal called". Use the name the game uses inside: lower case, with dashes, like `#iron-plate`, `#copper-cable` or `#electronic-circuit`. The editor's signal picker writes these for you if you're unsure, and [Item and fluid signal names](signal-names.md) lists them all.
+- `#iron-plate` is the signal. A `#` in front of a name means "the signal called". Use the name the game uses inside: lower case, with dashes, like `#iron-plate`, `#copper-cable` or `#electronic-circuit`. The editor's signal picker writes these for you if you're unsure, and [Appendix A: Signal names](appendix-a-signal-names.md) lists every item and fluid.
 - `red_in[#iron-plate]` means "the iron plate count on the red wire". The square brackets pick one signal off the wire, like picking it in the decider's slot.
 - `show` puts a line in the editor's side panel, with a label in quotes. It's how you look inside your program, like hovering over a wire. In alt-mode the first four `show` lines also float above the combinator.
 
@@ -571,7 +571,7 @@ A time is not a plain number, so you can't send `since(...)` on a wire as it is:
 ```ratio
 input acc = red_in                  -- an accumulator, reading its charge as A
 
-let charge = acc[#A]
+let charge = acc[#A]               -- see Appendix B for other buildings' signals
 let steam  = latch(on: charge < 20, off: charge > 80)
 
 out #S = 1 when steam
@@ -681,4 +681,9 @@ The editor's side panel shows the live value of every `let`, `mem` and `show` li
 - **The script library.** The editor's **Load script…** button has ready-made programs for latches, clocks, counters, top-ups and more. Load one, read it, and change the `const` lines at the top.
 - **The [scenario guides](scenarios/README.md)** take one real build each, such as stock alarms, stuck trains or a biter farm, from wiring to finished program.
 - **The [manual](manual.md)** covers every part of the language, one topic at a time.
-- **[Item and fluid signal names](signal-names.md)** lists the `#` name of everything in the game.
+- **The appendices** are for looking things up:
+  - [Appendix A: Signal names](appendix-a-signal-names.md): the `#` name of every item and fluid.
+  - [Appendix B: What buildings send on a wire](appendix-b-wire-signals.md): the signals buildings use by default, such as an accumulator's charge on `A` or a train stop's train on `T`.
+  - [Appendix C: Virtual signals](appendix-c-virtual-signals.md): colours, check marks, arrows and symbols.
+  - [Appendix D: Recipe names](appendix-d-recipe-names.md): recipes whose names differ from their items, such as foundry casting.
+  - [Appendix E: Space locations, asteroid chunks and qualities](appendix-e-locations-and-qualities.md).
