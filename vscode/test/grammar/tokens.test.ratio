@@ -1,0 +1,61 @@
+-- SYNTAX TEST "source.ratio" "every token kind in vscode-spec 3"
+input chest = red_in
+-- <----- storage.type.ratio
+--            ^^^^^^ variable.language.ratio
+--          ^ keyword.operator.assignment.ratio
+const target = {#iron-plate: 2k, #fluid:water: 1.5M, #A: 10}
+--              ^ punctuation.definition.signal.ratio
+--               ^^^^^^^^^^ entity.name.signal.ratio
+--                           ^^ constant.numeric.ratio
+--                                ^^^^^ storage.modifier.signal-kind.ratio
+--                                      ^^^^^ entity.name.signal.ratio
+--                                             ^^^^ constant.numeric.ratio
+--                                                    ^ entity.name.signal.ratio
+let best = chest[#iron-plate@legendary] + 1_000
+--                          ^ punctuation.separator.quality.ratio
+--                           ^^^^^^^^^ support.constant.quality.ratio
+--                                        ^^^^^ constant.numeric.ratio
+let low = latch(on: best < 10, off: best >= 50)
+--        ^^^^^ support.function.builtin.ratio
+--                       ^ keyword.operator.comparison.ratio
+--                                       ^^ keyword.operator.comparison.ratio
+let flow = rate(chest[#coal], 1min) in /min
+--                            ^^^^ constant.numeric.ratio
+--                                  ^^ keyword.operator.word.ratio
+let speed = 15/s
+--          ^^^^ constant.numeric.ratio
+let short = target - chest where it > 0
+--                         ^^^^^ keyword.operator.word.ratio
+--                               ^^ variable.language.ratio
+mem count = 0
+-- <--- storage.type.ratio
+count += 1 when rose(low)
+--    ^^ keyword.operator.assignment.ratio
+--         ^^^^ keyword.control.ratio
+out short each 1 when low and not false
+-- <--- keyword.control.ratio
+--        ^^^^ keyword.operator.word.ratio
+--               ^^^^ keyword.control.ratio
+--                        ^^^ keyword.operator.word.ratio
+--                                ^^^^^ constant.language.ratio
+show "[item=iron-plate,quality=legendary] Iron \"plates\"" best
+-- <---- keyword.control.ratio
+--   ^ string.quoted.double.ratio
+--    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ constant.other.rich-text.ratio
+--                                             ^^ constant.character.escape.ratio
+show "Stack" #iron-plate.stack -- a comment
+--                      ^ punctuation.accessor.ratio
+--                       ^^^^^ variable.other.property.ratio
+--                             ^^^^^^^^^^^^ comment.line.double-dash.ratio
+alert "Empty" when logistics.contents[#coal] == 0
+--                 ^^^^^^^^^ support.variable.builtin.ratio
+--                           ^^^^^^^^ variable.other.property.ratio
+every 10s:
+-- <----- keyword.control.ratio
+--    ^^^ constant.numeric.ratio
+    warn "Odd" when if low then true else none
+--                  ^^ keyword.control.ratio
+--                                        ^^^^ constant.language.ratio
+let min_seen = min(chest)
+--  ^^^^^^^^ - support.function.builtin.ratio
+--             ^^^ support.function.builtin.ratio

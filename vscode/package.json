@@ -1,14 +1,70 @@
 {
   "name": "ratio-vscode",
   "displayName": "Ratio",
-  "description": "The Ratio language for Factorio's Ratio combinator",
-  "version": "0.0.1",
+  "description": "The Ratio language of Factorio's Ratio combinator: highlighting, the game's own error checks, help and icons",
+  "version": "0.1.0",
   "private": true,
   "license": "MIT",
+  "publisher": "local",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/stonecodemonkey/factorio-ratio-combinator"
+  },
   "engines": {
     "vscode": "^1.90.0"
   },
+  "categories": [
+    "Programming Languages"
+  ],
+  "contributes": {
+    "languages": [
+      {
+        "id": "ratio",
+        "aliases": [
+          "Ratio",
+          "ratio"
+        ],
+        "extensions": [
+          ".ratio"
+        ],
+        "configuration": "./language-configuration.json"
+      }
+    ],
+    "grammars": [
+      {
+        "language": "ratio",
+        "scopeName": "source.ratio",
+        "path": "./syntaxes/ratio.tmLanguage.json"
+      },
+      {
+        "scopeName": "markdown.ratio.codeblock",
+        "path": "./syntaxes/ratio.markdown.tmLanguage.json",
+        "injectTo": [
+          "text.html.markdown"
+        ],
+        "embeddedLanguages": {
+          "meta.embedded.block.ratio": "ratio"
+        }
+      }
+    ],
+    "configurationDefaults": {
+      "[ratio]": {
+        "editor.insertSpaces": true,
+        "editor.tabSize": 4,
+        "editor.detectIndentation": false
+      }
+    }
+  },
+  "scripts": {
+    "build": "python tools/build_grammar.py && python tools/build_data.py",
+    "test": "python tools/build_grammar.py --check && vscode-tmgrammar-test -g syntaxes/ratio.tmLanguage.json \"test/grammar/*.test.ratio\" && node test/run_lua_suite.js && python test/parity_sources.py && node test/parity.js && node test/grammar_corpus.js && node test/resolver_parity.js",
+    "package": "vsce package --skip-license -o ratio-vscode.vsix"
+  },
   "dependencies": {
-    "fengari": "^0.1.5"
+    "fengari": "^0.1.4"
+  },
+  "devDependencies": {
+    "@vscode/vsce": "^4.1.1",
+    "vscode-tmgrammar-test": "^0.1.3"
   }
 }

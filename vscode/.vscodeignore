@@ -1,0 +1,10 @@
+test/**
+tools/**
+probe-icons/**
+out/**
+data/**
+src/**
+node_modules/**
+*.vsix
+package-lock.json
+.gitignore
