@@ -155,8 +155,10 @@ The build is `npm run build`: it runs `tools/build_data.py`, copies the Lua file
 | Same errors as the game | Yes. `vscode/test/parity.lua` compiles all 147 programs (library, spec examples, every doc block) and 10 broken versions of each line: 9,457 compiles, 4,370 of them errors of 30+ kinds. lupa and fengari agree on every result, message, line and column. `test/parity_sources.py`, then `test/parity.js` |
 | The `tostring` shim | Not needed: error messages quote the source text, not `tostring` of a number |
 | Speed | About 3 ms a compile under fengari (9,457 compiles in 29 s), so compiling 300 ms after typing stops is instant |
-| The resolver against the game's data | Waiting on the user: `/ratio-probe export` |
-| Inline icons | Waiting on the user: `vscode/probe-icons` |
+| The resolver against the game's data | Yes. The user's export (2.1.25, 2,277 prototypes, every enabled mod) built into `data/prototypes.lua` by `tools/build_data.py`; the game's own `resolver.lua` running on `src/prototypes_shim.lua` gives the game's answer to all 5,206 questions in the export (`test/resolver_parity.js`). Changing one value (rocket lift weight) makes 2,010 differ, so the test bites |
+| Quality rolls | The export samples 7 chances. The shim's rule for any other chance (1 - chance stays; each tier above keeps 1 - its `next_probability` of what reaches it, read off the roll at chance 1) also matches all 42 samples |
+| Data types | The export includes a sixth quality, `quality-unknown`, and the user's unpublished dev mods. So `data/` is generated locally and never committed |
+| Inline icons, first try | **Against the design.** A decoration's `contentIconPath` draws the PNG at its own size (64 px), ignoring `width` and `height`: icons overlapped 3 to 4 lines. Second try: a CSS background sized to the font (before `#signals`) beside a PNG pre-scaled to 16 px (before rich-text tags); waiting on the user |
 
 ## 11. Open questions
 

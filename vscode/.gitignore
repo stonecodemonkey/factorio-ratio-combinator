@@ -3,3 +3,5 @@ lua/
 out/
 *.vsix
 probe-icons/icons/
+probe-icons/icons16/
+data/
