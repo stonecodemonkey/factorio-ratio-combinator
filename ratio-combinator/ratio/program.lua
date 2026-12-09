@@ -74,12 +74,20 @@ local function sigid(key)
   return s
 end
 
-local HOST_IN = { red = defines.wire_connector_id.combinator_input_red, green = defines.wire_connector_id.combinator_input_green }
+-- The connectors a program reads: a combinator's input connector, or a billboard's one
+-- circuit connector (a lamp's; spec 14.3).
+local W = defines.wire_connector_id
+local HOST_IN = { red = W.combinator_input_red, green = W.combinator_input_green }
+local BOARD_IN = { red = W.circuit_red, green = W.circuit_green }
+local function inputs(rec)
+  return rec.kind == "board" and BOARD_IN or HOST_IN
+end
+M.inputs = inputs
 
 -- Only the signals the program indexes with literals (compiler read_red /
 -- read_green): one get_signal each instead of the whole wire (milestone 7).
-local function read_keys(host, colour, keys, ctx)
-  local map, id = {}, HOST_IN[colour]
+local function read_keys(host, id, keys, ctx)
+  local map = {}
   for i = 1, #keys do
     local k = keys[i]
     local v = host.get_signal(sigid(k), id)
@@ -89,8 +97,8 @@ local function read_keys(host, colour, keys, ctx)
   return map
 end
 
-local function read(host, colour, ctx)
-  local arr = wires.read(host, colour)
+local function read(host, id, ctx)
+  local arr = host.get_signals(id) or {}
   local map = {}
   for i = 1, #arr do
     local s = arr[i]
@@ -136,11 +144,10 @@ local function write_output(rec, colour, helper, map)
 end
 
 -- The rocket silo wired directly to the input connector (spec 7.6).
-local INPUTS = { defines.wire_connector_id.combinator_input_red, defines.wire_connector_id.combinator_input_green }
 local SILO_RECHECK = 60
 
-local function find_silo(host)
-  for _, id in ipairs(INPUTS) do
+local function find_silo(host, ids)
+  for _, id in ipairs({ ids.red, ids.green }) do
     local conn = host.get_wire_connector(id, false)
     if conn then
       for _, c in pairs(conn.real_connections) do
@@ -156,7 +163,7 @@ local function silo_reader(rec, host)
     local tick = game.tick
     local s = rec.silo
     if not rec.silo_tick or tick - rec.silo_tick >= SILO_RECHECK or (s and not s.valid) then
-      s = find_silo(host)
+      s = find_silo(host, inputs(rec))
       rec.silo, rec.silo_tick = s, tick
     end
     if not (s and s.valid) then return false end
@@ -262,12 +269,12 @@ end
 local COLOURS = { "red", "green" }
 
 -- One wire, as the compiler says the program reads it.
-local function read_wire(host, colour, how, ctx)
-  if how == "full" then return read(host, colour, ctx) end
-  local ok, map = pcall(read_keys, host, colour, how, ctx)
+local function read_wire(host, id, how, ctx)
+  if how == "full" then return read(host, id, ctx) end
+  local ok, map = pcall(read_keys, host, id, how, ctx)
   if ok then return map end
   -- get_signal failed (no network on the connector): read the whole wire.
-  local full = read(host, colour, ctx)
+  local full = read(host, id, ctx)
   map = {}
   for _, k in ipairs(how) do map[k] = full[k] end
   return map
@@ -282,11 +289,12 @@ end
 local function can_skip(rec, p, host, tick, unit)
   if not p.pure or not rec.last_run or rec.last_run_source ~= rec.source then return false end
   if rec.status ~= "ok" and rec.status ~= "warn" then return false end
-  if not (rec.last_out.red and rec.last_out.green) then return false end
+  if rec.kind ~= "board" and not (rec.last_out.red and rec.last_out.green) then return false end
   if storage.watched and storage.watched[unit] then return false end
   local since = rec.last_run - 1
-  if p.read_red and host.get_signals_changed(HOST_IN.red, since) ~= false then return false end
-  if p.read_green and host.get_signals_changed(HOST_IN.green, since) ~= false then return false end
+  local ids = inputs(rec)
+  if p.read_red and host.get_signals_changed(ids.red, since) ~= false then return false end
+  if p.read_green and host.get_signals_changed(ids.green, since) ~= false then return false end
   return true
 end
 
@@ -354,8 +362,9 @@ function M.run(rec, unit, budget, tick)
       end
     end
   end
-  ctx.red = (need and p.read_red) and read_wire(host, "red", p.read_red, ctx) or {}
-  ctx.green = (need and p.read_green) and read_wire(host, "green", p.read_green, ctx) or {}
+  local ids = inputs(rec)
+  ctx.red = (need and p.read_red) and read_wire(host, ids.red, p.read_red, ctx) or {}
+  ctx.green = (need and p.read_green) and read_wire(host, ids.green, p.read_green, ctx) or {}
 
   local committed = c.prog.run(ctx)
   rec.last_ops = ctx.ops
@@ -370,6 +379,8 @@ function M.run(rec, unit, budget, tick)
   rec.shows = ctx.shows
   rec.alerts = ctx.alerts
 
+  -- A billboard has no output wires (spec 14.3).
+  if rec.kind == "board" then return ctx.ops end
   for i = 1, 2 do
     local colour = COLOURS[i]
     local out = i == 1 and ctx.out_red or ctx.out_green

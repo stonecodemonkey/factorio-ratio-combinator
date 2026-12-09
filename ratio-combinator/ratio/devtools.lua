@@ -76,7 +76,7 @@ commands.add_command("ratio-selftest", "Builds a test rig to your right and meas
   selftest.start(player, cmd.parameter == "keep")
 end)
 
-commands.add_command("ratio-probe", "Writes the game data Ratio reads (quality rolls, machines, recipes, statistics) to script-output/ratio-probe.txt. Stand in a logistic network for the full report. /ratio-probe space builds a platform and a silo and tests the hub, the silo and platform travel (script-output/ratio-probe-space.txt). /ratio-probe library compiles every library script against the game's prototypes (script-output/ratio-probe-library.txt). /ratio-probe trains builds test tracks and records train states and events (script-output/ratio-probe-trains.txt); /ratio-probe trains clear removes them. /ratio-probe board builds Ratio billboards and checks their prototypes, wires, editor and blueprints (script-output/ratio-probe-board.txt); /ratio-probe board clear removes them.", function(cmd)
+commands.add_command("ratio-probe", "Writes the game data Ratio reads (quality rolls, machines, recipes, statistics) to script-output/ratio-probe.txt. Stand in a logistic network for the full report. /ratio-probe space builds a platform and a silo and tests the hub, the silo and platform travel (script-output/ratio-probe-space.txt). /ratio-probe library compiles every library script against the game's prototypes (script-output/ratio-probe-library.txt). /ratio-probe trains builds test tracks and records train states and events (script-output/ratio-probe-trains.txt); /ratio-probe trains clear removes them. /ratio-probe board builds Ratio billboards and checks their prototypes, wires, editor and blueprints (script-output/ratio-probe-board.txt); /ratio-probe board clear removes them; /ratio-probe board report lists every board the mod knows.", function(cmd)
   local player = cmd.player_index and game.get_player(cmd.player_index)
   if not player then return end
   if cmd.parameter == "space" then
@@ -90,8 +90,8 @@ commands.add_command("ratio-probe", "Writes the game data Ratio reads (quality r
     if not ok then player.print("[Ratio] Train probe failed: " .. tostring(err)) end
     return
   end
-  if cmd.parameter == "board" or cmd.parameter == "board clear" then
-    local f = cmd.parameter == "board" and probe_board.start or probe_board.clear
+  if cmd.parameter == "board" or cmd.parameter == "board clear" or cmd.parameter == "board report" then
+    local f = ({ board = probe_board.start, ["board clear"] = probe_board.clear, ["board report"] = probe_board.report })[cmd.parameter]
     local ok, err = safe_call(f, player)
     if not ok then player.print("[Ratio] Board probe failed: " .. tostring(err)) end
     return
@@ -160,6 +160,9 @@ local KIT_QUALITY = "legendary"
 local KIT_ITEMS = {
   { "construction-robot", 100, KIT_QUALITY },
   { entity.HOST, 10 },
+  { "ratio-billboard-medium", 5 },
+  { "ratio-billboard-large", 5 },
+  { "ratio-billboard-xl", 5 },
   { "constant-combinator", 5 },
   { "blueprint", 1 },
 }
@@ -215,7 +218,7 @@ local function give_kit(player)
   force.worker_robots_speed_modifier = math.max(force.worker_robots_speed_modifier, 50)
   force.worker_robots_battery_modifier = math.max(force.worker_robots_battery_modifier, 50)
 
-  player.print(string.format("[Ratio] Kit given: legendary mech armor (%d of %d legendary equipment fitted)%s, 100 legendary construction robots, 10 Ratio combinators, 5 constant combinators, a blueprint. Robots are 51x faster.",
+  player.print(string.format("[Ratio] Kit given: legendary mech armor (%d of %d legendary equipment fitted)%s, 100 legendary construction robots, 10 Ratio combinators, 5 billboards of each size, 5 constant combinators, a blueprint. Robots are 51x faster.",
     placed, wanted, worn and ", worn" or " in your inventory"))
   if #missing > 0 then player.print("[Ratio] No room for: " .. table.concat(missing, ", ")) end
 end

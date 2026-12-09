@@ -1,6 +1,10 @@
 -- What a Ratio combinator shows in the world (spec 13.1 "Display", "Status"):
 -- the entity status, an icon over the entity when something is wrong, and up
--- to 4 `show` lines as alt-mode text. Refreshed every 10 ticks.
+-- to 4 `show` lines as alt-mode text. Refreshed every 10 ticks. A billboard gets the
+-- status and icon only: its screen shows its lines (spec 14.4).
+local geometry = require("ratio/billboard_geometry")
+local BOARDS = { ["ratio-billboard-medium"] = "medium", ["ratio-billboard-large"] = "large", ["ratio-billboard-xl"] = "xl" }
+
 local M = {}
 
 M.MAX_LINES = 4
@@ -58,6 +62,13 @@ function M.forget(rec)
   rec.render = nil
 end
 
+-- A board's icon sits in the middle of its screen, not at its feet.
+local function icon_offset(host)
+  local g = geometry[BOARDS[host.name]]
+  if not g then return { 0, 0 } end
+  return { 0, (g.screen[2] + g.screen[4]) / 2 }
+end
+
 local function update_status(rec, host, r)
   local status = rec.status or "ok"
   if r.status == status then return end
@@ -73,7 +84,7 @@ local function update_status(rec, host, r)
     r.icon = rendering.draw_sprite({
       sprite = icon.sprite,
       surface = host.surface,
-      target = { entity = host, offset = { 0, 0 } },
+      target = { entity = host, offset = icon_offset(host) },
       x_scale = 0.6,
       y_scale = 0.6,
       only_in_alt_mode = icon.alt_only,
@@ -127,7 +138,7 @@ function M.refresh(rec)
   if not (host and host.valid) then return end
   rec.render = rec.render or {}
   update_status(rec, host, rec.render)
-  update_lines(rec, host, rec.render)
+  if rec.kind ~= "board" then update_lines(rec, host, rec.render) end
 end
 
 return M

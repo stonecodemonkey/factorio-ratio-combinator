@@ -1474,5 +1474,15 @@ test("trains game side: counts, stuck timers, groups, arrivals and cleanup", fun
   if not ok then error(err, 0) end
 end)
 
+test("billboard: rows and characters per size (spec 14.2)", function()
+  local layout = require("ratio/board_layout")
+  eq(layout.rows("medium"), 5)
+  eq(layout.rows("large"), 7)
+  eq(layout.rows("xl"), 12)
+  eq(layout.chars("medium"), 23)
+  eq(layout.chars("large"), 40)
+  eq(layout.chars("xl"), 51)
+end)
+
 print(string.format("%d passed, %d failed", passed, failed))
 return failed

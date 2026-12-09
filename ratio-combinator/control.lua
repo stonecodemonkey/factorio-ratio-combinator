@@ -26,8 +26,24 @@ script.on_init(function()
   gui.init_storage()
 end)
 
+-- A save that had researched the Ratio technology before the billboards existed gets their
+-- recipes too (spec 14.2).
+local function unlock_new_recipes()
+  for _, force in pairs(game.forces) do
+    local tech = force.technologies["ratio-combinator"]
+    if tech and tech.researched then
+      for _, effect in pairs(tech.prototype.effects) do
+        if effect.type == "unlock-recipe" and force.recipes[effect.recipe] then
+          force.recipes[effect.recipe].enabled = true
+        end
+      end
+    end
+  end
+end
+
 script.on_configuration_changed(function()
   entity.init_storage()
+  unlock_new_recipes()
   gui.init_storage()
   display.reset_viewers()
   for unit, rec in pairs(storage.combinators) do
@@ -45,7 +61,7 @@ end)
 ------------------------------------------------------------------------
 local function on_built(e)
   local ent = e.entity
-  if not (ent and ent.valid and ent.name == entity.HOST) then return end
+  if not (ent and ent.valid and entity.is_ratio(ent.name)) then return end
   local source = e.tags and e.tags[blueprint.TAG]
   entity.register(ent, source)
 end
@@ -63,7 +79,7 @@ end
 script.on_event(defines.events.on_entity_cloned, function(e)
   local src, dst = e.source, e.destination
   if not (dst and dst.valid) then return end
-  if dst.name == entity.HOST then
+  if entity.is_ratio(dst.name) then
     local srec = entity.get(src)
     entity.register(dst, srec and srec.source)
   elseif entity.is_helper(dst.name) then
@@ -197,6 +213,12 @@ script.on_event(defines.events.on_entity_settings_pasted, function(e)
   end
   local drec = entity.get(e.destination)
   if not drec then return end
+  if drec.kind == "board" then
+    -- Lamp settings may have come with the paste; a board's lamp stays on (spec 14.2).
+    entity.keep_board_on(e.destination)
+    if source then drec.source = source end
+    return
+  end
   if source then
     drec.source = source
   else

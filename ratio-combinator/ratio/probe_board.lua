@@ -252,6 +252,49 @@ function M.start(player)
   player.print("[Ratio] Board probe built; checks in " .. WAIT / 60 .. " s. Then click a board: each click is logged.")
 end
 
+-- /ratio-probe board report (milestone B1): every board the mod knows, as the player built,
+-- blueprinted, pasted, mined and undid them by hand. Appends to the report file.
+function M.report(player)
+  put({ "", "B1 report, tick ", tostring(game.tick) }, false)
+  local force = player.force
+  for _, name in ipairs({ "ratio-billboard-medium", "ratio-billboard-large", "ratio-billboard-xl" }) do
+    local r = force.recipes[name]
+    line("Recipe ", name, ": ", r and (r.enabled and "unlocked" or "locked") or "missing")
+  end
+  local tech = force.technologies["ratio-combinator"]
+  line("Ratio technology researched: ", tostring(tech and tech.researched))
+  local W = defines.wire_connector_id
+  local n = 0
+  for unit, rec in pairs(storage.combinators) do
+    local e = rec.entity
+    if e and e.valid and is_board(e) then
+      n = n + 1
+      local cb = e.get_control_behavior()
+      line("")
+      line(e.name, " #", tostring(unit), " at ", string.format("[gps=%.1f,%.1f,%s]", e.position.x, e.position.y, e.surface.name),
+        ": kind ", tostring(rec.kind), ", status ", tostring(rec.status), ", entity status ", status(e),
+        ", lamp switch ", cb and tostring(cb.circuit_enable_disable) or "no control behavior",
+        ", helpers ", tostring(rec.out_red ~= nil or rec.out_green ~= nil))
+      line("  source: ", serpent.line(rec.source))
+      if rec.error then line("  error: ", serpent.line(rec.error)) end
+      line("  shows: ", serpent.line(rec.shows), "; alerts: ", serpent.line(rec.alerts))
+      line("  wires: red ", signals_text(e.get_signals(W.circuit_red)), ", green ", signals_text(e.get_signals(W.circuit_green)))
+    end
+  end
+  local ghosts = 0
+  for _, s in pairs(game.surfaces) do
+    for _, g in pairs(s.find_entities_filtered({ type = "entity-ghost" })) do
+      if is_board({ valid = true, name = g.ghost_name }) then
+        ghosts = ghosts + 1
+        line("Ghost of ", g.ghost_name, " tags ", serpent.line(g.tags))
+      end
+    end
+  end
+  line("")
+  line(tostring(n), " boards, ", tostring(ghosts), " board ghosts")
+  player.print("[Ratio] Board report: " .. n .. " boards, " .. ghosts .. " ghosts, in script-output/" .. FILE .. ".")
+end
+
 -- From control.lua's on_gui_opened, through devtools.
 function M.on_opened(e)
   local p = storage.board_probe

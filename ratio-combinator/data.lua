@@ -141,11 +141,18 @@ data:extend({
 -- picture_off is the frame, screen and legs with their shadow; picture_on
 -- is drawn over it while powered (as the vanilla lamp's lit lens is) and is
 -- only the screen-shaped light. Boxes and sprites come from the geometry
--- that tools/billboard_art.py writes. Recipes come in milestone B1.
+-- that tools/billboard_art.py writes. The Ratio technology unlocks the
+-- recipes (spec 14.2).
 ------------------------------------------------------------------------
 local geometry = require("ratio/billboard_geometry")
 local GFX = "__ratio-combinator__/graphics/billboard/"
 local BOARD_POWER = { medium = "15kW", large = "30kW", xl = "50kW" }
+local BOARD_SIZES = { "medium", "large", "xl" }
+-- Display panels, advanced circuits, steel plates (spec 14.2).
+local BOARD_RECIPE = { medium = { 2, 5, 5 }, large = { 4, 10, 10 }, xl = { 6, 15, 20 } }
+-- Settings paste (the program) between any two Ratio buildings (spec 14.2).
+local RATIO_NAMES = { "ratio-combinator", "ratio-billboard-medium", "ratio-billboard-large", "ratio-billboard-xl" }
+host.additional_pastable_entities = RATIO_NAMES
 local BOARD_FEET = 0.2   -- the ground line, as in billboard_art.py
 local BOARD_LEGS = 1.0
 
@@ -175,7 +182,7 @@ local function board_connector(g)
   }
 end
 
-for _, size in ipairs({ "medium", "large", "xl" }) do
+for _, size in ipairs(BOARD_SIZES) do
   local g = geometry[size]
   local name = "ratio-billboard-" .. size
   data:extend({
@@ -200,6 +207,7 @@ for _, size in ipairs({ "medium", "large", "xl" }) do
       picture_on = board_sprite("billboard-" .. size .. "-light.png", g.body, g.body_px, "light"),
       circuit_connector = board_connector(g),
       circuit_wire_max_distance = 9,
+      additional_pastable_entities = RATIO_NAMES,
       map_color = { 0.29, 0.36, 0.41 },
       open_sound = data.raw.lamp["small-lamp"].open_sound,
       close_sound = data.raw.lamp["small-lamp"].close_sound,
@@ -214,5 +222,18 @@ for _, size in ipairs({ "medium", "large", "xl" }) do
       place_result = name,
       stack_size = 10,
     },
+    {
+      type = "recipe",
+      name = name,
+      enabled = false,
+      energy_required = 2,
+      ingredients = {
+        { type = "item", name = "display-panel", amount = BOARD_RECIPE[size][1] },
+        { type = "item", name = "advanced-circuit", amount = BOARD_RECIPE[size][2] },
+        { type = "item", name = "steel-plate", amount = BOARD_RECIPE[size][3] },
+      },
+      results = { { type = "item", name = name, amount = 1 } },
+    },
   })
+  table.insert(data.raw.technology["ratio-combinator"].effects, { type = "unlock-recipe", recipe = name })
 end
