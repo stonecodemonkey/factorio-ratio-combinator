@@ -61,6 +61,11 @@ end
 
 -- control.lua's on_gui_opened passes events for entities that aren't Ratio combinators here,
 -- for the board probe.
+-- control.lua passes Ratio builds and settings pastes here, for the board probe's log.
+function M.on_ratio_event(kind, e)
+  if storage.board_probe then safe_call(probe_board.on_event, kind, e) end
+end
+
 function M.on_gui_opened(e)
   if storage.board_probe then safe_call(probe_board.on_opened, e) end
 end

@@ -64,6 +64,7 @@ local function on_built(e)
   if not (ent and ent.valid and entity.is_ratio(ent.name)) then return end
   local source = e.tags and e.tags[blueprint.TAG]
   entity.register(ent, source)
+  if devtools and devtools.on_ratio_event then devtools.on_ratio_event("built", e) end
 end
 
 for _, ev in pairs({
@@ -201,7 +202,7 @@ local function source_of(ent)
   if entity.is_ghost(ent) then return (ent.tags or {})[blueprint.TAG] or "" end
 end
 
-script.on_event(defines.events.on_entity_settings_pasted, function(e)
+local function on_pasted(e)
   local source = source_of(e.source)
   if entity.is_ghost(e.destination) then
     if source then
@@ -226,6 +227,11 @@ script.on_event(defines.events.on_entity_settings_pasted, function(e)
     local cb = e.destination.get_control_behavior()
     if cb then safe_call(function() cb.parameters = nil end) end
   end
+end
+
+script.on_event(defines.events.on_entity_settings_pasted, function(e)
+  on_pasted(e)
+  if devtools and devtools.on_ratio_event then devtools.on_ratio_event("pasted", e) end
 end)
 
 ------------------------------------------------------------------------

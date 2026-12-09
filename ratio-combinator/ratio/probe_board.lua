@@ -311,6 +311,12 @@ function M.b1(player, give_kit)
   local crec = entity.get(combinator)
   if brec then brec.source = B1_SOURCE end
   if crec then crec.source = B1_COMBINATOR end
+  -- Each building its own program, so the log shows which way a paste went.
+  for key, src in pairs({ large = 'show "Large" 1', xl = 'show "Extra-large" 1' }) do
+    local r = entity.get(p.entities[key])
+    if r then r.source = src end
+  end
+  put({ "", "B1 scene, tick ", tostring(game.tick), ". Events follow as they happen." }, false)
   local unlocked = 0
   for _, name in ipairs({ "ratio-billboard-medium", "ratio-billboard-large", "ratio-billboard-xl" }) do
     if force.recipes[name] and force.recipes[name].enabled then unlocked = unlocked + 1 end
@@ -319,10 +325,30 @@ function M.b1(player, give_kit)
     tostring(brec ~= nil and brec.kind == "board"), unlocked))
 end
 
+-- Builds and settings pastes of Ratio buildings while a board probe is on, logged as they
+-- happen (from control.lua through devtools).
+local function describe(e)
+  if not (e and e.valid) then return "(gone)" end
+  local rec = storage.combinators[e.unit_number]
+  local src = rec and rec.source or (e.name == "entity-ghost" and (e.tags or {}).ratio_source) or nil
+  return string.format("%s #%s at (%.1f, %.1f), program %s", e.name == "entity-ghost" and ("ghost of " .. e.ghost_name) or e.name,
+    tostring(e.unit_number), e.position.x, e.position.y, serpent.line(src))
+end
+
+function M.on_event(kind, e)
+  if kind == "built" then
+    line("Event, tick ", tostring(e.tick), ": built (", tostring(e.name and (({ [defines.events.on_built_entity] = "by hand", [defines.events.on_robot_built_entity] = "by a robot", [defines.events.script_raised_built] = "by script", [defines.events.script_raised_revive] = "revived by script", [defines.events.on_space_platform_built_entity] = "by a platform" })[e.name]) or "?"),
+      ") ", describe(e.entity), "; tags ", serpent.line(e.tags))
+  elseif kind == "pasted" then
+    line("Event, tick ", tostring(e.tick), ": pasted from ", describe(e.source), " onto ", describe(e.destination))
+  end
+end
+
 -- /ratio-probe board report (milestone B1): every board the mod knows, as the player built,
 -- blueprinted, pasted, mined and undid them by hand. Appends to the report file.
 function M.report(player)
-  put({ "", "B1 report, tick ", tostring(game.tick) }, false)
+  line("")
+  line("B1 report, tick ", tostring(game.tick))
   local force = player.force
   for _, name in ipairs({ "ratio-billboard-medium", "ratio-billboard-large", "ratio-billboard-xl" }) do
     local r = force.recipes[name]
