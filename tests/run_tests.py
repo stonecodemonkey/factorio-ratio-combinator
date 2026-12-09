@@ -10,6 +10,7 @@ there cannot drift from the language.
 import json
 import pathlib
 import re
+import subprocess
 import sys
 
 from lupa import lua52
@@ -18,6 +19,7 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 MOD = ROOT / "ratio-combinator"
 TESTS = ROOT / "tests"
 DOCS = [ROOT / "README.md", ROOT / "docs" / "manual.md", ROOT / "docs" / "portal.md", ROOT / "docs" / "tutorial.md", ROOT / "docs" / "vscode-tutorial.md",
+        ROOT / "ai" / "ratio-reference.md", ROOT / "ai" / "ratio-examples.md",
         *sorted((ROOT / "docs" / "scenarios").glob("*.md"))]
 # Docs whose examples are billboard programs, compiled with { board = true }, so an `out`
 # fails. A block whose first line is "-- on the combinator" is checked as a combinator's.
@@ -58,6 +60,8 @@ def main() -> int:
     lua.execute(f'package.path = "{path};" .. package.path')
     failed = lua.execute('return require("test_compiler")')
     failed += check_docs(lua)
+    # ai/ is generated from ai/language.md, builtins.lua and library.lua: it must be current.
+    failed += subprocess.run([sys.executable, str(ROOT / "tools" / "build_ai_reference.py"), "--check"]).returncode
     return 1 if failed else 0
 
 

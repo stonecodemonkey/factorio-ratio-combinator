@@ -17,6 +17,7 @@ A Factorio mod: a programmable combinator that runs Ratio, a small signal-flow l
   - `cd vscode`, then `npm run build` (grammar from the lexer and catalogue; game data from `script-output/ratio-vscode-data.json`, which `/ratio-probe export` writes), `npm test`, `npm run package`, then `code --install-extension ratio-vscode.vsix --force` and reload the window.
   - `vscode/data/` is generated from the user's export, which includes unpublished mods: never commit it.
   - After changing the lexer's keywords or `builtins.lua`, rebuild the grammar: `npm test` fails until you do.
+- `ai/` holds the instructions for AI assistants that write Ratio for players. `ai/language.md` is hand-written; `python tools/build_ai_reference.py` turns it, `builtins.lua` and `library.lua` into `ai/ratio-reference.md` and `ai/ratio-examples.md`. Rerun it after changing any of the three: `tests/run_tests.py` fails until you do, and compiles every example in both files.
 - `../_shared/data-raw-dump.json` is the game's prototype dump. Look recipe and entity data up there instead of guessing.
 
 ## Target
