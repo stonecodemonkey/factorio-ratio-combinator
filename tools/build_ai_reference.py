@@ -9,6 +9,8 @@ source of the instructions) and the two files above:
   .claude/skills/ratio-scripts/   the skill, for Claude Code
   .github/skills/ratio-scripts/   the same skill, for GitHub Copilot in VS Code
   CLAUDE.md, .github/copilot-instructions.md, .github/instructions/ratio.instructions.md
+ai/claude-ai/project-instructions.md is the same rules for a claude.ai Project, which has no
+terminal (ai/README.md says how to set one up).
 
   python tools/build_ai_reference.py           write every file
   python tools/build_ai_reference.py --check   exit 1 if any is out of date
@@ -23,6 +25,7 @@ RATIO = ROOT / "ratio-combinator" / "ratio"
 SOURCE = ROOT / "ai" / "language.md"
 TARGET = ROOT / "ai" / "ratio-reference.md"
 EXAMPLES = ROOT / "ai" / "ratio-examples.md"
+PROJECT = ROOT / "ai" / "claude-ai" / "project-instructions.md"
 RULES = ROOT / "ai" / "rules.md"
 KIT = ROOT / "ai" / "kit"
 SKILL = "ratio-scripts"
@@ -122,6 +125,23 @@ def kit_files(reference, examples):
     return files
 
 
+def project_instructions():
+    always, workflow = rules_parts()
+    return "\n".join([
+        STAMP.replace("To update, copy the kit again.", "Paste it into the Project's instructions."), "",
+        "# Writing Ratio scripts", "",
+        "You help players of Factorio write scripts in Ratio. This Project's files are the language "
+        "(`ratio-reference.md`), worked examples (`ratio-examples.md`) and every item, fluid and other signal name "
+        "(`appendix-a-signal-names.md`, `appendix-c-virtual-signals.md`).", "",
+        "**You have no terminal here**, so `ratio-check` isn't available. Where the rules below use it:",
+        "- To find a signal name, search the appendices instead of running `ratio-check --signal`.",
+        "- To check a script, you can't: follow step 5's last paragraph. Say plainly that the script is unchecked, "
+        "and ask the player to paste it into VS Code with the Ratio extension, or into the game, and tell you any error.",
+        "- Where the rules say to save a file, give the script in a ```ratio code block instead, with its file name.",
+        "", always, "", workflow, "",
+    ])
+
+
 def build():
     lua = lua52.LuaRuntime(unpack_returned_tuples=True)
     cat = load(lua, RATIO / "builtins.lua")
@@ -133,6 +153,7 @@ def build():
     examples = library_section(lib)
     files = {TARGET: text, EXAMPLES: examples}
     files.update(kit_files(text, examples))
+    files[PROJECT] = project_instructions()
     return files
 
 

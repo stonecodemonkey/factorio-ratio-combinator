@@ -14,6 +14,7 @@ Writing Ratio, the language of the Ratio combinator, in VS Code. It runs the gam
 | **Completion** | After `#`, `@`, `#item:` and the other kinds, `.`, inside `[...]` tags in strings, and everywhere else. Ctrl+Space on a suggestion opens its details: icon and English name, or a built-in's description |
 | **Icons** | The game's icons before each signal and tag, with quality badges, sized to the font |
 | **Scripts** | **Ratio: Insert library script** (Ctrl+Shift+P) lists your own scripts, then the game's 13. In an empty file it fills the file |
+| **AI** | **Ratio: Add AI instructions to this folder** copies the kit from `../ai/kit` (the `ratio-scripts` skill for Claude Code and Copilot, and their instruction files) into a folder, leaving files you wrote alone. See [`../ai/README.md`](../ai/README.md) |
 
 ## From a terminal: ratio-check
 

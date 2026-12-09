@@ -94,7 +94,7 @@ node vscode/bin/ratio-check.js --signal "green circuit"
 ```
 
 - Letters and digits are virtual signals: `#A`, `#T`, `#0`. Other virtual signals keep their game name: `#signal-red`, `#signal-check`.
-- If a name could be several kinds, Ratio picks item, then fluid, virtual, recipe, entity, location, asteroid. Write the kind to pick another: `#fluid:water`, `#recipe:iron-gear-wheel`, `#entity:assembling-machine-2`, `#location:fulgora`, `#asteroid:metallic-asteroid-chunk`, `#quality:legendary`. **Fluids always need `fluid:`** in practice, since most fluid names are not items.
+- If a name could be several kinds, Ratio picks item, then fluid, virtual, recipe, entity, location, asteroid. Write the kind to pick another: `#fluid:water`, `#recipe:iron-gear-wheel`, `#entity:assembling-machine-2`, `#location:fulgora`, `#asteroid:metallic-asteroid-chunk`, `#quality:legendary`. For fluids, `fluid:` is optional (`#water` works, since no fluid shares an item's name), but writing `#fluid:water` makes the script clearer.
 - `@` picks a quality: `#iron-plate@rare`. A signal without `@` is normal quality.
 - A signal is also a value: `let most = argmax(c)`, compared with `==` / `!=`, `none` is no signal.
 - Ratio has no wildcards: there is no `#signal-each`, `#signal-anything` or `#signal-everything`. Work on whole bundles instead (section 7).

@@ -4,7 +4,8 @@ const vscode = require("vscode");
 const fs = require("fs");
 const path = require("path");
 const { createCompiler, tokenEnd } = require("./compile");
-const { registerHelp } = require("./help");
+const { registerHelp, scriptRoots } = require("./help");
+const { registerAiKit } = require("./aikit");
 const { createIcons, registerIcons } = require("./icons");
 
 const DELAY = 300; // ms after the last keystroke (spec 4.1)
@@ -21,6 +22,7 @@ const timers = new Map();
 /** @param {vscode.ExtensionContext} context */
 function activate(context) {
   const root = context.extensionPath;
+  registerAiKit(vscode, context, scriptRoots); // needs no game data, so it comes first
   boards = JSON.parse(fs.readFileSync(path.join(root, "lua", "board_docs.json"), "utf8"));
   try {
     compiler = createCompiler(root);

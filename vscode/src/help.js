@@ -211,15 +211,20 @@ function registerHelp(context, compiler, icons) {
   }));
 }
 
+/** The folders that hold the user's own scripts: the setting, or _scripts in each workspace folder. */
+function scriptRoots() {
+  const setting = vscode.workspace.getConfiguration("ratio").get("scriptsFolder");
+  return setting ? [String(setting)]
+    : (vscode.workspace.workspaceFolders || []).map((f) => path.join(f.uri.fsPath, "_scripts"));
+}
+
 /**
  * The user's own scripts (vscode-spec 5): every .ratio file in the folder the setting
  * ratio.scriptsFolder names, or else in a _scripts folder at the top of a workspace folder.
  * The title is the first comment line.
  */
 function ownScripts() {
-  const setting = vscode.workspace.getConfiguration("ratio").get("scriptsFolder");
-  const roots = setting ? [String(setting)]
-    : (vscode.workspace.workspaceFolders || []).map((f) => path.join(f.uri.fsPath, "_scripts"));
+  const roots = scriptRoots();
   const out = [];
   const walk = (dir, rel) => {
     let entries;
@@ -290,4 +295,4 @@ function fmtTicks(t) {
   return s + " s";
 }
 
-module.exports = { registerHelp, signalAt, tagAt, ownScripts };
+module.exports = { registerHelp, signalAt, tagAt, ownScripts, scriptRoots };

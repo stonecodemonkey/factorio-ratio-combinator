@@ -30,9 +30,10 @@ The extension isn't on the VS Code Marketplace. You build it on your own compute
 11. [Your own script library](#11-your-own-script-library)
 12. [Moving scripts between VS Code and the game](#12-moving-scripts-between-vs-code-and-the-game)
 13. [Ratio in Markdown notes](#13-ratio-in-markdown-notes)
-14. [Settings](#14-settings)
-15. [Keeping it up to date](#15-keeping-it-up-to-date)
-16. [When something goes wrong](#16-when-something-goes-wrong)
+14. [Writing scripts with an AI](#14-writing-scripts-with-an-ai)
+15. [Settings](#15-settings)
+16. [Keeping it up to date](#16-keeping-it-up-to-date)
+17. [When something goes wrong](#17-when-something-goes-wrong)
 
 ## 1. What you need
 
@@ -249,7 +250,7 @@ show "[item=iron-plate,quality=legendary] Iron plates" c[#iron-plate@legendary]
 - Signals in comments get no icon.
 - Mod items get their icons when the dump in [section 4.2](#42-the-icon-list-from-factorio-itself) was made with those mods on.
 
-To turn icons off, or keep them only in hovers and completions, see [Settings](#14-settings).
+To turn icons off, or keep them only in hovers and completions, see [Settings](#15-settings).
 
 ## 10. Billboard programs
 
@@ -316,7 +317,36 @@ show "Coal" c[#coal]
 
 Errors in those blocks are underlined on the right line of the Markdown file. This is handy for notes about your base, or for guides you write for others. Hovers, completion and icons work in `.ratio` files only.
 
-## 14. Settings
+## 14. Writing scripts with an AI
+
+Claude Code and GitHub Copilot can write Ratio scripts for you, checked against the game's compiler, once they have the instructions in this repository's [`ai`](../ai/README.md) folder. Without them, an AI guesses at a language it has never seen.
+
+**Once:** put the checker on your PATH. In a terminal in the `vscode` folder, run:
+
+```text
+npm link
+```
+
+From any folder, `ratio-check --signal "green circuit"` should now print `#electronic-circuit`. `ratio-check my-script.ratio` checks a file and lists every error, the same as the Problems panel.
+
+**For each scripts folder:** press Ctrl+Shift+P and run **Ratio: Add AI instructions to this folder**, then pick the folder. It adds:
+
+| Added | For |
+| --- | --- |
+| `.claude/skills/ratio-scripts/` and `CLAUDE.md` | Claude Code |
+| `.github/skills/ratio-scripts/`, `.github/copilot-instructions.md` and `.github/instructions/ratio.instructions.md` | GitHub Copilot |
+
+The skill holds the language reference, the 13 library scripts as models, and the rules: look up every signal, write the file, run `ratio-check` until it's clean, then explain the wiring. A `CLAUDE.md` or `copilot-instructions.md` you wrote yourself is left alone.
+
+**Then ask**, saying what's on the wires:
+
+> The red wire reads my oil tanks. Send H = 1 to the heavy oil cracking pump above 20k heavy oil, off below 5k. Save it as cracking.ratio.
+
+Or type `/ratio-scripts` followed by the job. The AI answers with the file name, the wiring, the numbers to tune, and what each `show` line tells you. Test it in the game all the same: a script that compiles can still do the wrong thing.
+
+For claude.ai, which has no terminal, [`ai/README.md`](../ai/README.md) explains how to set up a Project instead.
+
+## 15. Settings
 
 Open **File > Preferences > Settings** and search for "ratio".
 
@@ -325,16 +355,16 @@ Open **File > Preferences > Settings** and search for "ratio".
 | `ratio.icons` | `inline` | `inline`: icons in the text, hovers and completions. `hover`: hovers and completions only. `off`: no icons |
 | `ratio.scriptsFolder` | empty | The folder of your own scripts. Empty: a `_scripts` folder at the top of each folder you have open |
 
-## 15. Keeping it up to date
+## 16. Keeping it up to date
 
 | When | Do this |
 | --- | --- |
 | A new version of this repository | In your clone: `git pull`, then in `vscode`: `npm install`, `npm run build`, `npm run package`, `code --install-extension ratio-vscode.vsix --force`, and reload the window |
 | A Factorio update, or you turn mods on or off | [Section 4](#4-get-the-data-out-of-factorio) again (the export and the dump), then the four commands from [section 5](#5-build-and-install-the-extension) |
 
-After a Ratio update, the extension's error checks follow the new compiler once you've pulled and rebuilt.
+After a Ratio update, the extension's error checks follow the new compiler once you've pulled and rebuilt. If you use an AI, run **Ratio: Add AI instructions to this folder** again too: it updates the kit's files.
 
-## 16. When something goes wrong
+## 17. When something goes wrong
 
 | You see | Why | What to do |
 | --- | --- | --- |
@@ -343,6 +373,7 @@ After a Ratio update, the extension's error checks follow the new compiler once 
 | "No prototype dump" during the build | The dump hasn't been made | [Section 4.2](#42-the-icon-list-from-factorio-itself) |
 | `/ratio-probe` is an unknown command in the game | The portal version is loaded, not the repository's | Check the zip is out of the mods folder and the link is in, then restart Factorio |
 | "Ratio: could not load the compiler" in VS Code | The extension was packaged without a build | `npm run build`, `npm run package`, install again |
+| The AI says `ratio-check` isn't found | It isn't on your PATH | `npm link` in the `vscode` folder ([section 14](#14-writing-scripts-with-an-ai)), then restart VS Code so its terminals see it |
 | No colours in a file | It doesn't end in `.ratio` | Rename it, or pick **Ratio** in the language box at the bottom right |
 | Signals from a mod are underlined as unknown | The export was made with that mod off | Turn the mod on and redo [section 4.1](#41-the-game-data-from-the-ratio-mod), then rebuild |
 | A mod's items have no icons | The dump was made with that mod off | Redo [section 4.2](#42-the-icon-list-from-factorio-itself) with it on, then rebuild |
