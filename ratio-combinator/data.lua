@@ -135,3 +135,84 @@ data:extend({
   recipe,
   technology,
 })
+
+------------------------------------------------------------------------
+-- The Ratio billboard (spec section 14): three sizes of a lamp-type sign.
+-- picture_off is the frame, screen and legs with their shadow; picture_on
+-- is drawn over it while powered (as the vanilla lamp's lit lens is) and is
+-- only the screen-shaped light. Boxes and sprites come from the geometry
+-- that tools/billboard_art.py writes. Recipes come in milestone B1.
+------------------------------------------------------------------------
+local geometry = require("ratio/billboard_geometry")
+local GFX = "__ratio-combinator__/graphics/billboard/"
+local BOARD_POWER = { medium = "15kW", large = "30kW", xl = "50kW" }
+local BOARD_FEET = 0.2   -- the ground line, as in billboard_art.py
+local BOARD_LEGS = 1.0
+
+local function board_sprite(file, bounds, px, kind)
+  return {
+    filename = GFX .. file,
+    width = px[1], height = px[2], scale = 0.5,
+    shift = { (bounds[1] + bounds[3]) / 2, (bounds[2] + bounds[4]) / 2 },
+    draw_as_shadow = kind == "shadow" or nil,
+    draw_as_light = kind == "light" or nil,
+    priority = "high",
+  }
+end
+
+-- Where wires attach: the tops of the red and green terminals on the frame,
+-- and their shadows on the ground, falling east as the sprite's shadow does.
+local function board_connector(g)
+  local top = g.frame[2] - 0.3
+  local z = BOARD_FEET - top
+  local function shadow(x) return { x + z * 0.9, BOARD_FEET + z * 0.12 - 0.1 } end
+  local red_x, green_x = g.frame[1] + 0.35, g.frame[3] - 0.35
+  return {
+    points = {
+      wire = { red = { red_x, top }, green = { green_x, top } },
+      shadow = { red = shadow(red_x), green = shadow(green_x) },
+    },
+  }
+end
+
+for _, size in ipairs({ "medium", "large", "xl" }) do
+  local g = geometry[size]
+  local name = "ratio-billboard-" .. size
+  data:extend({
+    {
+      type = "lamp",
+      name = name,
+      icon = GFX .. "billboard-icon.png",
+      icon_size = 64,
+      flags = { "placeable-neutral", "player-creation", "not-rotatable" },
+      minable = { mining_time = 0.3, result = name },
+      max_health = 250,
+      corpse = "small-remnants",
+      collision_box = { { -g.w / 2 + 0.1, -0.4 }, { g.w / 2 - 0.1, 0.4 } },
+      selection_box = { { -g.w / 2, g.frame[2] }, { g.w / 2, 0.5 } },
+      energy_source = { type = "electric", usage_priority = "lamp" },
+      energy_usage_per_tick = BOARD_POWER[size],
+      always_on = true,
+      picture_off = { layers = {
+        board_sprite("billboard-" .. size .. ".png", g.body, g.body_px),
+        board_sprite("billboard-" .. size .. "-shadow.png", g.shadow, g.shadow_px, "shadow"),
+      } },
+      picture_on = board_sprite("billboard-" .. size .. "-light.png", g.body, g.body_px, "light"),
+      circuit_connector = board_connector(g),
+      circuit_wire_max_distance = 9,
+      map_color = { 0.29, 0.36, 0.41 },
+      open_sound = data.raw.lamp["small-lamp"].open_sound,
+      close_sound = data.raw.lamp["small-lamp"].close_sound,
+    },
+    {
+      type = "item",
+      name = name,
+      icon = GFX .. "billboard-icon.png",
+      icon_size = 64,
+      subgroup = item.subgroup,
+      order = item.order .. "-b[billboard]-" .. ({ medium = "a", large = "b", xl = "c" })[size],
+      place_result = name,
+      stack_size = 10,
+    },
+  })
+end

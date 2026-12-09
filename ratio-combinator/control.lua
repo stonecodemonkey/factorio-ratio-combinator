@@ -155,6 +155,8 @@ script.on_event(defines.events.on_gui_opened, function(e)
     gui.open(game.get_player(e.player_index), rec)
   elseif entity.is_ghost(e.entity) then
     gui.open_ghost(game.get_player(e.player_index), e.entity)
+  elseif devtools and devtools.on_gui_opened then
+    devtools.on_gui_opened(e)
   end
 end)
 
