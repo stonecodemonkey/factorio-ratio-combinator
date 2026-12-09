@@ -1755,11 +1755,20 @@ A board costs what its program costs, as a combinator does, plus its screen. B0 
   - The rows are display only, so they can never reach a wire.
 - **Out of view costs no API reads:** the board's surface and position are kept in its record, so the view test is plain Lua.
 
-**B4 measures it** with 200 boards whose values change every refresh (`/ratio-probe board cost`, which times the screen refreshes only, the player in the middle of the boards). Targets:
-- the boards in a player's view: no more than 0.2 ms a tick on average
+**B4 measures it** with 200 boards whose values change every refresh (`/ratio-probe board cost`, which times the screen refreshes only, the player in the middle of the boards). Targets, as accepted by the user (Dec 9, 2026):
+- a board in view whose four values all change every refresh: about 1.7 µs a tick (measured; text changes are the game's cost, about 9 µs each). 10 to 20 such boards in view cost 0.02 to 0.03 ms a tick
 - none in view: no more than 0.02 ms a tick for their screens
 
-First measurement (Dec 9, 2026; refresh every 10 ticks, "near" = within 100 tiles): all 200 near, 0.86 ms a tick (20 boards a tick, four 9 µs text changes each); none near, 0.050 ms a tick (two API reads a board). Both over target, which led to the three rules above.
+The first target, 0.2 ms a tick for all the boards in view, was replaced by the per-board figure: the test's 161 boards on one screen, every value changing, is not a real base, and meeting 0.2 ms there would need a slower refresh.
+
+Measurements (Dec 9, 2026, 1920 x 1080 screen):
+
+| Run | Rules | Boards in view | Screens, ms a tick |
+| --- | --- | --- | --- |
+| 1 | every 10 ticks, within 100 tiles | all 200 | 0.86 |
+| 1 | the same, player 400 tiles away | none | 0.050 (two API reads a board) |
+| 2 | twice a second, in view | 161 | 0.27 (1.7 µs a board) |
+| 2 | the same, player 400 tiles away | none | 0.020, including one unpowered board in the save that skipped the view test; fixed |
 
 ### 14.7 Art
 
