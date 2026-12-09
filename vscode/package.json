@@ -1,0 +1,14 @@
+{
+  "name": "ratio-vscode",
+  "displayName": "Ratio",
+  "description": "The Ratio language for Factorio's Ratio combinator",
+  "version": "0.0.1",
+  "private": true,
+  "license": "MIT",
+  "engines": {
+    "vscode": "^1.90.0"
+  },
+  "dependencies": {
+    "fengari": "^0.1.5"
+  }
+}

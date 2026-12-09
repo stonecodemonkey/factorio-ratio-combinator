@@ -14,6 +14,7 @@ local probe = require("ratio/probe")
 local probe_space = require("ratio/probe_space")
 local probe_trains = require("ratio/probe_trains")
 local probe_board = require("ratio/probe_board")
+local probe_export = require("ratio/probe_export")
 local undo = require("ratio/undo")
 
 -- The undo module reports to the board probe's log while a board probe is on.
@@ -93,7 +94,7 @@ commands.add_command("ratio-selftest", "Builds a test rig to your right and meas
   selftest.start(player, cmd.parameter == "keep")
 end)
 
-commands.add_command("ratio-probe", "Writes the game data Ratio reads (quality rolls, machines, recipes, statistics) to script-output/ratio-probe.txt. Stand in a logistic network for the full report. /ratio-probe space builds a platform and a silo and tests the hub, the silo and platform travel (script-output/ratio-probe-space.txt). /ratio-probe library compiles every library script against the game's prototypes (script-output/ratio-probe-library.txt). /ratio-probe trains builds test tracks and records train states and events (script-output/ratio-probe-trains.txt); /ratio-probe trains clear removes them. /ratio-probe board builds Ratio billboards and checks their prototypes, wires, editor and blueprints (script-output/ratio-probe-board.txt); /ratio-probe board clear removes them; /ratio-probe board b1 researches Ratio, gives the kit and builds the B1 check scene (TEST SAVES); /ratio-probe board report lists every board the mod knows.", function(cmd)
+commands.add_command("ratio-probe", "Writes the game data Ratio reads (quality rolls, machines, recipes, statistics) to script-output/ratio-probe.txt. Stand in a logistic network for the full report. /ratio-probe space builds a platform and a silo and tests the hub, the silo and platform travel (script-output/ratio-probe-space.txt). /ratio-probe library compiles every library script against the game's prototypes (script-output/ratio-probe-library.txt). /ratio-probe trains builds test tracks and records train states and events (script-output/ratio-probe-trains.txt); /ratio-probe trains clear removes them. /ratio-probe board builds Ratio billboards and checks their prototypes, wires, editor and blueprints (script-output/ratio-probe-board.txt); /ratio-probe board clear removes them; /ratio-probe board b1 researches Ratio, gives the kit and builds the B1 check scene (TEST SAVES); /ratio-probe board report lists every board the mod knows. /ratio-probe export writes the prototype data the VS Code extension needs (script-output/ratio-vscode-data.json).", function(cmd)
   local player = cmd.player_index and game.get_player(cmd.player_index)
   if not player then return end
   if cmd.parameter == "space" then
@@ -114,6 +115,11 @@ commands.add_command("ratio-probe", "Writes the game data Ratio reads (quality r
       log("[ratio] board probe failed: " .. tostring(err))
       player.print("[Ratio] Board probe failed (logged): " .. tostring(err))
     end
+    return
+  end
+  if cmd.parameter == "export" then
+    local ok, err = safe_call(probe_export.run, player)
+    if not ok then player.print("[Ratio] Export failed: " .. tostring(err)) end
     return
   end
   if cmd.parameter == "library" then

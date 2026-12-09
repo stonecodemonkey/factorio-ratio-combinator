@@ -53,7 +53,7 @@ A TextMate grammar, `vscode/syntaxes/ratio.tmLanguage.json`, and a language conf
 ### 4.1 Running the compiler
 
 - **Interpreter:** fengari (pure JavaScript, MIT, Lua 5.3). The game runs Lua 5.2. The differences that could reach the compiler are:
-  - `tostring` of a whole-valued float: 5.3 writes `10.0` where 5.2 writes `10`, which would change messages such as "expected '10'". The extension replaces `tostring` in the compiler's environment with one that formats as 5.2 does.
+  - `tostring` of a whole-valued float: 5.3 writes `10.0` where 5.2 writes `10`. V0 found no error message that prints a number through `tostring` (they quote the source text), so no shim is needed; the parity test (section 8) guards it.
   - `string.format("%d", x)` raises an error in 5.3 when `x` has a fraction. `fmtnum` already checks for that first.
   - Integer and float division and the bitwise built-ins (`bit_and`, ...) need checking too.
 
@@ -71,9 +71,10 @@ A TextMate grammar, `vscode/syntaxes/ratio.tmLanguage.json`, and a language conf
 
 The checker asks a resolver about names: does `#iron-plat` exist, which recipe makes gears, what is a stack of plates. In the game that is `resolver.lua`, which reads the `prototypes` global. The extension runs **the same `resolver.lua`** against a `prototypes` table built from the game's prototype dump, so name resolution follows the game's rules: the kind search order, single letters as virtual signals, quality names.
 
-- **Bundled names:** a tool (`vscode/tools/build_data.py`) turns `_shared/data-raw-dump.json` into `vscode/data/vanilla.json`: for every item, fluid, virtual signal, recipe, entity, space location, asteroid chunk and quality, the fields the resolver reads. Prototype names and numbers are facts, published already in appendices A to E, so they can ship. This works without any setup.
-- **Mods:** the dump on this machine doesn't include Ratio's own items, so `#ratio-combinator` would show as unknown. The tool adds the Ratio mod's own prototypes (combinator and boards) from `data.lua`'s names. A player with other mods points the setting `ratio.dataDump` at their own dump (`factorio.exe --dump-data` with their mods on), and the extension reads that instead.
-- **Values the dump lacks:** the dump is data-stage, so a few values the API works out at runtime aren't in it: item `weight` when it's not set, `get_crafting_speed(quality)`, `get_spoil_ticks`, `get_roll_chances`. The shim works them out from the game's documented rules. These values only matter to `const` lines that the compiler works out in advance (for example `const s = #iron-plate.stack`), never to whether a name exists. **(probe)** V0 compares every library script's compiled consts with `/ratio-probe library` and lists any that differ.
+- **The data comes from the running game** (changed in V0, Dec 9, 2026). The prototype dump is data-stage: it lacks values the game works out at runtime (item `weight` when not set, crafting speed and spoil time by quality, quality rolls), and its types are the data stage's (`module`, `tool`, `capsule` ...), not the API's merged `prototypes.item`. Copying the game's rules for those would drift. Instead the dev command `/ratio-probe export` (`ratio/probe_export.lua`, left out of release zips) writes `script-output/ratio-vscode-data.json`: for every item, fluid, virtual signal, recipe, entity, space location, asteroid chunk and quality, exactly the fields and method results `resolver.lua` reads, from the live API, with every mod that's on, Ratio's own items included.
+- **Parity with the game:** the export also holds the game's own resolver answers: stack, rocket capacity, spoil time and machine for every item at every quality, every crafting machine, every recipe, every quality roll at several chances, the signal order and the kind search for names without a kind. The extension's test runs `resolver.lua` against its `prototypes` table and must give the same answers.
+- **Shipping it:** `vscode/tools/build_data.py` turns the export into `vscode/data/prototypes.json`, which the `.vsix` includes. The extension is only installed locally (section 1), so there's no question of shipping data to others. After a game update or a mod change, run the export again and rebuild.
+- **The icon paths** aren't in the runtime API, so they come from the prototype dump (section 6).
 
 ## 5. Help while typing
 
@@ -137,7 +138,7 @@ The build is `npm run build`: it runs `tools/build_data.py`, copies the Lua file
 
 | Milestone | Delivers | Done when |
 | --- | --- | --- |
-| V0. Probe | fengari running the compiler; the `tostring` shim; the resolver against a `prototypes` table from the dump; the timing; one inline icon decoration | Every probe item answered in section 10, none against the design |
+| V0. Probe | fengari running the compiler; the resolver against a `prototypes` table from the game's export; the timing; one inline icon decoration | Every probe item answered in section 10, none against the design |
 | V1. Highlighting | The grammar, the language configuration, the Markdown injection, the word-list build; a local `.vsix` | The user installs it and the library scripts and the manual read correctly highlighted |
 | V2. Errors | Diagnostics for `.ratio`, `.board.ratio` and Markdown blocks; `warning_list` in `compiler.lua` | The compile-parity test passes; a typo, a bad indent and an `out` on a board are underlined with the game's messages |
 | V3. Help | Hover, completion, go to definition, snippets | The user writes a script from scratch in VS Code and pastes it into the game with no errors |
@@ -146,7 +147,16 @@ The build is `npm run build`: it runs `tools/build_data.py`, copies the Lua file
 
 ## 10. Verification status
 
-Nothing probed yet.
+**V0, Dec 9, 2026:**
+
+| Item | Finding |
+| --- | --- |
+| fengari runs the compiler | Yes, unchanged. The full Lua suite (`tests/test_compiler.lua`, which runs the compiler and the runtime tick by tick) gives 93 passed, 0 failed, as under lupa. `vscode/test/run_lua_suite.js` |
+| Same errors as the game | Yes. `vscode/test/parity.lua` compiles all 147 programs (library, spec examples, every doc block) and 10 broken versions of each line: 9,457 compiles, 4,370 of them errors of 30+ kinds. lupa and fengari agree on every result, message, line and column. `test/parity_sources.py`, then `test/parity.js` |
+| The `tostring` shim | Not needed: error messages quote the source text, not `tostring` of a number |
+| Speed | About 3 ms a compile under fengari (9,457 compiles in 29 s), so compiling 300 ms after typing stops is instant |
+| The resolver against the game's data | Waiting on the user: `/ratio-probe export` |
+| Inline icons | Waiting on the user: `vscode/probe-icons` |
 
 ## 11. Open questions
 

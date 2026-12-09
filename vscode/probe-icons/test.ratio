@@ -1,0 +1,12 @@
+-- V0 icon probe. Each signal and rich-text tag should have its icon just before it.
+input c = red_in
+
+let iron = c[#iron-plate]
+let best = c[#iron-plate@legendary] + c[#copper-plate@rare] + c[#steel-plate@epic]
+let wet  = c[#fluid:water] + c[#A] + c[#coal@uncommon]
+
+show "Stock"
+show "[item=iron-plate] Iron plates" iron
+show "[item=quality-module-2,quality=legendary] QM2" c[#quality-module-2@legendary]
+show "[fluid=water] Water" c[#fluid:water]
+warn "Coal low" when c[#coal] < 500
