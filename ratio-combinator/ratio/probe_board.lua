@@ -561,9 +561,9 @@ function M.cost(player)
   local force = player.force
   local tech = force.technologies["ratio-combinator"]
   if tech and not tech.researched then tech.researched = true end
-  local s = game.surfaces[COST_SURFACE]
-  if s then game.delete_surface(s) end
-  s = game.create_surface(COST_SURFACE)
+  -- A surface left by an earlier run is reused: delete_surface takes effect only at the end
+  -- of the tick, so its name can't be taken again now. The area is cleared below either way.
+  local s = game.surfaces[COST_SURFACE] or game.create_surface(COST_SURFACE)
   s.peaceful_mode = true
   s.request_to_generate_chunks({ 0, 0 }, 4)
   s.request_to_generate_chunks({ 0, 432 }, 1)
