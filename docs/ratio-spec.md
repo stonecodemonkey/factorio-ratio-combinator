@@ -1808,7 +1808,7 @@ The text cost changes 14.6: setting a row's text costs about 9 µs. Two rules ar
 | Recipes | All three unlock with the Ratio technology |
 | Settings paste | Works combinator to board, board to board and board to combinator (`additional_pastable_entities`); the cursor shows nothing, as for any paste |
 | Blueprints | Robots built a blueprint of the scene with every program in place |
-| Undo | Ctrl+Z after mining rebuilt the ghost with no tags, so the program was lost, for combinators too (an old Ratio bug). Fixed by `ratio/undo.lua`: the removal's undo action is tagged with the program and `on_undo_applied` puts it into the ghost. Checked: an extra-large board (twice) and a combinator came back with their programs. The deconstruction-planner path is not yet checked |
+| Undo | Ctrl+Z after mining rebuilt the ghost with no tags, so the program was lost, for combinators too (an old Ratio bug). Fixed by `ratio/undo.lua`: the removal's undo action is tagged with the program and `on_undo_applied` puts it into the ghost. Checked: an extra-large board (twice) and a combinator came back with their programs. The deconstruction-planner path also checked: removed by robots, then Ctrl+Z, came back with its program |
 | Boards at run time | Every board reports `working`, the lamp switch off, no helpers; a wired board reads its signals |
 
 The art test (Dec 9, 2026, the throwaway mod `_research/billboard-lab`) established:
