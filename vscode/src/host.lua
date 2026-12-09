@@ -46,6 +46,70 @@ local function blank(lines, i, dropped)
   end
 end
 
+-- For help while typing (spec 5). Rows are tab-separated, one per line.
+
+-- The built-in catalogue: kind, name, signature, milestone, group, description, example;
+-- then a row "CURRENT\t<milestone>".
+function ratio_catalogue()
+  local builtins = require("ratio/builtins")
+  local rows = {}
+  for _, e in ipairs(builtins.list) do
+    rows[#rows + 1] = table.concat({ e.kind, e.name, clean(e.sig), e.m, e.group, clean(e.desc), clean(e.example) }, "\t")
+  end
+  rows[#rows + 1] = "CURRENT\t" .. builtins.CURRENT
+  return table.concat(rows, "\n")
+end
+
+-- The library scripts: name, title, then the source with newlines as \1.
+function ratio_library()
+  local rows = {}
+  for _, e in ipairs(require("ratio/library")) do
+    rows[#rows + 1] = e.name .. "\t" .. clean(e.title) .. "\t" .. e.source:gsub("\n", "\1")
+  end
+  return table.concat(rows, "\n")
+end
+
+-- Every signal: kind word, name, and the shortest form the resolver reads back as the
+-- same signal (#A, #iron-plate, #virtual:iron-plate ...), without the #.
+local KIND_OF_TYPE = {
+  item = "item", fluid = "fluid", virtual = "virtual", recipe = "recipe", entity = "entity",
+  ["space-location"] = "location", ["asteroid-chunk"] = "asteroid", quality = "quality",
+}
+local SOURCE = {
+  item = "item", fluid = "fluid", virtual = "virtual_signal", recipe = "recipe", entity = "entity",
+  location = "space_location", asteroid = "asteroid_chunk", quality = "quality",
+}
+function ratio_signals()
+  local rows = {}
+  for kind, source in pairs(SOURCE) do
+    for name in pairs(prototypes[source]) do
+      local want = resolver.signal(kind, name, "normal")
+      local form = kind .. ":" .. name
+      local short = name:match("^signal%-(%w)$")
+      if short and resolver.signal(nil, short, "normal") == want then
+        form = short
+      elseif resolver.signal(nil, name, "normal") == want then
+        form = name
+      end
+      rows[#rows + 1] = kind .. "\t" .. name .. "\t" .. form
+    end
+  end
+  return table.concat(rows, "\n")
+end
+
+-- What a written signal resolves to: "type/name/quality", or "ERR <message>".
+function ratio_resolve(kind, name, quality)
+  if kind == "" then kind = nil end
+  if quality == "" then quality = nil end
+  local key, err = resolver.signal(kind, name, quality)
+  return key or ("ERR " .. tostring(err))
+end
+
+-- A few facts for a signal's hover: stack size and spoil time in ticks (0 when none).
+function ratio_facts(key)
+  return resolver.stack(key) .. "\t" .. resolver.spoil(key)
+end
+
 return function(source, board)
   local opts = board and { board = true } or nil
   local lines = split(source)

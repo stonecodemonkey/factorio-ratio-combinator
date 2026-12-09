@@ -48,7 +48,53 @@ function createCompiler(root) {
       return { severity: kind === "E" ? "error" : "warning", line, col: utf16Col(lines[line] || "", Number(col)), msg };
     });
   }
-  return { check };
+  /**
+   * Calls one of host.lua's global helpers with string arguments; returns its string.
+   * @param {string} fn @param {string[]} args
+   */
+  function call(fn, ...args) {
+    lua.lua_getglobal(L, to_luastring(fn));
+    for (const a of args) lua.lua_pushstring(L, to_luastring(a));
+    if (lua.lua_pcall(L, args.length, 1, 0) !== lua.LUA_OK) {
+      const msg = lua.lua_tojsstring(L, -1);
+      lua.lua_pop(L, 1);
+      throw new Error(`Ratio: ${fn} failed: ${msg}`);
+    }
+    const text = to_jsstring(lua.lua_tostring(L, -1));
+    lua.lua_pop(L, 1);
+    return text;
+  }
+  const rows = (text) => (text ? text.split("\n").map((r) => r.split("\t")) : []);
+
+  /** The built-in catalogue (builtins.lua). */
+  function catalogue() {
+    let current = 0;
+    const list = [];
+    for (const r of rows(call("ratio_catalogue"))) {
+      if (r[0] === "CURRENT") current = Number(r[1]);
+      else list.push({ kind: r[0], name: r[1], sig: r[2], m: Number(r[3]), group: r[4], desc: r[5], example: r[6] });
+    }
+    return { current, list };
+  }
+  /** The library scripts (library.lua). */
+  function library() {
+    return rows(call("ratio_library")).map((r) => ({ name: r[0], title: r[1], source: r[2].split("\x01").join("\n") }));
+  }
+  /** Every signal: kind word, name, and its shortest written form. */
+  function signals() {
+    return rows(call("ratio_signals")).map((r) => ({ kind: r[0], name: r[1], form: r[2] }));
+  }
+  /** "type/name/quality" for a written signal, or an error message. */
+  function resolve(kind, name, quality) {
+    const r = call("ratio_resolve", kind || "", name, quality || "");
+    return r.startsWith("ERR ") ? { error: r.slice(4) } : { key: r };
+  }
+  /** Stack size and spoil ticks for a signal key. */
+  function facts(key) {
+    const [stack, spoil] = call("ratio_facts", key).split("\t").map(Number);
+    return { stack, spoil };
+  }
+  return { check, catalogue, library, signals, resolve, facts };
 }
 
 /** The compiler counts columns in bytes from 1; VS Code in UTF-16 units from 0. */

@@ -10,6 +10,7 @@ including unpublished ones.
 import json
 import os
 import pathlib
+import re
 import sys
 
 VS = pathlib.Path(__file__).resolve().parent.parent
@@ -34,6 +35,62 @@ def lua(v, ind=""):
     raise TypeError(type(v))
 
 
+GAME_DATA = pathlib.Path(r"C:\Program Files (x86)\Steam\steamapps\common\Factorio\data")
+MODS = pathlib.Path(os.environ.get("APPDATA", "")) / "Factorio" / "mods"
+# Locale sections to try for each kind word, in order (vscode-spec 5: hover names).
+SECTIONS = {
+    "item": ("item-name", "entity-name", "equipment-name"),
+    "fluid": ("fluid-name",),
+    "virtual": ("virtual-signal-name",),
+    "recipe": ("recipe-name", "item-name", "fluid-name", "entity-name"),
+    "entity": ("entity-name",),
+    "location": ("space-location-name",),
+    "asteroid": ("asteroid-chunk-name",),
+    "quality": ("quality-name",),
+}
+
+
+def load_locale():
+    """English locale strings from the game's data folders and every unzipped mod."""
+    folders = [p for p in GAME_DATA.iterdir() if p.is_dir()] if GAME_DATA.is_dir() else []
+    folders += [p for p in MODS.iterdir() if p.is_dir()] if MODS.is_dir() else []
+    loc = {}
+    for folder in folders:
+        for f in sorted((folder / "locale" / "en").glob("*.cfg")):
+            section = None
+            for line in f.read_text(encoding="utf-8", errors="replace").splitlines():
+                line = line.strip()
+                if line.startswith("[") and line.endswith("]"):
+                    section = line[1:-1]
+                elif "=" in line and section and not line.startswith(";"):
+                    key, value = line.split("=", 1)
+                    loc.setdefault(section, {}).setdefault(key, value)
+    return loc
+
+
+def english_names(kinds):
+    loc = load_locale()
+
+    def plain(text):
+        # Locale strings can hold rich text and parameters; keep them readable.
+        text = re.sub(r"\[[a-z-]+=([a-z0-9-]+)\]", r"\1", text)
+        return re.sub(r"__\w+__\w*__", "", text).strip()
+
+    names = {}
+    for kind, protos in kinds.items():
+        for p in protos:
+            n = p["name"]
+            tries = [(s, n) for s in SECTIONS[kind]]
+            if kind == "item" and p.get("place_result"):
+                tries.append(("entity-name", p["place_result"]))
+            for section, key in tries:
+                text = loc.get(section, {}).get(key)
+                if text:
+                    names[f"{kind}/{n}"] = plain(text)
+                    break
+    return names
+
+
 def main():
     src = pathlib.Path(sys.argv[1]) if len(sys.argv) > 1 else DEFAULT
     d = json.loads(src.read_text(encoding="utf-8"))
@@ -56,6 +113,9 @@ def main():
     }
     (VS / "data").mkdir(exist_ok=True)
     (VS / "data" / "prototypes.lua").write_text("return " + lua(data) + "\n", encoding="utf-8", newline="\n")
+    names = english_names(d["kinds"])
+    (VS / "data" / "names.json").write_text(json.dumps(names, ensure_ascii=False, sort_keys=True), encoding="utf-8")
+    print(f"{len(names)} English names -> data/names.json")
     (VS / "out").mkdir(exist_ok=True)
     (VS / "out" / "answers.lua").write_text("return " + lua(d["answers"]) + "\n", encoding="utf-8", newline="\n")
     n = sum(len(v) for v in d["kinds"].values())

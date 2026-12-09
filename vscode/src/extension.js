@@ -4,6 +4,7 @@ const vscode = require("vscode");
 const fs = require("fs");
 const path = require("path");
 const { createCompiler, tokenEnd } = require("./compile");
+const { registerHelp } = require("./help");
 
 const DELAY = 300; // ms after the last keystroke (spec 4.1)
 const FENCE = /^```ratio[ \t]*\r?\n([\s\S]*?)^```/gm;
@@ -26,6 +27,11 @@ function activate(context) {
     vscode.window.showErrorMessage(String(e && e.message ? e.message : e) +
       " Rebuild the extension with npm run build in the vscode folder.");
     return;
+  }
+  try {
+    registerHelp(context, compiler);
+  } catch (e) {
+    vscode.window.showErrorMessage(String(e && e.message ? e.message : e));
   }
   diagnostics = vscode.languages.createDiagnosticCollection("ratio");
   context.subscriptions.push(

@@ -6,7 +6,7 @@ const path = require("path");
 
 const VS = path.resolve(__dirname, "..");
 const ROOT = path.resolve(VS, "..");
-const FILES = ["lexer", "parser", "check", "codegen", "runtime", "compiler", "builtins", "resolver"];
+const FILES = ["lexer", "parser", "check", "codegen", "runtime", "compiler", "builtins", "resolver", "library"];
 
 const out = path.join(VS, "lua", "ratio");
 fs.rmSync(path.join(VS, "lua"), { recursive: true, force: true });

@@ -2,7 +2,7 @@
   "name": "ratio-vscode",
   "displayName": "Ratio",
   "description": "The Ratio language of Factorio's Ratio combinator: highlighting, the game's own error checks, help and icons",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "license": "MIT",
   "publisher": "local",
@@ -53,11 +53,18 @@
         "editor.tabSize": 4,
         "editor.detectIndentation": false
       }
-    }
+    },
+    "commands": [
+      {
+        "command": "ratio.insertLibraryScript",
+        "title": "Insert library script",
+        "category": "Ratio"
+      }
+    ]
   },
   "scripts": {
     "build": "node tools/copy_lua.js && python tools/build_grammar.py && python tools/build_data.py",
-    "test": "python tools/build_grammar.py --check && vscode-tmgrammar-test -g syntaxes/ratio.tmLanguage.json \"test/grammar/*.test.ratio\" && node test/run_lua_suite.js && node test/diagnostics.test.js && python test/parity_sources.py && node test/parity.js && node test/grammar_corpus.js && node test/resolver_parity.js",
+    "test": "python tools/build_grammar.py --check && vscode-tmgrammar-test -g syntaxes/ratio.tmLanguage.json \"test/grammar/*.test.ratio\" && node test/run_lua_suite.js && node test/diagnostics.test.js && node test/help.test.js && node test/help_providers.test.js && python test/parity_sources.py && node test/parity.js && node test/grammar_corpus.js && node test/resolver_parity.js",
     "package": "vsce package --skip-license -o ratio-vscode.vsix"
   },
   "dependencies": {
@@ -70,6 +77,7 @@
   "main": "./src/extension.js",
   "activationEvents": [
     "onLanguage:ratio",
-    "onLanguage:markdown"
+    "onLanguage:markdown",
+    "onCommand:ratio.insertLibraryScript"
   ]
 }
