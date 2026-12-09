@@ -125,6 +125,8 @@ function M.compile(source, resolver, opts)
     sites = result.info.sites,
     periods = periods,
     warnings = warnings,
+    -- The same warnings as { line, col, msg }, for editors that underline them.
+    warning_list = result.info.warnings,
     code = result.code,
   }
 end

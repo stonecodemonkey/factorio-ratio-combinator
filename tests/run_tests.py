@@ -7,6 +7,7 @@ Uses lupa's Lua 5.2 runtime (the Lua version Factorio uses):
 Also compiles every ```ratio code block in the player docs, so the examples
 there cannot drift from the language.
 """
+import json
 import pathlib
 import re
 import sys
@@ -20,7 +21,9 @@ DOCS = [ROOT / "README.md", ROOT / "docs" / "manual.md", ROOT / "docs" / "portal
         *sorted((ROOT / "docs" / "scenarios").glob("*.md"))]
 # Docs whose examples are billboard programs, compiled with { board = true }, so an `out`
 # fails. A block whose first line is "-- on the combinator" is checked as a combinator's.
-BOARD_DOCS = [ROOT / "docs" / "billboards.md"]
+_BOARDS = json.loads((ROOT / "tests" / "board_docs.json").read_text(encoding="utf-8"))
+BOARD_DOCS = [ROOT / d for d in _BOARDS["board_docs"]]
+COMBINATOR_MARKER = _BOARDS["combinator_marker"]
 
 CHECK = '''function(src, board)
   local compiler = require("ratio/compiler")
@@ -39,7 +42,7 @@ def check_docs(lua) -> int:
         for m in re.finditer(r"```ratio\n(.*?)```", text, re.S):
             blocks += 1
             src = m.group(1)
-            board = doc in BOARD_DOCS and not src.startswith("-- on the combinator")
+            board = doc in BOARD_DOCS and not src.startswith(COMBINATOR_MARKER)
             problem = check(src, board)
             if problem:
                 failed += 1

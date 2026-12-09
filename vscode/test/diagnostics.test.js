@@ -1,0 +1,42 @@
+// The extension's compiler host, outside VS Code: the cases V2 promises (vscode-spec 9).
+// Run tools/copy_lua.js and tools/build_data.py first.
+const assert = require("assert");
+const path = require("path");
+const { createCompiler, tokenEnd } = require("../src/compile");
+
+const t0 = Date.now();
+const { check } = createCompiler(path.resolve(__dirname, ".."));
+const loadMs = Date.now() - t0;
+
+const cases = [
+  ["clean program", "input c = red_in\nout #iron-plate = c[#iron-plate]\n", false, []],
+  ["signal typo", "input c = red_in\nshow \"x\" c[#iron-plat]\n", false,
+    [["error", 1, 11, "unknown signal '#iron-plat'"]]],
+  ["bad indent", "let a = 1\n   let b = 2\n", false,
+    [["error", 1, 0, "unexpected indentation: only lines inside a 'when ...:' or 'every ...:' block are indented"]]],
+  ["out on a board", "input c = red_in\nshow \"x\" c[#A]\nout #A = 1\n", true,
+    [["error", 2, 0, "A billboard has no output wires. Remove the out line, or use a Ratio combinator to send signals."]]],
+  ["out on a combinator", "out #A = 1\n", false, []],
+  ["quality signal", "input c = red_in\nshow \"q\" c[#quality-module-2@legendary]\n", true, []],
+  ["warning", "input c = red_in\nevery 1s:\n    show \"r\" rose(c[#A] > 0)\n", false,
+    [["warning", 2, 13, "'rose' inside an every block only looks once per sample, so changes between samples are missed"]]],
+  ["non-ASCII before the error", "show \"Größe…\" c[#A]\n", false, [["error", 0, 14, "unknown name 'c'"]]],
+];
+
+let failed = 0;
+for (const [name, src, board, want] of cases) {
+  const got = check(src, board).map((p) => [p.severity, p.line, p.col, p.msg]);
+  try {
+    assert.deepStrictEqual(got, want);
+  } catch {
+    failed++;
+    console.log(`FAIL ${name}\n  got  ${JSON.stringify(got)}\n  want ${JSON.stringify(want)}`);
+  }
+}
+assert.strictEqual(tokenEnd("x c[#iron-plat@rare] y", 4), 19);
+assert.strictEqual(tokenEnd("  let b", 2), 5);
+
+const t1 = Date.now();
+for (let i = 0; i < 50; i++) check(require("fs").readFileSync(path.join(__dirname, "..", "samples", "storage.billboard.ratio"), "utf8"), true);
+console.log(`${cases.length} cases, ${failed} failed; load ${loadMs} ms, a compile ${((Date.now() - t1) / 50).toFixed(1)} ms`);
+process.exit(failed ? 1 : 0);

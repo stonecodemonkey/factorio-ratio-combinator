@@ -1,0 +1,5 @@
+{
+  "comment": "Docs whose ratio blocks are billboard programs. A block whose first line is \"-- on the combinator\" is a combinator program. Read by tests/run_tests.py and the VS Code extension.",
+  "board_docs": ["docs/billboards.md"],
+  "combinator_marker": "-- on the combinator"
+}

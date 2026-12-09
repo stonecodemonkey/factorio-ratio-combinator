@@ -1,10 +1,10 @@
 test/**
 tools/**
 probe-icons/**
+samples/**
 out/**
-data/**
-src/**
-node_modules/**
 *.vsix
 package-lock.json
 .gitignore
+node_modules/fengari/test/**
+node_modules/fengari/.github/**
