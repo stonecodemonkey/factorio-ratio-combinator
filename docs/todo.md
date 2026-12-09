@@ -12,6 +12,6 @@ Fixes already made in the code, waiting for the next release. When a release is 
 
 ## Features
 
-- **The Ratio billboard (1.2), branch `billboard`:** designed in spec section 14 (Dec 9, 2026); placeholder art from `tools/billboard_art.py`. B0 done (probe run Dec 9, 2026; spec 14.9). B1 written (Dec 9, 2026), waiting for its check in game (`/ratio-probe board report`). Alerts and warnings go at the top of the board (confirmed Dec 9, 2026). Final art before release.
+- **The Ratio billboard (1.2), branch `billboard`:** designed in spec section 14 (Dec 9, 2026); placeholder art from `tools/billboard_art.py`. B0 done (probe run Dec 9, 2026; spec 14.9). B1 done (checked in game Dec 9, 2026; spec 14.9). Next: B2, the program (the checker refuses `out` on boards; the editor's title and note). Alerts and warnings go at the top of the board (confirmed Dec 9, 2026). Final art before release.
 
 Ideas waiting for evidence are in the roadmap, spec section 13.7.

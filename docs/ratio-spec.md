@@ -1801,6 +1801,16 @@ The text cost changes 14.6: setting a row's text costs about 9 µs. Two rules ar
 - **Visible boards only:** a board refreshes its screen only while a connected player is near it (14.6).
 - **Staggered refreshes:** boards spread their refreshes over the 10 ticks rather than all refreshing on one tick.
 
+**B1, checked in game Dec 9, 2026** (`/ratio-probe board b1`, then by hand, with every build and paste logged):
+
+| Item | Finding |
+| --- | --- |
+| Recipes | All three unlock with the Ratio technology |
+| Settings paste | Works combinator to board, board to board and board to combinator (`additional_pastable_entities`); the cursor shows nothing, as for any paste |
+| Blueprints | Robots built a blueprint of the scene with every program in place |
+| Undo | Ctrl+Z after mining rebuilt the ghost with no tags, so the program was lost, for combinators too (an old Ratio bug). Fixed by `ratio/undo.lua`: the removal's undo action is tagged with the program and `on_undo_applied` puts it into the ghost. Checked: an extra-large board (twice) and a combinator came back with their programs. The deconstruction-planner path is not yet checked |
+| Boards at run time | Every board reports `working`, the lamp switch off, no helpers; a wired board reads its signals |
+
 The art test (Dec 9, 2026, the throwaway mod `_research/billboard-lab`) established:
 - `rendering.draw_text` with `use_rich_text` draws item icons inline.
 - Rendered text is darkened at night like the world. A `draw_as_light` layer under the screen keeps it bright; a `draw_light` was too faint.
