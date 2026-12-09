@@ -1,0 +1,19 @@
+// Iron plate unloading station: dynamic train limit.
+// Input:  red wire = contents of all station chests (read contents).
+// Output: L = how many full trains fit in the free space, clamped to 0..2.
+
+const CAPACITY  = 48000   // total plate capacity of all chests
+const TRAIN     = 4000    // plates delivered by one train
+const MAX_TRAIN = 2       // never request more than 2 trains
+
+input  red
+output L
+
+stored = red[iron-plate]
+free   = CAPACITY - stored
+
+// Integer division truncates, so only whole train loads count.
+trains = free / TRAIN
+
+// Clamp to 0..2 (free can go negative if the chests are overfilled).
+L = max(0, min(trains, MAX_TRAIN))

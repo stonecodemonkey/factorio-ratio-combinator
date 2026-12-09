@@ -1,0 +1,23 @@
+// top-up.ratio — keep a mall chest stocked
+//
+// Input:  red wire   = current contents of the mall chest
+// Output: green wire = amount missing per item (positive only), sent to a requester chest
+//
+// For each item: missing = target - in_chest.
+// Items at or above their target produce no signal.
+
+input  red   chest
+output green request
+
+const target = {
+    inserter:       200,
+    fast-inserter:  100,
+    transport-belt: 400,
+}
+
+for item in target {
+    let missing = target[item] - chest[item]
+    if missing > 0 {
+        request[item] = missing
+    }
+}

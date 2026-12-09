@@ -1,0 +1,5 @@
+-- Collector filters: each chunk while the hub has fewer than 500. Red input: the hub.
+input hub = red_in
+const want = {#metallic-asteroid-chunk: 500, #carbonic-asteroid-chunk: 500, #oxide-asteroid-chunk: 500}
+
+out want - hub where it > 0 each 1

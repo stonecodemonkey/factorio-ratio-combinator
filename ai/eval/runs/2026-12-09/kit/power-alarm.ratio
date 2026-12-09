@@ -1,0 +1,20 @@
+-- Low power alarm.
+-- Red input: an accumulator set to "Read charge" (sends #A, percent).
+-- Output: X = 1 while the charge has been below the threshold for the
+-- whole delay; drive a programmable speaker with condition X > 0.
+-- Clears the moment the charge is back at the threshold or above.
+
+input acc = red_in
+
+const threshold = 10     -- percent; alarm when charge is below this
+const delay     = 30s    -- how long it must stay low without a break
+
+let charge = acc[#A]
+let low    = charge < threshold
+let alarm  = held(low, delay)
+
+out #X = 1 when alarm
+alert "Low power: accumulators below 10% for 30 s" when alarm
+
+show "Charge, %" charge
+show "Low for, s" since(not low) in s

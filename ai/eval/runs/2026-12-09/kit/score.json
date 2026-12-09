@@ -1,0 +1,137 @@
+[
+  {
+    "id": "backup-steam",
+    "exists": true,
+    "compiles": true,
+    "behaves": true,
+    "lines": 8,
+    "answer_lines": 6,
+    "problem": ""
+  },
+  {
+    "id": "train-limit",
+    "exists": true,
+    "compiles": true,
+    "behaves": true,
+    "lines": 12,
+    "answer_lines": 5,
+    "problem": ""
+  },
+  {
+    "id": "cracking",
+    "exists": true,
+    "compiles": true,
+    "behaves": true,
+    "lines": 12,
+    "answer_lines": 7,
+    "problem": ""
+  },
+  {
+    "id": "plates-board",
+    "exists": true,
+    "compiles": true,
+    "behaves": true,
+    "lines": 7,
+    "answer_lines": 6,
+    "problem": ""
+  },
+  {
+    "id": "top-up",
+    "exists": true,
+    "compiles": true,
+    "behaves": true,
+    "lines": 6,
+    "answer_lines": 3,
+    "problem": ""
+  },
+  {
+    "id": "clock",
+    "exists": true,
+    "compiles": true,
+    "behaves": true,
+    "lines": 4,
+    "answer_lines": 1,
+    "problem": ""
+  },
+  {
+    "id": "arrivals",
+    "exists": true,
+    "compiles": true,
+    "behaves": true,
+    "lines": 11,
+    "answer_lines": 6,
+    "problem": ""
+  },
+  {
+    "id": "debounce",
+    "exists": true,
+    "compiles": true,
+    "behaves": true,
+    "lines": 8,
+    "answer_lines": 3,
+    "problem": ""
+  },
+  {
+    "id": "most-needed",
+    "exists": true,
+    "compiles": true,
+    "behaves": true,
+    "lines": 8,
+    "answer_lines": 4,
+    "problem": ""
+  },
+  {
+    "id": "legendary-board",
+    "exists": true,
+    "compiles": true,
+    "behaves": true,
+    "lines": 5,
+    "answer_lines": 4,
+    "problem": ""
+  },
+  {
+    "id": "drain-rate",
+    "exists": true,
+    "compiles": true,
+    "behaves": true,
+    "lines": 7,
+    "answer_lines": 4,
+    "problem": ""
+  },
+  {
+    "id": "asteroids",
+    "exists": true,
+    "compiles": true,
+    "behaves": true,
+    "lines": 10,
+    "answer_lines": 3,
+    "problem": ""
+  },
+  {
+    "id": "chest-full",
+    "exists": true,
+    "compiles": true,
+    "behaves": true,
+    "lines": 9,
+    "answer_lines": 5,
+    "problem": ""
+  },
+  {
+    "id": "power-alarm",
+    "exists": true,
+    "compiles": true,
+    "behaves": true,
+    "lines": 10,
+    "answer_lines": 4,
+    "problem": ""
+  },
+  {
+    "id": "toggle",
+    "exists": true,
+    "compiles": true,
+    "behaves": true,
+    "lines": 8,
+    "answer_lines": 5,
+    "problem": ""
+  }
+]

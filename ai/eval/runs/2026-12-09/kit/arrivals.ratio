@@ -1,0 +1,21 @@
+-- Arrivals: counts trains arriving at a station.
+-- Red input:   the train stop, with Read stopped train on. #T is the stopped
+--              train's ID, 0 while the stop is empty.
+-- Green input: #R; while it is above 0 the count is held at 0.
+-- Output #C:   the number of arrivals since the last reset.
+input stop  = red_in
+input reset = green_in
+
+let train = stop[#T]
+-- A new train: the stop goes from empty to occupied, or the ID changes
+-- straight to another train's.
+let arrived = changed(train) and train > 0
+
+mem last = 0
+let n = if reset[#R] > 0 then 0
+        else last + (if arrived then 1 else 0)
+last := n
+
+out #C = n
+show "Arrivals" n
+show "Train in stop" train

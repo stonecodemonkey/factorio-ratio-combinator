@@ -1,0 +1,10 @@
+-- Cracking: heavy and light oil, each on above 20k and off below 5k.
+-- Red input: the storage tanks. Outputs: H = 1 to the heavy cracking pump, L = 1 to the light one.
+input tanks = red_in
+const high = 20k
+const low  = 5k
+
+let heavy = tanks[#fluid:heavy-oil]
+let light = tanks[#fluid:light-oil]
+out #H = 1 when latch(on: heavy > high, off: heavy < low)
+out #L = 1 when latch(on: light > high, off: light < low)

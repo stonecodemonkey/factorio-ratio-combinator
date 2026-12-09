@@ -1,0 +1,7 @@
+-- Toggle: each press of B (green) flips O.
+input button = green_in
+
+mem was = false
+let on = if rose(button[#B] > 0) then not was else was
+was := on
+out #O = 1 when on

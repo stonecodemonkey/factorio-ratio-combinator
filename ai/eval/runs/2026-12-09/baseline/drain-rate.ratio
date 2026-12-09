@@ -1,0 +1,49 @@
+-- drain-rate.ratio
+-- Red wire: contents of a chest of electronic circuits.
+-- Output R = circuits per minute taken out of the chest, averaged over
+-- the last 60 seconds. Positive while the chest is draining.
+--
+-- Method: once per second, record the circuit count in a ring buffer of
+-- 61 samples (one minute plus the current one). Rate = (oldest - newest),
+-- scaled to per-minute by however much history we actually have, so the
+-- value is sensible during the first minute after placement too.
+
+SAMPLE_TICKS = 60          -- 1 second at 60 UPS
+WINDOW       = 60          -- samples per minute
+
+state.buf   = state.buf   or {}
+state.head  = state.head  or 0      -- index of the newest sample
+state.count = state.count or 0      -- samples stored so far (max WINDOW + 1)
+state.timer = state.timer or 0
+state.rate  = state.rate  or 0
+
+state.timer = state.timer + 1
+if state.timer >= SAMPLE_TICKS then
+  state.timer = 0
+
+  local now = red["electronic-circuit"] or 0
+
+  state.head = (state.head % (WINDOW + 1)) + 1
+  state.buf[state.head] = now
+  if state.count < WINDOW + 1 then
+    state.count = state.count + 1
+  end
+
+  if state.count >= 2 then
+    -- oldest sample sits just after head in the ring once it is full,
+    -- otherwise at slot 1
+    local oldest_idx
+    if state.count == WINDOW + 1 then
+      oldest_idx = (state.head % (WINDOW + 1)) + 1
+    else
+      oldest_idx = 1
+    end
+    local oldest  = state.buf[oldest_idx]
+    local seconds = state.count - 1
+    -- drop in count over `seconds`, scaled to one minute
+    state.rate = math.floor((oldest - now) * 60 / seconds + 0.5)
+  end
+end
+
+out["signal-R"] = state.rate
+display("Drain: " .. state.rate .. " circuits/min")

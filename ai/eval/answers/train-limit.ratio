@@ -1,0 +1,8 @@
+-- Train limit for an unloading station.
+-- Red input: the station's chests, read contents. Output: L to the train stop, Set train limit.
+input chests = red_in
+const capacity = 48k      -- plates the chests hold
+const per_train = 4k      -- plates one train brings
+const most = 2
+
+out #L = clamp(floor((capacity - chests[#iron-plate]) / per_train), 0, most)

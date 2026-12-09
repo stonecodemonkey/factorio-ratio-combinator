@@ -1,0 +1,21 @@
+-- Most needed plate: sends the item furthest below its target, as a
+-- fraction of that target, with value 1. Sends nothing when every item
+-- is at or above its target.
+--
+-- Red input:  the chest, set to Read contents.
+-- Output:     to an assembler with "Set recipe" on (it makes the signalled item),
+--             or anything else that should act on the one item signal.
+
+input chest = red_in
+
+-- Stock targets per item; add or change entries here.
+const target = {#iron-plate: 400, #copper-plate: 400, #steel-plate: 100}
+
+let short = target - chest where it > 0      -- how many of each are missing
+let need  = short / target                   -- 0 to 1: share of the target missing
+let most  = argmax(need)
+
+out {most: 1} when count(need) > 0
+
+show "Items short" count(need)
+show "Most needed, % short" need[most] * 100

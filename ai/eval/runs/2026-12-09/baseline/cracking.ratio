@@ -1,0 +1,15 @@
+# cracking.ratio
+# Oil cracking control with hysteresis (latch) on each crack stage.
+# Storage tanks report on the red wire: heavy-oil, light-oil, petroleum-gas.
+
+input red: heavy-oil, light-oil, petroleum-gas
+
+# Heavy oil cracking pump:
+#   turns on when heavy oil > 20k, stays on until heavy oil < 5k.
+H = (heavy-oil > 20000) or (H and heavy-oil >= 5000)
+
+# Light oil cracking pump:
+#   turns on when light oil > 20k, stays on until light oil < 5k.
+L = (light-oil > 20000) or (L and light-oil >= 5000)
+
+output H, L

@@ -1,0 +1,7 @@
+-- Chest nearly full: W = 1 and a warning above 90% of 48 slots. Red input: the chest.
+input chest = red_in
+const slots = 48
+
+let full = sum(stacks(chest)) > 0.9 * slots
+out #W = 1 when full
+warn "Chest over 90% full" when full

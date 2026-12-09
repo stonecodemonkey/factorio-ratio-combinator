@@ -1,0 +1,20 @@
+-- Train limit for an iron plate unloading station: lets in only as many
+-- trains as the chests have free space for, at most max_trains, never below 0.
+-- Red input: all the station's chests, Read contents.
+-- Output #L: to the train stop, with "Set trains limit" on (signal L).
+input chests = red_in
+
+const item       = #iron-plate
+const capacity   = 48k     -- plates all the station's chests hold together
+const train_load = 4k      -- plates one train brings
+const max_trains = 2       -- most trains to let in at once
+
+let have   = chests[item]
+let free   = capacity - have
+let trains = floor(free / train_load)
+
+out #L = clamp(trains, 0, max_trains)
+
+show "Plates in chests" have
+show "Free space" free
+show "Trains that fit" trains

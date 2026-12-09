@@ -1,0 +1,19 @@
+-- Chest nearly full: warns and sends W = 1 when more than 90% of the
+-- chest's slots are in use, counting each item's slots by its stack size.
+-- Red input:  the steel chest, set to Read contents.
+-- Output:     W = 1 while nearly full; set the feeding inserter's
+--             enable condition to W = 0.
+
+input chest = red_in
+
+const slots     = 48       -- steel chest size
+const threshold = 0.9      -- warn above this share of slots used
+
+let taken = sum(stacks(chest where sig.kind == item))
+let full  = taken > slots * threshold
+
+out #W = 1 when full
+warn "Chest over 90% full" when full
+
+show "Slots used" taken
+show "Slots free" slots - taken

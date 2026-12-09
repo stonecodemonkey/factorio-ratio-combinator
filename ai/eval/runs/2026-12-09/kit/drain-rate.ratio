@@ -1,0 +1,15 @@
+-- Drain rate: how fast electronic circuits leave a chest.
+-- Red input:  the chest, with "Read contents" on.
+-- Output:     R = circuits taken per minute, averaged over the last minute
+--             (positive while the chest drains, negative while it fills).
+
+input chest = red_in
+
+const window = 1min      -- averaging window; longer is steadier but slower to react
+
+let circuits = chest[#electronic-circuit]
+let drain    = -rate(circuits, window)    -- rate() rises when stock grows, so flip it
+
+out #R = drain in /min
+show "Circuits in chest" circuits
+show "Drain, per min" drain in /min

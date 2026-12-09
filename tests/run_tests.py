@@ -54,12 +54,31 @@ def check_docs(lua) -> int:
     return failed
 
 
+def check_ai_answers(lua) -> int:
+    """The AI request set's reference answers must pass its behaviour tests (ai/eval/)."""
+    ev = ROOT / "ai" / "eval"
+    lua.execute(f'package.path = "{(ev / "?.lua").as_posix()};" .. package.path')
+    beh = lua.execute('return require("behaviour")')
+    failed = 0
+    reqs = json.loads((ev / "requests.json").read_text(encoding="utf-8"))
+    for r in reqs:
+        src = (ev / "answers" / r["file"]).read_text(encoding="utf-8")
+        res = beh.evaluate(r["id"], src, r.get("board", False))
+        ok, msg = res if isinstance(res, tuple) else (res, None)
+        if not ok:
+            failed += 1
+            print(f"FAIL  ai/eval/answers/{r['file']}: {msg}")
+    print(f"{len(reqs)} AI eval answers, {failed} failing")
+    return failed
+
+
 def main() -> int:
     lua = lua52.LuaRuntime(unpack_returned_tuples=True)
     path = ";".join(str(p / "?.lua").replace("\\", "/") for p in (MOD, TESTS))
     lua.execute(f'package.path = "{path};" .. package.path')
     failed = lua.execute('return require("test_compiler")')
     failed += check_docs(lua)
+    failed += check_ai_answers(lua)
     # ai/ is generated from ai/language.md, builtins.lua and library.lua: it must be current.
     failed += subprocess.run([sys.executable, str(ROOT / "tools" / "build_ai_reference.py"), "--check"]).returncode
     return 1 if failed else 0

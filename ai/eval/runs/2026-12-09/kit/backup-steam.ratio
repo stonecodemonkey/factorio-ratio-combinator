@@ -1,0 +1,15 @@
+-- Backup steam: run the steam engines when the accumulators run low.
+-- On below 20% charge, stay on until 90%, then off until below 20% again.
+-- Red input: an accumulator, "Read charge" (sends #A, percent).
+-- Output: #A = 1 while the engines should run. Power switch: "A > 0".
+input acc = red_in
+
+const low  = 20    -- turn the engines on below this charge, %
+const high = 90    -- turn them off at or above this charge, %
+
+let charge = acc[#A]
+let steam  = latch(on: charge < low, off: charge >= high)
+
+out #A = 1 when steam
+show "Charge, %" charge
+show "Steam on" steam

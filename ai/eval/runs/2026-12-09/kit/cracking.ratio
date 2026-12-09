@@ -1,0 +1,22 @@
+-- Cracking: turns heavy and light oil cracking on when a tank fills past
+-- on_level and keeps it on until the tank drains below off_level.
+-- Red input: the heavy oil, light oil and petroleum gas tanks, read contents.
+-- Output #H: 1 to crack heavy oil. Pump into the heavy cracking plants: "H > 0".
+-- Output #L: 1 to crack light oil. Pump into the light cracking plants: "L > 0".
+input tanks = red_in
+
+const on_level  = 20k    -- start cracking above this much oil
+const off_level = 5k     -- stop cracking below this much oil
+
+let heavy = tanks[#fluid:heavy-oil]
+let light = tanks[#fluid:light-oil]
+
+let crack_heavy = latch(on: heavy > on_level, off: heavy < off_level)
+let crack_light = latch(on: light > on_level, off: light < off_level)
+
+out #H = 1 when crack_heavy
+out #L = 1 when crack_light
+
+show "Heavy oil" heavy
+show "Light oil" light
+show "Petroleum gas" tanks[#fluid:petroleum-gas]

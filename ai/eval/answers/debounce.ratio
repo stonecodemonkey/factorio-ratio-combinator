@@ -1,0 +1,5 @@
+-- Debounce: D = 1 once A has been on for 5 s without a break; off as soon as A is 0.
+input c = red_in
+const settle = 5s
+
+out #D = 1 when held(c[#A] > 0, settle)

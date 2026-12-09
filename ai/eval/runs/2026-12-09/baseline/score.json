@@ -1,0 +1,137 @@
+[
+  {
+    "id": "backup-steam",
+    "exists": false,
+    "compiles": false,
+    "behaves": false,
+    "lines": null,
+    "answer_lines": 6,
+    "problem": "no file"
+  },
+  {
+    "id": "train-limit",
+    "exists": true,
+    "compiles": false,
+    "behaves": false,
+    "lines": 14,
+    "answer_lines": 5,
+    "problem": "expected a statement (let, const, mem, input, out, show, warn, an update such as x := ..., or a when block) but found '/'"
+  },
+  {
+    "id": "cracking",
+    "exists": true,
+    "compiles": false,
+    "behaves": false,
+    "lines": 11,
+    "answer_lines": 7,
+    "problem": "expected a signal name after '#'"
+  },
+  {
+    "id": "plates-board",
+    "exists": false,
+    "compiles": false,
+    "behaves": false,
+    "lines": null,
+    "answer_lines": 6,
+    "problem": "no file"
+  },
+  {
+    "id": "top-up",
+    "exists": true,
+    "compiles": false,
+    "behaves": false,
+    "lines": 20,
+    "answer_lines": 3,
+    "problem": "does not compile against the mock: line 1, col 18: unexpected character '?'"
+  },
+  {
+    "id": "clock",
+    "exists": false,
+    "compiles": false,
+    "behaves": false,
+    "lines": null,
+    "answer_lines": 1,
+    "problem": "no file"
+  },
+  {
+    "id": "arrivals",
+    "exists": false,
+    "compiles": false,
+    "behaves": false,
+    "lines": null,
+    "answer_lines": 6,
+    "problem": "no file"
+  },
+  {
+    "id": "debounce",
+    "exists": false,
+    "compiles": false,
+    "behaves": false,
+    "lines": null,
+    "answer_lines": 3,
+    "problem": "no file"
+  },
+  {
+    "id": "most-needed",
+    "exists": false,
+    "compiles": false,
+    "behaves": false,
+    "lines": null,
+    "answer_lines": 4,
+    "problem": "no file"
+  },
+  {
+    "id": "legendary-board",
+    "exists": false,
+    "compiles": false,
+    "behaves": false,
+    "lines": null,
+    "answer_lines": 4,
+    "problem": "no file"
+  },
+  {
+    "id": "drain-rate",
+    "exists": true,
+    "compiles": false,
+    "behaves": false,
+    "lines": 30,
+    "answer_lines": 4,
+    "problem": "expected a statement (let, const, mem, input, out, show, warn, an update such as x := ..., or a when block) but found 'SAMPLE_TICKS'"
+  },
+  {
+    "id": "asteroids",
+    "exists": true,
+    "compiles": true,
+    "behaves": true,
+    "lines": 4,
+    "answer_lines": 3,
+    "problem": ""
+  },
+  {
+    "id": "chest-full",
+    "exists": false,
+    "compiles": false,
+    "behaves": false,
+    "lines": null,
+    "answer_lines": 5,
+    "problem": "no file"
+  },
+  {
+    "id": "power-alarm",
+    "exists": true,
+    "compiles": false,
+    "behaves": false,
+    "lines": 14,
+    "answer_lines": 4,
+    "problem": "expected a statement (let, const, mem, input, out, show, warn, an update such as x := ..., or a when block) but found 'local'"
+  },
+  {
+    "id": "toggle",
+    "exists": false,
+    "compiles": false,
+    "behaves": false,
+    "lines": null,
+    "answer_lines": 5,
+    "problem": "no file"
+  }
+]

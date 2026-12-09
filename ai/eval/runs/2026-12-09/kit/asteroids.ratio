@@ -1,0 +1,20 @@
+-- Asteroids: tell the asteroid collectors which chunks to pick up.
+-- Each chunk type is sent as 1 while the hub holds fewer than `cap` of it,
+-- and dropped once the hub has `cap` or more.
+-- Red input: the space platform hub (Read contents).
+-- Output (green): chunk filters. Asteroid collectors: Set filters.
+-- Keep the output off the red wire that reads the hub.
+input hub = red_in
+
+const cap = 500    -- stop collecting a chunk type once the hub holds this many
+
+const chunks = {#metallic-asteroid-chunk: 1, #carbonic-asteroid-chunk: 1,
+                #oxide-asteroid-chunk: 1}
+
+let wanted = chunks where hub[sig] < cap
+out green wanted
+
+show "Metallic in hub" hub[#metallic-asteroid-chunk]
+show "Carbonic in hub" hub[#carbonic-asteroid-chunk]
+show "Oxide in hub" hub[#oxide-asteroid-chunk]
+show "Chunk types collected" count(wanted)

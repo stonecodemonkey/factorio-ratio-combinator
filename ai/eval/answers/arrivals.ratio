@@ -1,0 +1,9 @@
+-- Train arrivals. Red input: train stop, Read stopped train (#T). Green input: R > 0 resets.
+-- Output: C, the count.
+input stop  = red_in
+input reset = green_in
+
+mem was = 0
+let n = if reset[#R] > 0 then 0 else was + (if rose(stop[#T] > 0) then 1 else 0)
+was := n
+out #C = n

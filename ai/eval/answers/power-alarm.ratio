@@ -1,0 +1,6 @@
+-- Low power: below 10% for 30 s. Red input: accumulator charge (#A). Output: X = 1 to a speaker.
+input acc = red_in
+
+let alarm = held(acc[#A] < 10, 30s)
+out #X = 1 when alarm
+alert "Power below 10% for 30 s" when alarm

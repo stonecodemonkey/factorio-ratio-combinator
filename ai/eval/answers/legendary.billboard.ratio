@@ -1,0 +1,6 @@
+-- Legendary stock. Red input: the storage chests.
+input chests = red_in
+
+show "Legendary items" sum(chests where sig.quality == legendary)
+show "[item=speed-module-3,quality=legendary] Speed module 3" chests[#speed-module-3@legendary]
+show "[item=quality-module-3,quality=legendary] Quality module 3" chests[#quality-module-3@legendary]

@@ -1,0 +1,14 @@
+-- Top-up: keeps a mall chest stocked by requesting only what it is missing.
+-- Red input: the mall chest, Read contents.
+-- Green output: target minus contents, for items below target only (positive
+-- amounts). Requester chest: Set requests.
+input chest = red_in
+
+-- How many of each item to keep in the mall chest
+const target = {#inserter: 200, #fast-inserter: 100, #transport-belt: 400}
+
+let missing = target - chest where it > 0
+
+out green missing
+show "Kinds short" count(missing)
+show "Items short" sum(missing)

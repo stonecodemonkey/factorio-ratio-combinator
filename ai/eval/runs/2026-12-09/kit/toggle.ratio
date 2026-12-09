@@ -1,0 +1,17 @@
+-- On/off toggle: each press of the button flips the light.
+-- Green input: a constant combinator sending B = 1 while the button is held.
+-- Output: O = 1 while the light is on, nothing while it is off.
+-- Wire the output to a lamp (or power switch) set to "O > 0".
+
+input button = green_in
+
+mem lit = false                                  -- starts off
+
+let pressed = rose(button[#B] > 0)               -- true for one tick per press
+let on = if pressed then not lit else lit        -- the new state, this tick
+lit := on
+
+out #O = 1 when on
+
+show "Light on" on
+show "Button held" button[#B] > 0

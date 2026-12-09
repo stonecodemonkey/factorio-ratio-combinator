@@ -1,0 +1,8 @@
+-- Plates on the main bus. Red input: the bus chests, read contents.
+input chests = red_in
+const low_iron = 1k
+
+show "[item=iron-plate] Iron plates" chests[#iron-plate]
+show "[item=copper-plate] Copper plates" chests[#copper-plate]
+show "[item=steel-plate] Steel plates" chests[#steel-plate]
+alert "Iron is low" when chests[#iron-plate] < low_iron

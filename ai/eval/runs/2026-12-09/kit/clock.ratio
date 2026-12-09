@@ -1,0 +1,10 @@
+-- Clock: sends P = 1 for exactly one tick every 30 seconds, nothing in between.
+-- Inputs: none. Leave both input wires unconnected.
+-- Output: P = 1 on both wires for one tick; wire it to whatever you want to trigger.
+
+const period = 30s    -- time between pulses
+
+let tock = pulse(period)
+
+out #P = 1 when tock
+show "Next pulse in, s" (period - since(tock)) in s

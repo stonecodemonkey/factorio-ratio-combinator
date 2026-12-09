@@ -1,0 +1,5 @@
+input hub = red_in
+
+out #metallic-asteroid-chunk = hub[#metallic-asteroid-chunk] < 500
+out #carbonic-asteroid-chunk = hub[#carbonic-asteroid-chunk] < 500
+out #oxide-asteroid-chunk = hub[#oxide-asteroid-chunk] < 500

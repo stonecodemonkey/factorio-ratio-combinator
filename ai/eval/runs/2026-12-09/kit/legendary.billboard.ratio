@@ -1,0 +1,11 @@
+-- Legendary stock board.
+-- Red input: storage chests set to "Read contents" (wire them together).
+-- Shows the total number of legendary items, then legendary speed and quality module 3.
+
+input chest = red_in
+
+let legendary_items = chest where sig.kind == item and sig.quality == legendary
+
+show "[quality=legendary] Legendary items" sum(legendary_items)
+show "[item=speed-module-3,quality=legendary] Speed module 3" chest[#speed-module-3@legendary]
+show "[item=quality-module-3,quality=legendary] Quality module 3" chest[#quality-module-3@legendary]

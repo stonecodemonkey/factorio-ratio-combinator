@@ -1,0 +1,79 @@
+[
+  {
+    "id": "backup-steam",
+    "file": "backup-steam.ratio",
+    "request": "I want a Ratio combinator script for backup steam power. The red wire comes from an accumulator set to read charge (signal A, in percent). Send A = 1 to a power switch that turns my steam engines on. Turn them on when the charge drops below 20% and keep them on until it reaches 90%, then off until it falls below 20% again. Save it as backup-steam.ratio."
+  },
+  {
+    "id": "train-limit",
+    "file": "train-limit.ratio",
+    "request": "Write a Ratio script for an iron plate unloading station. The red wire reads all the station's chests (read contents). The chests hold 48,000 plates in total and one train brings 4,000 plates. Send L to the train stop as its train limit: the number of trains whose cargo fits in the free space, at most 2, never negative. Save it as train-limit.ratio."
+  },
+  {
+    "id": "cracking",
+    "file": "cracking.ratio",
+    "request": "Ratio script for oil cracking. My storage tanks are on the red wire, so it carries heavy oil, light oil and petroleum gas. Send H = 1 to the pump feeding heavy oil cracking when heavy oil goes above 20k, and keep it on until heavy oil drops below 5k. Same for light oil cracking with L = 1: on above 20k light oil, off below 5k. Save it as cracking.ratio."
+  },
+  {
+    "id": "plates-board",
+    "file": "plates.billboard.ratio",
+    "board": true,
+    "request": "I have a Ratio billboard wired (red wire) to my main bus chests, reading contents. Show my iron plates, copper plates and steel plates, each on its own line with the item's icon, and an alert saying iron is low when there are fewer than 1,000 iron plates. Save it as plates.billboard.ratio."
+  },
+  {
+    "id": "top-up",
+    "file": "top-up.ratio",
+    "request": "Write a Ratio script to top up a mall chest. The red wire reads the chest's contents. I want to keep 200 inserters, 100 fast inserters and 400 transport belts in it. Send only what's missing, as positive amounts, on the green output wire to a requester chest. Nothing for items that are at or above their target. Save it as top-up.ratio."
+  },
+  {
+    "id": "clock",
+    "file": "clock.ratio",
+    "request": "I need a Ratio script that sends P = 1 for exactly one tick every 30 seconds, nothing in between. No inputs. Save it as clock.ratio."
+  },
+  {
+    "id": "arrivals",
+    "file": "arrivals.ratio",
+    "request": "Ratio script to count trains arriving at a station. The red wire comes from the train stop with Read stopped train on (signal T is the train's ID while one is stopped, 0 when empty). Count each arrival and send the count as C. When a green wire signal R is above 0, reset the count to 0. Save it as arrivals.ratio."
+  },
+  {
+    "id": "debounce",
+    "file": "debounce.ratio",
+    "request": "Write a Ratio script that cleans up a flickery signal. Red wire signal A is above 0 when my condition is met. Send D = 1 only once A has been above 0 for 5 seconds without a break, and stop sending it as soon as A goes back to 0. Save it as debounce.ratio."
+  },
+  {
+    "id": "most-needed",
+    "file": "most-needed.ratio",
+    "request": "Ratio script for a smart assembler. The red wire reads a chest. Targets: 400 iron plates, 400 copper plates, 100 steel plates. Output a single signal with value 1: the item that is furthest below its target as a fraction of that target (so 100 of 400 is 75% short). Nothing at all when everything is at or above target. Save it as most-needed.ratio."
+  },
+  {
+    "id": "legendary-board",
+    "file": "legendary.billboard.ratio",
+    "board": true,
+    "request": "Make a billboard program. Red wire reads my storage chests. Show how many legendary items I have in total, then the number of legendary speed module 3 and legendary quality module 3 on their own lines. Save it as legendary.billboard.ratio."
+  },
+  {
+    "id": "drain-rate",
+    "file": "drain-rate.ratio",
+    "request": "Ratio script: the red wire reads a chest of electronic circuits that my factory takes from. Send R = how many circuits per minute are being taken out, averaged over the last minute, as a positive number when the chest is draining. Also show it in the combinator. Save it as drain-rate.ratio."
+  },
+  {
+    "id": "asteroids",
+    "file": "asteroids.ratio",
+    "request": "Space platform: write a Ratio script for my asteroid collectors. The red wire reads the hub's contents. For each of metallic, carbonic and oxide asteroid chunks, send that chunk's signal = 1 (to set the collector filters) while the hub has fewer than 500 of it, and drop it once there are 500 or more. Save it as asteroids.ratio."
+  },
+  {
+    "id": "chest-full",
+    "file": "chest-full.ratio",
+    "request": "Ratio script: the red wire reads a steel chest (48 slots) holding iron plates and other stuff. Warn when more than 90% of its slots are used, counting slots by stack size, and also send W = 1 at the same time so I can stop the inserter feeding it. Save it as chest-full.ratio."
+  },
+  {
+    "id": "power-alarm",
+    "file": "power-alarm.ratio",
+    "request": "I want an alarm for low power. Red wire: an accumulator reading charge as A (percent). If the charge has stayed below 10% for 30 seconds straight, show an alert in the combinator and send X = 1 to a speaker. Turn it off as soon as the charge is back at 10% or more. Save it as power-alarm.ratio."
+  },
+  {
+    "id": "toggle",
+    "file": "toggle.ratio",
+    "request": "Ratio script for an on/off button. A constant combinator on the green wire sends B = 1 while I hold the button (I switch it on and off by hand). Each press should flip a light: send O = 1 while it's on, nothing while it's off. It starts off. Save it as toggle.ratio."
+  }
+]

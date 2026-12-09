@@ -1,0 +1,16 @@
+-- Plates billboard: shows iron, copper and steel plates on the main bus,
+-- and alerts when iron plates run low.
+-- Red input: the main bus chests, set to Read contents.
+-- (A billboard has no outputs.)
+
+input bus = red_in
+
+const iron_low = 1000          -- alert below this many iron plates
+
+let iron = bus[#iron-plate]
+
+alert "Iron is low" when iron < iron_low
+
+show "[item=iron-plate] Iron plates" iron
+show "[item=copper-plate] Copper plates" bus[#copper-plate]
+show "[item=steel-plate] Steel plates" bus[#steel-plate]

@@ -1,0 +1,31 @@
+-- power-alarm.ratio
+-- Low-power alarm for a Ratio combinator.
+--
+-- Input  (red wire): A = accumulator charge in percent (0..100).
+-- Output:            X = 1 to the speaker while the alarm is active.
+--
+-- The alarm turns on once charge has been below 10% for 30 seconds straight
+-- (1800 ticks at 60 UPS), and turns off on the first tick charge is >= 10%.
+-- Any reading at or above 10% resets the 30 s countdown.
+--
+-- NOTE: the API names used here (red.A, out.X, var, alert) are assumptions;
+-- adjust them if your Ratio version spells them differently.
+
+local THRESHOLD   = 10      -- percent
+local HOLD_TICKS  = 30 * 60 -- 30 seconds
+
+local charge = red.A or 0   -- an absent signal reads as 0 (empty accumulator)
+
+if charge < THRESHOLD then
+  -- Count consecutive low ticks; cap the counter so it never overflows.
+  var.low_ticks = math.min((var.low_ticks or 0) + 1, HOLD_TICKS)
+else
+  var.low_ticks = 0
+end
+
+if var.low_ticks >= HOLD_TICKS then
+  out.X = 1
+  alert("Low power: accumulator charge " .. charge .. "% (below " .. THRESHOLD .. "% for 30 s)")
+else
+  out.X = nil  -- no output signal, speaker goes quiet
+end

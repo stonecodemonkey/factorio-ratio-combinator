@@ -1,0 +1,18 @@
+-- Debounce: sends D = 1 once A has been above 0 for a full 5 s without a break,
+-- and drops D the moment A goes back to 0 (any break restarts the 5 s).
+-- Red input:  the flickery signal A (above 0 when the condition is met).
+-- Output:     D = 1 while the condition has been steady; drive e.g. a power switch,
+--             pump or inserter set to "D > 0".
+
+input sensor = red_in
+
+const settle = 5s            -- how long A must stay above 0 without a break
+
+let on     = sensor[#A] > 0
+let steady = held(on, settle)
+
+out #D = 1 when steady
+
+show "A now" sensor[#A]
+show "Steady (D)" steady
+show "A on for, s" since(not on) in s   -- the current unbroken run (0 while A is 0)

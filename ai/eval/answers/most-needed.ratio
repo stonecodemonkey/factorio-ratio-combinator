@@ -1,0 +1,6 @@
+-- Most needed item, by fraction of its target. Red input: the chest.
+input chest = red_in
+const target = {#iron-plate: 400, #copper-plate: 400, #steel-plate: 100}
+
+let short = (target - chest where it > 0) / target
+out {argmax(short): 1} when count(short) > 0

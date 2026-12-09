@@ -1,0 +1,6 @@
+-- Circuits taken per minute, averaged over a minute. Red input: the chest.
+input chest = red_in
+
+let taken = -rate(chest[#electronic-circuit], 1min) in /min
+out #R = taken
+show "Circuits taken, per min" taken

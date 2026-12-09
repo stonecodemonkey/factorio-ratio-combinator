@@ -1,0 +1,9 @@
+-- Backup steam: on below 20% charge, off at 90%.
+-- Red input: accumulator, read charge (#A). Output: A = 1 to the power switch, "A > 0".
+input acc = red_in
+const low  = 20
+const high = 90
+
+let on = latch(on: acc[#A] < low, off: acc[#A] >= high)
+out #A = 1 when on
+show "Charge, %" acc[#A]
