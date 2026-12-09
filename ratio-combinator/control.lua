@@ -9,6 +9,7 @@ local resolver = require("ratio/resolver")
 local gui = require("ratio/gui")
 local display = require("ratio/display")
 local trains = require("ratio/trains")
+local undo = require("ratio/undo")
 -- Development tools: the test commands and their tick hooks. A release zip
 -- replaces ratio/devtools.lua with a stub that returns an empty table
 -- (tools/package.py), so the hooks are missing and devtools becomes nil.
@@ -96,6 +97,17 @@ local function remove(unit)
   program.forget(unit)
 end
 
+-- Undo keeps the program (ratio/undo.lua).
+script.on_event(defines.events.on_player_mined_entity, function(e)
+  safe_call(undo.on_removed, e.player_index, e.entity)
+end)
+script.on_event(defines.events.on_marked_for_deconstruction, function(e)
+  if e.player_index then safe_call(undo.on_removed, e.player_index, e.entity) end
+end)
+script.on_event(defines.events.on_undo_applied, function(e)
+  safe_call(undo.on_undo_applied, e)
+end)
+
 script.on_event(defines.events.on_object_destroyed, function(e)
   if e.type == defines.target_type.entity then
     remove(e.useful_id)
@@ -143,6 +155,7 @@ script.on_event(defines.events.on_tick, function(e)
     end
   end
   storage.ops_last_tick = total
+  if storage.undo_pending and #storage.undo_pending > 0 then safe_call(undo.tick) end
   if devtools then
     devtools.after_tick(timing, total, program.writes - writes_before, over, program.skipped - skipped_before)
   end

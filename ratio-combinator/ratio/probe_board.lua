@@ -344,6 +344,11 @@ function M.on_event(kind, e)
   end
 end
 
+-- A line in the log from another module (the undo module, through devtools).
+function M.note(message)
+  line("Event, tick ", tostring(game.tick), ": ", message)
+end
+
 -- /ratio-probe board report (milestone B1): every board the mod knows, as the player built,
 -- blueprinted, pasted, mined and undid them by hand. Appends to the report file.
 function M.report(player)

@@ -14,6 +14,12 @@ local probe = require("ratio/probe")
 local probe_space = require("ratio/probe_space")
 local probe_trains = require("ratio/probe_trains")
 local probe_board = require("ratio/probe_board")
+local undo = require("ratio/undo")
+
+-- The undo module reports to the board probe's log while a board probe is on.
+undo.log = function(message)
+  if storage.board_probe then safe_call(probe_board.note, message) end
+end
 local buildtest = require("ratio/buildtest")
 local buildtest_space = require("ratio/buildtest_space")
 local showcase = require("ratio/showcase")
