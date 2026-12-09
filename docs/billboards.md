@@ -98,6 +98,17 @@ show "[fluid=water] Water" chest[#fluid:water]
 
 The tag's name is the item's internal name, the same name you write after `#` in a signal. [Appendix A](appendix-a-signal-names.md) lists every one. The editor shows the tags as text; only the screen draws them.
 
+To draw the quality badge on an icon, add the quality inside the tag, after a comma:
+
+```ratio
+input chest = red_in
+
+show "[item=iron-plate,quality=legendary] Iron plates" chest[#iron-plate@legendary]
+show "[item=steel-plate,quality=epic] Steel" chest[#steel-plate@epic]
+```
+
+The `@legendary` form names a signal in Ratio, but a rich-text tag doesn't understand it: `[item=iron-plate@legendary]` draws no icon.
+
 ## 6. Warnings and alerts
 
 `warn` and `alert` lines go at the top of the screen, above every `show` line, so they're seen first. Warnings are yellow and alerts red:
