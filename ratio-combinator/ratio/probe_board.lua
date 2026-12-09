@@ -22,6 +22,7 @@ local entity = require("ratio/entity")
 local compiler = require("ratio/compiler")
 local resolver = require("ratio/resolver")
 local gui = require("ratio/gui")
+local board = require("ratio/board")
 
 local M = {}
 
@@ -525,6 +526,149 @@ function M.tick()
       f.destroy()
       table.remove(p.frames, i)
     end
+  end
+end
+
+---------------------------------------------------------------------------
+-- /ratio-probe board cost (milestone B4, spec 14.6): 200 medium boards whose values change
+-- every refresh, on a lab surface of their own. A profiler runs only around each board's
+-- screen refresh (board.profiler), so programs are not counted. Ten seconds with the player
+-- near every board, ten seconds 400 tiles away, then the player goes back.
+-- Results: script-output/ratio-board-cost.txt.
+---------------------------------------------------------------------------
+local COST_FILE = "ratio-board-cost.txt"
+local COST_SURFACE = "ratio-board-cost"
+local COST_TICKS = 600
+local COST_PROGRAM = 'mem n = 0\nn += 1\nshow "Cost test"\nshow "Ticks" n\nshow "Twice" n * 2\nshow "[item=iron-plate] Thrice" n * 3\nshow "Four times" n * 4'
+
+local function cost_place(s, force, name, x, y)
+  local e = s.create_entity({ name = name, position = { x, y }, force = force, create_build_effect_smoke = false })
+  if not e then error("could not place " .. name .. " at " .. x .. ", " .. y) end
+  return e
+end
+
+local function cost_copper(a, b)
+  a.get_wire_connector(defines.wire_connector_id.pole_copper, true)
+    .connect_to(b.get_wire_connector(defines.wire_connector_id.pole_copper, true), false)
+end
+
+function M.cost(player)
+  if storage.board_cost then return player.print("[Ratio] A board cost run is already going.") end
+  local force = player.force
+  local tech = force.technologies["ratio-combinator"]
+  if tech and not tech.researched then tech.researched = true end
+  local s = game.surfaces[COST_SURFACE]
+  if s then game.delete_surface(s) end
+  s = game.create_surface(COST_SURFACE)
+  s.peaceful_mode = true
+  s.request_to_generate_chunks({ 0, 0 }, 4)
+  s.force_generate_chunk_requests()
+  local area = { { -70, -40 }, { 70, 45 } }
+  for _, e in pairs(s.find_entities_filtered({ area = area })) do
+    if e.valid and e.type ~= "character" then e.destroy() end
+  end
+  s.destroy_decoratives({ area = area })
+  local tiles = {}
+  for x = area[1][1], area[2][1] - 1 do
+    for y = area[1][2], area[2][2] - 1 do tiles[#tiles + 1] = { name = "lab-dark-1", position = { x, y } } end
+  end
+  s.set_tiles(tiles)
+
+  -- Power: substation rows between the board rows, linked down the middle column.
+  local eei = cost_place(s, force, "electric-energy-interface", 6, 0)
+  eei.electric_buffer_size = 1e12
+  eei.power_production = 1e9
+  local hub
+  for _, y in ipairs({ -20, -10, 0, 10, 20 }) do
+    local prev
+    local xs = (y == -10 or y == 10) and { 3 } or { -51, -33, -15, 3, 21, 39, 57 }
+    for _, x in ipairs(xs) do
+      local sub = cost_place(s, force, "substation", x, y)
+      if prev then cost_copper(prev, sub) end
+      if x == 3 then
+        if hub then cost_copper(hub, sub) end
+        hub = sub
+      end
+      prev = sub
+    end
+  end
+  cost_copper(eei, hub)
+
+  local n = 0
+  for row = 0, 9 do
+    for col = 0, 19 do
+      local e = cost_place(s, force, "ratio-billboard-medium", -56.5 + 6 * col, -22.5 + 5 * row)
+      entity.register(e, COST_PROGRAM)
+      n = n + 1
+    end
+  end
+  storage.board_cost = {
+    player = player.index, tick0 = game.tick, phase = "settle", n = n,
+    back = { surface = player.surface.index, position = player.position },
+    results = {},
+  }
+  pcall(function() player.exit_remote_view() end)
+  player.teleport({ 0, 32 }, s)
+  player.print("[Ratio] Board cost: " .. n .. " boards built on a lab surface. Measuring for about 25 s; stay put.")
+end
+
+local function cost_finish(t, player)
+  local lines = {
+    "Board cost, " .. t.n .. " medium boards, 5 rows each, 4 values changing every refresh.",
+    "Screen refresh only (board.tick on each board's own tick in ten), averaged over " .. COST_TICKS .. " ticks.",
+    "Targets (spec 14.6): near every board 0.2 ms a tick; near none 0.02 ms a tick.",
+  }
+  local parts = { "", table.concat(lines, "\n"), "\n" }
+  for _, r in ipairs(t.results) do
+    parts[#parts + 1] = { "", r.what, ": ", r.profiler, " a tick; rows drawn on board 1: ", tostring(r.rows), "\n" }
+  end
+  helpers.write_file(COST_FILE, parts, false)
+  local back = game.surfaces[t.back.surface]
+  if player and back then player.teleport(t.back.position, back) end
+  local s = game.surfaces[COST_SURFACE]
+  if s then game.delete_surface(s) end
+  storage.board_cost = nil
+  board.profiler = nil
+  if player then player.print("[Ratio] Board cost done: script-output/" .. COST_FILE .. ". You are back where you started.") end
+end
+
+function M.cost_tick()
+  local t = storage.board_cost
+  if not t then return end
+  local player = game.get_player(t.player)
+  local s = game.surfaces[COST_SURFACE]
+  local age = game.tick - t.tick0
+  local function first_rows()
+    local e = s and s.find_entities_filtered({ name = "ratio-billboard-medium", limit = 1 })[1]
+    local rec = e and entity.get(e)
+    return rec and rec.screen and rec.screen.n or 0
+  end
+  local function start(what)
+    t.what, t.started = what, game.tick
+    board.profiler = helpers.create_profiler(true)
+  end
+  local function stop()
+    local p = board.profiler
+    if not p then
+      t.results[#t.results + 1] = { what = t.what, profiler = "lost (the game was saved and loaded)", rows = first_rows() }
+      return
+    end
+    p.stop()
+    p.divide(game.tick - t.started)
+    t.results[#t.results + 1] = { what = t.what, profiler = p, rows = first_rows() }
+    board.profiler = nil
+  end
+  if t.phase == "settle" and age >= 120 then
+    t.phase = "near"
+    start("Player near all " .. t.n .. " boards")
+  elseif t.phase == "near" and game.tick - t.started >= COST_TICKS then
+    stop()
+    if player then player.teleport({ 0, 432 }, s) end
+    t.phase = "far"
+    start("Player 400 tiles away")
+  elseif t.phase == "far" and game.tick - t.started >= COST_TICKS then
+    stop()
+    cost_finish(t, player)
   end
 end
 

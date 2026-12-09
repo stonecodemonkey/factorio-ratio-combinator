@@ -56,6 +56,7 @@ function M.after_tick(timing, total, writes, over, skipped)
   if storage.space_probe then safe_call(probe_space.tick) end
   if storage.train_probe then safe_call(probe_trains.tick) end
   if storage.board_probe then safe_call(probe_board.tick) end
+  if storage.board_cost then safe_call(probe_board.cost_tick) end
   if storage.railnet and storage.railnet.measure then safe_call(railnet.tick) end
   if storage.space_test and storage.space_test.trip then safe_call(buildtest_space.tick) end
 end
@@ -106,8 +107,8 @@ commands.add_command("ratio-probe", "Writes the game data Ratio reads (quality r
     if not ok then player.print("[Ratio] Train probe failed: " .. tostring(err)) end
     return
   end
-  if cmd.parameter == "board" or cmd.parameter == "board clear" or cmd.parameter == "board report" or cmd.parameter == "board b1" or cmd.parameter == "board b2" then
-    local f = ({ board = probe_board.start, ["board clear"] = probe_board.clear, ["board report"] = probe_board.report, ["board b1"] = probe_board.b1, ["board b2"] = probe_board.b2 })[cmd.parameter]
+  if cmd.parameter == "board" or cmd.parameter == "board clear" or cmd.parameter == "board report" or cmd.parameter == "board b1" or cmd.parameter == "board b2" or cmd.parameter == "board cost" then
+    local f = ({ board = probe_board.start, ["board clear"] = probe_board.clear, ["board report"] = probe_board.report, ["board b1"] = probe_board.b1, ["board b2"] = probe_board.b2, ["board cost"] = probe_board.cost })[cmd.parameter]
     local ok, err = safe_call(f, player, give_kit_for_probe)
     if not ok then player.print("[Ratio] Board probe failed: " .. tostring(err)) end
     return

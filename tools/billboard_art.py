@@ -1,4 +1,4 @@
-"""Placeholder art for the Ratio billboard (spec section 14.7), until final art replaces it.
+"""Art for the Ratio billboard (spec section 14.7): the release art, by the user's decision (Dec 9, 2026).
 
     python tools/billboard_art.py
 

@@ -135,8 +135,7 @@ end
 
 -- Called every tick for each board, after its program ran. Refreshes on the board's own
 -- tick in ten, and only while a player is near.
-function M.tick(rec, unit, tick)
-  if (tick - unit) % M.PERIOD ~= 0 then return end
+local function refresh(rec, tick)
   local host = rec.entity
   -- No power: the screen goes dark and its rows are hidden (spec 14.4).
   local powered = host.status ~= defines.entity_status.no_power
@@ -145,6 +144,17 @@ function M.tick(rec, unit, tick)
   if not is_near(host, tick) and rec.screen then return end
   M.draw(rec)
   set_visible(rec.screen, true)
+end
+
+-- A LuaProfiler the cost probe sets (/ratio-probe board cost); nil otherwise.
+M.profiler = nil
+
+function M.tick(rec, unit, tick)
+  if (tick - unit) % M.PERIOD ~= 0 then return end
+  local prof = M.profiler
+  if prof then prof.restart() end
+  refresh(rec, tick)
+  if prof then prof.stop() end
 end
 
 return M
