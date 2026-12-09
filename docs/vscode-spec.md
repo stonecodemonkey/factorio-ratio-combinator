@@ -39,7 +39,7 @@ A TextMate grammar, `vscode/syntaxes/ratio.tmLanguage.json`, and a language conf
 | Constant | `constant.language` | `true false none` |
 | Wire | `variable.language` | `red green red_in green_in both_in it sig` |
 | Quality | `support.constant.quality` | `normal uncommon rare epic legendary` |
-| Signal | `entity.name.signal`, quality part separately | `#iron-plate`, `#fluid:water`, `#iron-plate@legendary`, `#A` |
+| Signal | `entity.name.type.signal` (themes colour `entity.name.type`; V1 found `entity.name.signal` left plain), quality part separately | `#iron-plate`, `#fluid:water`, `#iron-plate@legendary`, `#A` |
 | Number with suffix | `constant.numeric` | `2k`, `10s`, `1.5min`, `15/s`, `1_000` |
 | Built-in function or global | `support.function`, `support.variable` | `latch`, `pulse`, `logistics`, `trains` |
 | Operator | `keyword.operator` | `== != <= >= := += -= + - * / % ^` |

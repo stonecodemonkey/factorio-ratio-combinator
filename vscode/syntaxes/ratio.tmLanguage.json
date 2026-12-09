@@ -56,7 +56,7 @@
       "match": "(#)(?:(item|fluid|virtual|recipe|entity|location|asteroid|quality)(:))?([\\w][\\w-]*)(?:(@)([\\w][\\w-]*))?",
       "captures": {
         "1": {
-          "name": "punctuation.definition.signal.ratio"
+          "name": "entity.name.type.signal.ratio punctuation.definition.signal.ratio"
         },
         "2": {
           "name": "storage.modifier.signal-kind.ratio"
@@ -65,7 +65,7 @@
           "name": "punctuation.separator.signal-kind.ratio"
         },
         "4": {
-          "name": "entity.name.signal.ratio"
+          "name": "entity.name.type.signal.ratio"
         },
         "5": {
           "name": "punctuation.separator.quality.ratio"

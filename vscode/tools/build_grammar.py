@@ -82,10 +82,10 @@ grammar = {
         "signal": {
             "match": r"(#)(?:(item|fluid|virtual|recipe|entity|location|asteroid|quality)(:))?([\w][\w-]*)(?:(@)([\w][\w-]*))?",
             "captures": {
-                "1": {"name": "punctuation.definition.signal.ratio"},
+                "1": {"name": "entity.name.type.signal.ratio punctuation.definition.signal.ratio"},
                 "2": {"name": "storage.modifier.signal-kind.ratio"},
                 "3": {"name": "punctuation.separator.signal-kind.ratio"},
-                "4": {"name": "entity.name.signal.ratio"},
+                "4": {"name": "entity.name.type.signal.ratio"},
                 "5": {"name": "punctuation.separator.quality.ratio"},
                 "6": {"name": "support.constant.quality.ratio"},
             },

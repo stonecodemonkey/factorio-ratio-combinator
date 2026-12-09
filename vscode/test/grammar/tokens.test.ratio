@@ -5,12 +5,12 @@ input chest = red_in
 --          ^ keyword.operator.assignment.ratio
 const target = {#iron-plate: 2k, #fluid:water: 1.5M, #A: 10}
 --              ^ punctuation.definition.signal.ratio
---               ^^^^^^^^^^ entity.name.signal.ratio
+--               ^^^^^^^^^^ entity.name.type.signal.ratio
 --                           ^^ constant.numeric.ratio
 --                                ^^^^^ storage.modifier.signal-kind.ratio
---                                      ^^^^^ entity.name.signal.ratio
+--                                      ^^^^^ entity.name.type.signal.ratio
 --                                             ^^^^ constant.numeric.ratio
---                                                    ^ entity.name.signal.ratio
+--                                                    ^ entity.name.type.signal.ratio
 let best = chest[#iron-plate@legendary] + 1_000
 --                          ^ punctuation.separator.quality.ratio
 --                           ^^^^^^^^^ support.constant.quality.ratio
