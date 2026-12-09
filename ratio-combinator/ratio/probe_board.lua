@@ -348,6 +348,15 @@ function M.report(player)
       line("  wires: red ", signals_text(e.get_signals(W.circuit_red)), ", green ", signals_text(e.get_signals(W.circuit_green)))
     end
   end
+  -- Every Ratio building on the map, registered or not, and the combinators' programs.
+  line("")
+  for _, s in pairs(game.surfaces) do
+    for _, e in pairs(s.find_entities_filtered({ name = { entity.HOST, "ratio-billboard-medium", "ratio-billboard-large", "ratio-billboard-xl" } })) do
+      local rec = storage.combinators[e.unit_number]
+      line("On the map: ", e.name, " #", tostring(e.unit_number), string.format(" [gps=%.1f,%.1f,%s]", e.position.x, e.position.y, s.name),
+        rec and (" registered, source " .. serpent.line(rec.source)) or " NOT registered")
+    end
+  end
   local ghosts = 0
   for _, s in pairs(game.surfaces) do
     for _, g in pairs(s.find_entities_filtered({ type = "entity-ghost" })) do
