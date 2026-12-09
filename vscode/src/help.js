@@ -26,7 +26,8 @@ const DECL = /^\s*(input|const|let|mem)\s+([A-Za-z_]\w*)/;
  * @param {vscode.ExtensionContext} context
  * @param {ReturnType<typeof import("./compile").createCompiler>} compiler
  */
-function registerHelp(context, compiler) {
+function registerHelp(context, compiler, icons) {
+  const iconsOn = () => vscode.workspace.getConfiguration("ratio").get("icons", "inline") !== "off";
   const root = context.extensionPath;
   const names = JSON.parse(fs.readFileSync(path.join(root, "data", "names.json"), "utf8"));
   const { current, list: builtins } = compiler.catalogue();
@@ -93,6 +94,7 @@ function registerHelp(context, compiler) {
     const [type, name, quality] = r.key.split("/");
     const kind = { "space-location": "location", "asteroid-chunk": "asteroid" }[type] || type;
     const english = names[`${kind}/${name}`];
+    if (icons && iconsOn()) md.appendMarkdown(icons.markdown(kind, name, quality));
     md.appendMarkdown(`**${english || name}**${quality !== "normal" ? ` (${quality})` : ""}\n\n`);
     md.appendMarkdown(`${kind} \`${name}\``);
     if (kind === "item") {
@@ -181,6 +183,10 @@ function registerHelp(context, compiler) {
     c.filterText = text + " " + (s.english || "");
     c.insertText = text;
     c.sortText = (s.english ? "1" : "2") + text;
+    if (icons && iconsOn()) {
+      const pic = icons.markdown(s.kind, s.name, "normal");
+      if (pic) c.documentation = new vscode.MarkdownString(pic + `**${s.english || s.name}**`);
+    }
     return c;
   }
 

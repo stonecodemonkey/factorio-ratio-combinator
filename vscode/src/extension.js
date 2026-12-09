@@ -5,6 +5,7 @@ const fs = require("fs");
 const path = require("path");
 const { createCompiler, tokenEnd } = require("./compile");
 const { registerHelp } = require("./help");
+const { createIcons, registerIcons } = require("./icons");
 
 const DELAY = 300; // ms after the last keystroke (spec 4.1)
 const FENCE = /^```ratio[ \t]*\r?\n([\s\S]*?)^```/gm;
@@ -29,7 +30,9 @@ function activate(context) {
     return;
   }
   try {
-    registerHelp(context, compiler);
+    const icons = createIcons(root);
+    registerHelp(context, compiler, icons);
+    registerIcons(context, compiler, icons);
   } catch (e) {
     vscode.window.showErrorMessage(String(e && e.message ? e.message : e));
   }
