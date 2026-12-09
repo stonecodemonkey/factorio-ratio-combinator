@@ -1811,6 +1811,15 @@ The text cost changes 14.6: setting a row's text costs about 9 µs. Two rules ar
 | Undo | Ctrl+Z after mining rebuilt the ghost with no tags, so the program was lost, for combinators too (an old Ratio bug). Fixed by `ratio/undo.lua`: the removal's undo action is tagged with the program and `on_undo_applied` puts it into the ghost. Checked: an extra-large board (twice) and a combinator came back with their programs. The deconstruction-planner path also checked: removed by robots, then Ctrl+Z, came back with its program |
 | Boards at run time | Every board reports `working`, the lamp switch off, no helpers; a wired board reads its signals |
 
+**B2, checked in game Dec 9, 2026** (`/ratio-probe board b2`, then by hand):
+
+| Item | Finding |
+| --- | --- |
+| `out` on a board | The medium board's program reports "line 3, col 1: A billboard has no output wires. …" in the editor, with status `error`; the same program runs on the combinator |
+| Paste | The combinator's `out` program pasted onto the large board gives the same error; a board's program pasted onto the combinator runs |
+| Editor | Titled "Ratio billboard #N"; the footer says the board sends no signals instead of counting outputs |
+| Stale rows | A board whose new program fails keeps the `rec.shows` of its last good run (the large board still held "No out here"). The B3 screen must show the error, not those rows |
+
 The art test (Dec 9, 2026, the throwaway mod `_research/billboard-lab`) established:
 - `rendering.draw_text` with `use_rich_text` draws item icons inline.
 - Rendered text is darkened at night like the world. A `draw_as_light` layer under the screen keeps it bright; a `draw_light` was too faint.
