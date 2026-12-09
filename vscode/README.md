@@ -28,6 +28,8 @@ node bin/ratio-check.js --builtin latch            a built-in's form, descriptio
 
 It exits 0 with no errors and 1 with errors, so a script or an AI can tell whether to fix and run it again.
 
+To run it as plain `ratio-check` from any folder, which the AI instructions in `../ai/` expect, run `npm link` in this folder once. `npm unlink -g ratio-vscode` removes it again.
+
 ## Settings
 
 | Setting | Default | |
