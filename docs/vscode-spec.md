@@ -63,7 +63,7 @@ A TextMate grammar, `vscode/syntaxes/ratio.tmLanguage.json`, and a language conf
 
 ### 4.2 What it reports
 
-- **The error:** `compile` stops at the first error and returns `{ line, col, msg }`. It's shown as a red underline from that column to the end of the token, with the message in the Problems panel. One error at a time, as in the game.
+- **The errors:** `compile` stops at the first error and returns `{ line, col, msg }`, as in the game. To show more (the user's request after V2, Dec 9, 2026), `src/host.lua` blanks the line with the error and compiles again, up to 20 times, so each later error is the one the game would give once the earlier ones are fixed. The first is always exactly the game's. Knock-on errors from blanking are left out: a line that opens a block takes its indented body with it, and "unknown name 'x'" is dropped when `x` was declared on a blanked line. Each is a red underline from its column to the end of the token, with the message in the Problems panel.
 - **The warnings:** today `compile` returns them already formatted as text. An additive change to `compiler.lua` also returns them as `{ line, col, msg }` (`warning_list`), so they can be underlined in yellow. Nothing the game shows changes.
 - **Internal errors** (line 0) go on line 1 with the message, so a compiler bug is visible, not silent.
 - **Where nothing can be pointed at** (a bad indent, the end of a line), the underline covers the line's text.

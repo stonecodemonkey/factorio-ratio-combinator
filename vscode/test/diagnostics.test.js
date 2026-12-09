@@ -21,6 +21,20 @@ const cases = [
   ["warning", "input c = red_in\nevery 1s:\n    show \"r\" rose(c[#A] > 0)\n", false,
     [["warning", 2, 13, "'rose' inside an every block only looks once per sample, so changes between samples are missed"]]],
   ["non-ASCII before the error", "show \"Größe…\" c[#A]\n", false, [["error", 0, 14, "unknown name 'c'"]]],
+  // More than one error (spec 4.2): the user's sample with three mistakes.
+  ["three errors", "input c = red_in\nshow \"a\" c[#iron-plat@legendary]\n    show \"b\" sum(c)\nout #A = 1\n", true, [
+    ["error", 1, 11, "unknown signal '#iron-plat'"],
+    ["error", 2, 0, "unexpected indentation: only lines inside a 'when ...:' or 'every ...:' block are indented"],
+    ["error", 3, 0, "A billboard has no output wires. Remove the out line, or use a Ratio combinator to send signals."],
+  ]],
+  ["no knock-on unknown name", "input c = red_in\nlet x = c[#nope]\nshow \"x\" x\nshow \"y\" c[#also-nope]\n", false, [
+    ["error", 1, 10, "unknown signal '#nope'"],
+    ["error", 3, 11, "unknown signal '#also-nope'"],
+  ]],
+  ["a bad block header takes its body", "input c = red_in\nevery 1q:\n    show \"a\" c[#A]\nshow \"b\" c[#bad]\n", false, [
+    ["error", 1, 7, "unknown number suffix 'q' (use k, M or G for size, or t, s, min or h for time)"],
+    ["error", 3, 11, "unknown signal '#bad'"],
+  ]],
 ];
 
 let failed = 0;
