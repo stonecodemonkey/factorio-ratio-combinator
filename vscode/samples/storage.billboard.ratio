@@ -1,0 +1,23 @@
+-- Storage totals: a billboard program (no out lines; a board only displays).
+-- Wire every chest together with red wire, and one more red wire to the board.
+-- The wire adds the chests up, so each value is the total across all of them.
+-- 10 lines plus 2 alerts: an extra-large board (12 rows) shows them all.
+input c = red_in
+
+const low = 200
+
+alert "No iron at all" when c[#iron-plate] == 0
+warn "Steel low" when c[#steel-plate] < low
+
+show "Storage totals"
+show "[item=iron-plate] Iron plates" c[#iron-plate]
+show "[item=copper-plate] Copper plates" c[#copper-plate]
+show "[item=steel-plate] Steel" c[#steel-plate]
+show "[item=electronic-circuit] Green circuits" c[#electronic-circuit]
+show "[fluid=water] Water" c[#fluid:water]
+
+show "Legendary"
+show "[item=iron-plate,quality=legendary] Iron plates" c[#iron-plate@legendary]
+show "[item=quality-module-2,quality=legendary] QM2" c[#quality-module-2@legendary]
+
+show "All items" sum(c)

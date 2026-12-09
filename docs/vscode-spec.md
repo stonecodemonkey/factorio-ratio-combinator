@@ -19,7 +19,7 @@ Decided with the user, Dec 9, 2026:
 | What | How the extension knows |
 | --- | --- |
 | A combinator program | A file ending in `.ratio` |
-| A billboard program | A file ending in `.board.ratio`. It's checked as a billboard (`{ board = true }`), so `out` is an error, as on a board (ratio-spec 14.3) |
+| A billboard program | A file ending in `.billboard.ratio` (the user's choice, Dec 9, 2026; a first-line `-- board` marker was considered and dropped: it would only add the `out` check, which the file name already gives). Sample: `vscode/samples/storage.billboard.ratio`. It's checked as a billboard (`{ board = true }`), so `out` is an error, as on a board (ratio-spec 14.3) |
 | An example in Markdown | A fenced block tagged `ratio` in any `.md` file. Highlighted (section 3) and checked (section 4) |
 
 A Markdown block is checked as a combinator program. The tests already know which docs hold billboard examples (`run_tests.py`); the extension uses the same rule, so blocks in `docs/billboards.md` are checked as boards. The list lives in one place, a small JSON file both read.
@@ -140,7 +140,7 @@ The build is `npm run build`: it runs `tools/build_data.py`, copies the Lua file
 | --- | --- | --- |
 | V0. Probe | fengari running the compiler; the resolver against a `prototypes` table from the game's export; the timing; one inline icon decoration | Every probe item answered in section 10, none against the design |
 | V1. Highlighting | The grammar, the language configuration, the Markdown injection, the word-list build; a local `.vsix` | The user installs it and the library scripts and the manual read correctly highlighted |
-| V2. Errors | Diagnostics for `.ratio`, `.board.ratio` and Markdown blocks; `warning_list` in `compiler.lua` | The compile-parity test passes; a typo, a bad indent and an `out` on a board are underlined with the game's messages |
+| V2. Errors | Diagnostics for `.ratio`, `.billboard.ratio` and Markdown blocks; `warning_list` in `compiler.lua` | The compile-parity test passes; a typo, a bad indent and an `out` on a board are underlined with the game's messages |
 | V3. Help | Hover, completion, go to definition, snippets | The user writes a script from scratch in VS Code and pastes it into the game with no errors |
 | V4. Icons | The icon cache, inline icons with quality badges, icons in hovers and completions | Every icon in the library scripts and `docs/billboards.md` shows, with its badge |
 | V5. Use | The user's own use for a while; a README for the extension, with how to install the `.vsix` | The user is happy with it |
@@ -167,4 +167,4 @@ The build is `npm run build`: it runs `tools/build_data.py`, copies the Lua file
 
 ## 11. Open questions
 
-- Whether files should also be able to say they're a billboard program with a first-line comment (`-- board`), for people who don't want to rename files.
+None.
