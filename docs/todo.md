@@ -6,6 +6,8 @@ Everything waiting to be done, in one place. Tick items off by deleting them onc
 
 Fixes already made in the code, waiting for the next release. When a release is prepared, add each to `changelog.txt`, check it in game, and clear this section. Small fixes are made right away and wait here, rather than getting a release of their own.
 
+Both fixes below are in the 1.2.0 changelog (Dec 9, 2026), which ships them with the billboards instead of a 1.1.1. Check them in game with the release zip, then clear this section.
+
 | Fixed | Change | Changelog line | Check in game |
 | --- | --- | --- | --- |
 | Dec 9, 2026, on branch `billboard` (`ratio/undo.lua`) | Undo (Ctrl+Z) after mining or deconstructing a Ratio combinator rebuilt it with an empty program; the program is now kept as an undo tag and put back into the ghost | Ctrl+Z after mining a Ratio combinator brings it back with its program | Mine a programmed combinator, Ctrl+Z, let robots build it: same program. Also with the deconstruction planner |
@@ -13,6 +15,6 @@ Fixes already made in the code, waiting for the next release. When a release is 
 
 ## Features
 
-- **The Ratio billboard (1.2), branch `billboard`:** designed in spec section 14 (Dec 9, 2026); art from `tools/billboard_art.py`. B0 done (probe run Dec 9, 2026; spec 14.9). B1 done (checked in game Dec 9, 2026; spec 14.9). B2 and B3 done (checked in game Dec 9, 2026). Next: B4, cost (`/ratio-probe board cost`), manual and README, then the user's own use. The script's art is the release art (user's decision, Dec 9, 2026).
+- **The Ratio billboard (1.2), branch `billboard`:** designed in spec section 14 (Dec 9, 2026); art from `tools/billboard_art.py`. B0 done (probe run Dec 9, 2026; spec 14.9). B1 done (checked in game Dec 9, 2026; spec 14.9). B2 and B3 done (checked in game Dec 9, 2026). B4: cost measured and accepted (spec 14.6); README section, manual section 10, 1.2.0 changelog and version written; `tools/package.py` builds the zip. Left: the user's own use, a nicer README screenshot if wanted (docs/images/billboard.png is cropped from the B3 scene), then release steps 4 and 5. The script's art is the release art (user's decision, Dec 9, 2026).
 
 Ideas waiting for evidence are in the roadmap, spec section 13.7.

@@ -1,4 +1,17 @@
 ---------------------------------------------------------------------------------------------------
+Version: 1.2.0
+Date: 2026-12-09
+  Major Features:
+    - Ratio billboards: signs in three sizes (5, 7 and 12 rows) that show all of their program's show, alert and warn lines on a screen in the world, readable without alt-mode. Unlocked with the Ratio combinator.
+  Features:
+    - A billboard runs any Ratio program without out. It reads the red and green wires on its frame and uses the same editor, blueprints, copy and paste and undo as the combinator. Settings paste works between billboards and combinators.
+    - The screen lists alerts (red) and warnings (yellow) first, then every show line, with orange headings and item and fluid icons. Long labels are cut with an ellipsis and extra lines end in "+N more". A program with an error shows the error.
+  Bugfixes:
+    - Ctrl+Z after mining or deconstructing a Ratio combinator now brings it back with its program.
+    - The editor shows alert lines in red, as intended (they were yellow, like warn lines).
+  Info:
+    - A billboard's screen updates twice a second while it is on a player's screen, and not otherwise. With no power the screen goes dark; the program keeps running.
+---------------------------------------------------------------------------------------------------
 Version: 1.1.0
 Date: 2026-12-01
   Features:

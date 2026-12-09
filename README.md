@@ -77,6 +77,36 @@ Each script does a job players already build from vanilla combinators but find f
 
 **Clock:** the ticks since the last pulse drive a bar of lamps that fills every 2 seconds.
 
+## Billboards
+
+A Ratio billboard is a sign that shows all of its program's messages on a screen in the world, readable by anyone walking past. A combinator shows only four lines, and only in alt-mode.
+
+![Two billboards: a medium one showing a coal warning, a water alert and iron smelting figures, and a large one with six rows and "+4 more"](docs/images/billboard.png)
+
+```ratio
+input c = red_in
+show "Iron smelting"
+show "[item=iron-plate] Iron plates" c[#iron-plate]
+show "Ore in, per min" rate(c[#iron-ore], 1min) in /min
+warn "Coal low" when c[#coal] < 500
+alert "No water" when c[#fluid:water] == 0
+```
+
+- **Three sizes**, unlocked with the Ratio combinator:
+
+  | Size | Footprint | Rows | Power | Recipe |
+  | --- | --- | --- | --- | --- |
+  | Medium | 5 x 1 | 5 | 15 kW | 2 display panels, 5 advanced circuits, 5 steel plates |
+  | Large | 8 x 1 | 7 | 30 kW | 4 display panels, 10 advanced circuits, 10 steel plates |
+  | Extra-large | 10 x 1 | 12 | 50 kW | 6 display panels, 15 advanced circuits, 20 steel plates |
+
+  Only the one-tile row of the footprint blocks: belts and pipes fit behind and in front, under the screen.
+- **The same language, without `out`.** A billboard reads the red and green wires on its frame and runs any Ratio program that doesn't send signals. A program with `out` gets an error, so pasting a combinator's program shows you what to remove.
+- **What the screen shows:** alerts (red) and warnings (yellow) first, then every `show` line in order. A `show` with only a label is an orange heading. Item and fluid tags such as `[item=iron-plate]` are drawn as icons. A label that doesn't fit is cut with "…" and the value stays whole; lines that don't fit end in "+N more". A program with an error shows the error.
+- **No power, dark screen.** The program keeps running, as on a combinator; the screen comes back with the power.
+- **Cheap to leave around.** A screen updates twice a second while it's on someone's screen, and not at all otherwise.
+- Billboards use the same editor, blueprints, copy and paste and undo as the combinator, and settings paste works between billboards and combinators.
+
 ## The language in two minutes
 
 ```ratio
@@ -107,7 +137,7 @@ The **[tutorial](docs/tutorial.md)** is for players who have never written a scr
 | --- | --- | --- | --- |
 | Op budget per Ratio combinator | Map | 2,500 | A program that does more work than this in one tick holds its outputs for that tick and shows "Over budget". |
 | Total ops warning threshold | Map | 25,000 | Warns when all Ratio combinators together pass this in one tick. It never stops a program. |
-| Show Ratio alt-mode text | Player | On | Shows the first four `show` lines above each combinator in alt-mode. |
+| Show Ratio alt-mode text | Player | On | Shows the first four `show` lines above each combinator in alt-mode. Billboards always show their screens. |
 
 As a guide, 500 combinators running a mix of programs hold 60 UPS on the test machine.
 

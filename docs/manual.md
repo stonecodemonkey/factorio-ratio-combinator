@@ -531,7 +531,7 @@ show "Belt speed, per min" 15/s in /min
 show "Checking the coal"                       -- a label on its own
 ```
 
-`alert` and `warn` add a message to the editor and set the combinator's status to **Warning**, with a yellow icon above it in alt-mode. Today they behave the same, so use whichever word reads better. Both take a condition:
+`alert` and `warn` add a message to the editor and set the combinator's status to **Warning**, with a yellow icon above it in alt-mode. The editor shows `alert` lines in red and `warn` lines in yellow; otherwise they behave the same. Both take a condition:
 
 ```ratio
 input c = red_in
@@ -540,6 +540,22 @@ alert "No coal" when c[#coal] == 0
 ```
 
 The text in quotes is only a label. Ratio has no text values.
+
+### On a billboard
+
+A Ratio billboard runs a program like a combinator's and shows all of its messages on its screen: alerts in red and warnings in yellow first, then every `show` line in order. A `show` with only a label is drawn as an orange heading. Rich-text tags in a label are drawn as icons:
+
+```ratio
+input c = red_in
+show "Iron smelting"
+show "[item=iron-plate] Iron plates" c[#iron-plate]
+show "[fluid=water] Water" c[#fluid:water]
+alert "No water" when c[#fluid:water] == 0
+```
+
+A billboard has no output wires, so a program with `out` gets an error: "A billboard has no output wires. Remove the out line, or use a Ratio combinator to send signals." Everything else, including `mem`, `every` and the game data, works as it does on a combinator. The inputs `red_in`, `green_in` and `both_in` read the wires on the billboard's frame.
+
+The screen fits 5, 7 or 12 rows, depending on the size. A label that doesn't fit is cut with "…" and its value stays whole. When there are more lines than rows, the last row says "+N more"; warnings and alerts come first, so they are the last to be cut.
 
 ---
 
