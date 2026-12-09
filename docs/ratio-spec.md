@@ -1705,7 +1705,7 @@ alert "No water" when c[#fluid:water] == 0
 
 Each row is drawn with `rendering.draw_text` on the screen area, attached to the board, so it moves and is removed with it.
 
-- **Order:** alerts and warnings first, then the `show` lines, each in program order. A run keeps its `show` lines and its alerts in two lists (`rec.shows`, `rec.alerts`), and the editor's live values already list alerts first. Alerts at the top also can't be cut off the bottom of a full board. (This replaces the note's "among the show lines in program order"; to confirm with the user.)
+- **Order:** alerts and warnings first, then the `show` lines, each in program order. A run keeps its `show` lines and its alerts in two lists (`rec.shows`, `rec.alerts`), and the editor's live values already list alerts first. Alerts at the top also can't be cut off the bottom of a full board. (Confirmed by the user, Dec 9, 2026; it replaces the note's "among the show lines in program order".)
 - **A row:**
   - the label on the left
   - the value right-aligned, in the same text the editor shows (`runtime.show`)

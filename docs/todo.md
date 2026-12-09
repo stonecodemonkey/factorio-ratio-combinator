@@ -11,6 +11,6 @@ Fixes already made in the code, waiting for the next release. When a release is 
 
 ## Features
 
-- **The Ratio billboard (1.2), branch `billboard`:** designed in spec section 14 (Dec 9, 2026); placeholder art from `tools/billboard_art.py`. Next: milestone B0, the probe. To confirm with the user: alerts and warnings at the top of the board, before the `show` lines (14.4). Final art before release.
+- **The Ratio billboard (1.2), branch `billboard`:** designed in spec section 14 (Dec 9, 2026); placeholder art from `tools/billboard_art.py`. B0 probe built (`/ratio-probe board`); waiting for its run. Alerts and warnings go at the top of the board (confirmed Dec 9, 2026). Final art before release.
 
 Ideas waiting for evidence are in the roadmap, spec section 13.7.
