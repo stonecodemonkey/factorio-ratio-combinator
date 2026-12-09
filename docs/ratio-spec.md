@@ -1632,7 +1632,152 @@ None. Possible later work: the per-run overhead of non-pure programs, and writin
 | 1.2 | Lower per-run overhead for non-pure programs; fewer slot writes for outputs that change every tick | Profiles of real factories show either one dominates |
 | Ratio 2.0 | Parameterised `let` (pure, non-recursive macros); blueprint-level shared constants | Evidence from 1.0 that repetition is a real pain |
 | Not planned | Loops, recursion, I/O, general entity writes, embedded Lua | Conflict with the core guarantees |
+| 1.2 | **In design:** the Ratio billboard, a sign that shows all of its own program's `show`, `alert` and `warn` lines in the world (section 14) | The user's request, Dec 9, 2026; the art test passed |
 | Declined (Dec 1, 2026) | Making `alert` and `warn` raise game alerts | Would change what released scripts do. Game alerts come from programmable speakers on a wire; see the logistics stock alarms guide |
+
+## 14. The Ratio billboard (planned for 1.2)
+
+Design started Dec 9, 2026. Working notes, the ideas that were dropped and the art test's screenshots are in the workspace's `_research/billboard.md`. Items marked **(probe)** are answered by milestone B0 before anything is built on them.
+
+### 14.1 What it is
+
+A Ratio combinator shows at most four `show` lines in the world, in alt-mode (section 2.1). The **Ratio billboard** is a second building in the Ratio mod: a powered sign on legs whose screen shows every line of its own Ratio program, all the time, readable without opening anything. It is for status boards: a smelter column, a train yard, a platform's cargo.
+
+Decided with the user, Dec 9, 2026:
+
+1. **A building inside Ratio, not a separate mod.** One compiler, one editor, one manual. A separate mod would need the compiler shared as a library, or two copies kept in step.
+2. **It runs its own program, in a subset of Ratio:** everything except `out`. A board reads wires and game data, but it never sends signals (14.3).
+3. **It shows the program's current `show`, `alert` and `warn` lines.** Lines aren't marked for the board, so the language does not change.
+4. **Three fixed sizes; boards do not join.**
+5. **Text in the game's `default-game` font at scale 0.65, fixed.** The art test compared 0.8 and 0.65: both read at normal zoom, and 0.65 fits more rows.
+6. **The look:** a steel frame in the combinators' blue-grey with a dark glass screen, red and green wire terminals on top, two legs on a footprint one tile deep, and a shadow falling east. The screen lights up at night. The placeholder art passed the user's walk-past in front of, behind and over the boards.
+
+### 14.2 The building
+
+| Size | Footprint | Screen (tiles) | Rows | Characters a row | Power |
+| --- | --- | --- | --- | --- | --- |
+| Medium | 5 x 1 | 5 x 3 | 5 | about 23 | 15 kW |
+| Large | 8 x 1 | 8 x 4 | 7 | about 40 | 30 kW |
+| Extra-large | 10 x 1 | 10 x 6 | 12 | about 50 | 50 kW |
+
+Rows and characters are for 0.65 text: a row is about 0.42 tile, and a character about 0.18 tile. The medium and large counts were measured in the art test; the extra-large is worked out from them and checked in B1. A footprint one tile deep keeps belts and pipes free behind and in front; the frame and screen rise above it like a lamp post's head, and only the legs block movement.
+
+- **Facing:** south only (not rotatable). A sign seen edge-on in Factorio's view is a thin line.
+- **Prototype:** a `lamp`. It brings what the board needs without hidden helpers:
+  - a circuit connector with red and green
+  - an electric energy source
+  - `picture_off` (the frame and the dark screen) and `picture_on`, which adds a `draw_as_light` layer the shape of the screen, shown only while powered
+  - `always_on = true`, so it doesn't wait for darkness
+  
+  The lamp's own circuit condition is never used: the mod sets its control behavior to ignore the wire (**probe**: that a wired lamp then stays on).
+- **Wire terminals:** wires attach at the red and green posts on the frame's top corners (`circuit_connector` points); reach 9 tiles, like a combinator.
+- **Recipe** (all three unlocked by the existing Ratio combinator technology):
+
+  | Size | Ingredients |
+  | --- | --- |
+  | Medium | 2 display panels, 5 advanced circuits, 5 steel plates |
+  | Large | 4 display panels, 10 advanced circuits, 10 steel plates |
+  | Extra-large | 6 display panels, 15 advanced circuits, 20 steel plates |
+
+- **Map:** a map colour in the combinators' blue-grey. No text on the map in 1.2.
+- **Blueprints, ghosts, copy-paste and undo:** exactly as the Ratio combinator's (sections 3.3 and 13.1). The source text travels in the same blueprint tag. Settings paste works between any two Ratio buildings, boards and combinators alike. A program pasted onto a board that contains `out` shows the compile error of 14.3, as any other error does.
+
+### 14.3 The program
+
+A board's program is a Ratio program with one rule added: **no `out`.** The checker refuses it with the error "A billboard has no output wires. Remove the out line, or use a Ratio combinator to send signals." Everything else is unchanged and means what it means on a combinator:
+
+- **Inputs:** `red_in`, `green_in` and `both_in` read the board's one circuit connector instead of the combinator's input connector.
+- **State and time:** `const`, `let`, `mem`, `every` and the temporal built-ins work as usual.
+- **Game data:** the built-ins read from the board's own position. `here`, `platform`, `logistics` and `trains` use its surface and network. `silo` reads a silo wired to its connector.
+- **Running:** each tick, under the same per-entity budget, with the pure-program skip (section 2.7). A board runs every tick like a combinator, so `rose`, `since` and `every` count the same on both. Like the combinator, its program runs whether or not it has power.
+- **Faults:** the status icons and custom status are the combinator's (`display.lua`).
+
+```ratio
+input c = red_in
+show "Iron smelting"
+show "[item=iron-plate] Iron plates" c[#iron-plate]
+show "Ore in, per min" rate(c[#iron-ore]) in /min
+warn "Coal low" when c[#coal] < 500
+alert "No water" when c[#fluid:water] == 0
+```
+
+### 14.4 The screen
+
+Each row is drawn with `rendering.draw_text` on the screen area, attached to the board, so it moves and is removed with it.
+
+- **Order:** alerts and warnings first, then the `show` lines, each in program order. A run keeps its `show` lines and its alerts in two lists (`rec.shows`, `rec.alerts`), and the editor's live values already list alerts first. Alerts at the top also can't be cut off the bottom of a full board. (This replaces the note's "among the show lines in program order"; to confirm with the user.)
+- **A row:**
+  - the label on the left
+  - the value right-aligned, in the same text the editor shows (`runtime.show`)
+  - a `show` with only a label is a heading
+- **Colours:**
+
+  | Line | Colour |
+  | --- | --- |
+  | Heading | orange |
+  | `show` label | off-white |
+  | Value | white |
+  | `warn` | yellow |
+  | `alert` | red |
+
+- **Rich text:** labels may contain rich-text tags such as `[item=iron-plate]`, drawn as icons (`use_rich_text`). The lexer already accepts brackets in strings (**probe**: the editor round-trips them).
+- **Too long:** a label that doesn't fit is cut with "…" and the value stays whole. A rich-text tag at the start counts as an icon, about two characters.
+- **Too many rows:** the last row shows "+N more" in grey. Alerts are never cut while a `show` line could be cut instead.
+- **No power:** the screen goes dark and the rows are hidden. Low power dims nothing.
+- **Visibility:** shown to every player, always, not only in alt-mode. The per-player "Show alt-mode text" setting is for the combinator's alt-mode lines and does not apply.
+- **Refresh:** every 10 ticks, with the combinator's alt-mode text (`on_nth_tick(10)`). A row whose text and colour are unchanged is left alone; a changed row is updated in place by setting its render object's `text` and `color`. A board whose line count changed draws its rows again.
+
+### 14.5 Code
+
+Boards reuse the combinator's code paths.
+
+| File | Change |
+| --- | --- |
+| `data.lua` | Three `lamp` prototypes, items and recipes; the recipes added to the Ratio technology's effects |
+| `graphics/billboard/` | Body, light and shadow sprites per size, and the icon. Generated by `tools/billboard_art.py` until final art replaces them |
+| `ratio/entity.lua` | `entity.get` accepts the board names. A board's record has `kind = "board"` and no output helpers. `entity.ensure` skips the helpers for boards |
+| `ratio/program.lua` | Wire reads use the record's connector ids: the combinator's input connector, or the board's circuit connector. The output write is skipped for boards |
+| `ratio/check.lua`, `ratio/compiler.lua` | `compile(source, resolver, { board = true })` refuses `out` (14.3) |
+| `ratio/board.lua` (new) | The screen (14.4): rows, colours, cutting, "+N more", power, refresh |
+| `ratio/gui.lua` | The editor opens for boards with the title "Ratio billboard" and a line saying boards don't send signals. Everything else is shared |
+| `control.lua` | The board names join the build, remove, blueprint, paste and `on_gui_opened` handlers |
+| `locale/en/ratio.cfg` | Names, descriptions, the error message |
+
+Storage: boards live in `storage.combinators` beside the combinators, so running, saving, budgets and blueprints need no second path. `rec.kind` is `nil` for a combinator (all existing saves) and `"board"` for a board.
+
+### 14.6 Cost
+
+A board costs what its program costs, as a combinator does, plus its screen. The screen's cost is at most one render object update per changed row every 10 ticks. **B4 measures it** with 200 boards whose values change every refresh, against the 1.0 load test (section 13.6). The target: 200 such boards add no more than 0.1 ms a tick on average for their screens.
+
+### 14.7 Art
+
+The placeholder art comes from a script, `tools/billboard_art.py`, adapted from the art test. It draws, in the vanilla perspective at 64 px a tile:
+- the frame, screen, legs and terminals
+- the shadow
+- the screen-shaped light layer
+- the icon
+
+It also writes the geometry that `data.lua` and `board.lua` share, so the sprite, the boxes and the drawn screen agree.
+
+**Before release:** final art replaces the placeholders, rendered from a 3D model the way vanilla art is made (Blender, the game's camera angle, light from the top left, a shadow pass). The user decides who makes it. Swapping the art changes the PNG files only.
+
+### 14.8 Milestones
+
+| Milestone | Delivers | Done when |
+| --- | --- | --- |
+| B0. Probe | `/ratio-probe board` builds lamp-type test boards and answers the **(probe)** items: a 5 x 1 collision box under a tall sprite; `picture_on` only while powered with `always_on`; a wired lamp kept on; `get_signals` on the lamp's circuit connector; `on_gui_opened` replaced by the editor; rich text round-tripping through the editor; the tags of a blueprinted board | Every probe item has an answer recorded in 14.9 |
+| B1. Building and art | The three prototypes with placeholder art, items, recipes, unlock; build, remove, blueprint, ghost, paste and undo through the combinator's paths | Each size can be built, wired, blueprinted and mined in a test save; the extra-large's row count checked |
+| B2. Program | The `board` compile option; wire reads from the board's connector; the editor for boards | The example in 14.3 compiles on a board and shows its values in the editor; `out` gives the error; every existing test still passes |
+| B3. Screen | `board.lua`: rows, order, colours, cutting, "+N more", no power, refresh in place | A scripted scene (`/ratio-scene billboard`) shows every case, checked by screenshots by day and night |
+| B4. Cost and release | The load test with 200 boards; manual section, README, changelog; final art | The 14.6 target is met; the user has used boards in their own game; final art is in |
+
+### 14.9 Verification status
+
+Nothing probed yet. The art test (Dec 9, 2026, the throwaway mod `_research/billboard-lab`) established:
+- `rendering.draw_text` with `use_rich_text` draws item icons inline.
+- Rendered text is darkened at night like the world. A `draw_as_light` layer under the screen keeps it bright; a `draw_light` was too faint.
+- Text at scale 0.65 reads at zoom 1, not at zoom 0.5.
+- A row at scale 0.65 is about 0.42 tile with 1.15 line spacing.
 
 ## Sources
 
