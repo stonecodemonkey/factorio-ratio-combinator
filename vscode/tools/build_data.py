@@ -14,7 +14,8 @@ import re
 import sys
 
 VS = pathlib.Path(__file__).resolve().parent.parent
-DEFAULT = pathlib.Path(os.environ.get("APPDATA", "")) / "Factorio" / "script-output" / "ratio-vscode-data.json"
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+import paths  # noqa: E402
 
 
 def lua(v, ind=""):
@@ -35,8 +36,6 @@ def lua(v, ind=""):
     raise TypeError(type(v))
 
 
-GAME_DATA = pathlib.Path(r"C:\Program Files (x86)\Steam\steamapps\common\Factorio\data")
-MODS = pathlib.Path(os.environ.get("APPDATA", "")) / "Factorio" / "mods"
 # Locale sections to try for each kind word, in order (vscode-spec 5: hover names).
 SECTIONS = {
     "item": ("item-name", "entity-name", "equipment-name"),
@@ -52,8 +51,9 @@ SECTIONS = {
 
 def load_locale():
     """English locale strings from the game's data folders and every unzipped mod."""
-    folders = [p for p in GAME_DATA.iterdir() if p.is_dir()] if GAME_DATA.is_dir() else []
-    folders += [p for p in MODS.iterdir() if p.is_dir()] if MODS.is_dir() else []
+    game, mods = paths.game_data(), paths.user_data() / "mods"
+    folders = [p for p in game.iterdir() if p.is_dir()]
+    folders += [p for p in mods.iterdir() if p.is_dir()] if mods.is_dir() else []
     loc = {}
     for folder in folders:
         for f in sorted((folder / "locale" / "en").glob("*.cfg")):
@@ -92,7 +92,9 @@ def english_names(kinds):
 
 
 def main():
-    src = pathlib.Path(sys.argv[1]) if len(sys.argv) > 1 else DEFAULT
+    src = pathlib.Path(sys.argv[1]) if len(sys.argv) > 1 else paths.user_data() / "script-output" / "ratio-vscode-data.json"
+    if not src.is_file():
+        sys.exit(f"No {src}: in Factorio, with the Ratio mod from this repo, type /ratio-probe export.")
     d = json.loads(src.read_text(encoding="utf-8"))
 
     # Each quality's next_probability, read off its roll at chance 1: the next tier keeps

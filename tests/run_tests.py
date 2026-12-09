@@ -17,7 +17,7 @@ from lupa import lua52
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 MOD = ROOT / "ratio-combinator"
 TESTS = ROOT / "tests"
-DOCS = [ROOT / "README.md", ROOT / "docs" / "manual.md", ROOT / "docs" / "portal.md", ROOT / "docs" / "tutorial.md",
+DOCS = [ROOT / "README.md", ROOT / "docs" / "manual.md", ROOT / "docs" / "portal.md", ROOT / "docs" / "tutorial.md", ROOT / "docs" / "vscode-tutorial.md",
         *sorted((ROOT / "docs" / "scenarios").glob("*.md"))]
 # Docs whose examples are billboard programs, compiled with { board = true }, so an `out`
 # fails. A block whose first line is "-- on the combinator" is checked as a combinator's.

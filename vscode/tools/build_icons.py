@@ -11,6 +11,7 @@ factorio.exe --dump-data with that mod on.
     python tools/build_icons.py
 """
 import io
+import sys
 import json
 import os
 import pathlib
@@ -20,13 +21,16 @@ from PIL import Image
 
 VS = pathlib.Path(__file__).resolve().parent.parent
 SHARED_DUMP = VS.parents[1] / "_shared" / "data-raw-dump.json"
-SCRIPT_OUTPUT = pathlib.Path(os.environ.get("APPDATA", "")) / "Factorio" / "script-output"
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+import paths  # noqa: E402
+
+GAME_DATA = paths.game_data()
+MODS = paths.user_data() / "mods"
+SCRIPT_OUTPUT = paths.user_data() / "script-output"
 EXPORT = SCRIPT_OUTPUT / "ratio-vscode-data.json"
 # A dump made with the player's mods on (factorio.exe --dump-data writes it to script-output)
 # has their icons too; the shared dump, made with mods off, is the fallback.
 DUMPS = [SCRIPT_OUTPUT / "data-raw-dump.json", SHARED_DUMP]
-GAME_DATA = pathlib.Path(r"C:\Program Files (x86)\Steam\steamapps\common\Factorio\data")
-MODS = pathlib.Path(os.environ.get("APPDATA", "")) / "Factorio" / "mods"
 OUT = VS / "data" / "icons"
 SIZE = 64            # pixels of an output icon
 UNITS = 32           # an icon's layers are laid out on a 32-unit square (IconData)
@@ -122,7 +126,10 @@ def layers_of(p):
 
 
 def main():
-    dump_path = max((p for p in DUMPS if p.is_file()), key=lambda p: p.stat().st_mtime)
+    found = [p for p in DUMPS if p.is_file()]
+    if not found:
+        sys.exit("No prototype dump: run factorio.exe --dump-data (with your mods on), then build again.")
+    dump_path = max(found, key=lambda p: p.stat().st_mtime)
     print("icon paths from", dump_path)
     dump = json.loads(dump_path.read_text(encoding="utf-8"))
     export = json.loads(EXPORT.read_text(encoding="utf-8"))

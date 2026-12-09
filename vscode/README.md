@@ -1,6 +1,6 @@
 # Ratio for VS Code
 
-Writing Ratio, the language of the Ratio combinator, in VS Code. It runs the game's own compiler, so its errors are the in-game editor's, word for word. It's installed locally from a `.vsix` and never published. The design is in [docs/vscode-spec.md](../docs/vscode-spec.md).
+Writing Ratio, the language of the Ratio combinator, in VS Code. It runs the game's own compiler, so its errors are the in-game editor's, word for word. It's installed locally from a `.vsix` and never published. **Setting it up for the first time: [the VS Code tutorial](../docs/vscode-tutorial.md).** The design is in [docs/vscode-spec.md](../docs/vscode-spec.md).
 
 ## What it does
 
@@ -20,11 +20,11 @@ Writing Ratio, the language of the Ratio combinator, in VS Code. It runs the gam
 | Setting | Default | |
 | --- | --- | --- |
 | `ratio.icons` | `inline` | `inline`, `hover` (hovers and completions only) or `off` |
-| `ratio.scriptsFolder` | empty | Your scripts. Empty: a `_scripts` folder at the top of each workspace folder (here, `C:\My\factorio\mods\_scripts`) |
+| `ratio.scriptsFolder` | empty | Your scripts. Empty: a `_scripts` folder at the top of each workspace folder |
 
 ## Building and installing
 
-Needs Node, Python with `lupa` and `Pillow`, and Factorio installed through Steam.
+Needs Node 22+, Python with `lupa` and `Pillow` (`python -m pip install -r requirements.txt`), and Factorio. The build finds Factorio in Steam's folders or the standalone install (`tools/paths.py`); set `FACTORIO_DATA` (the game's `data` folder) or `FACTORIO_USER` (the folder with `mods` and `script-output`) if it's elsewhere. The icon build needs a prototype dump: `factorio.exe --dump-data` writes one to `script-output`.
 
 1. **In Factorio**, in any save: `/ratio-probe export`. It writes everything the compiler asks the game about to `script-output/ratio-vscode-data.json`, with every mod that's on. It changes nothing in the save.
 2. **Here, in `vscode/`:**

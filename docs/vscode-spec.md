@@ -96,7 +96,7 @@ From the same catalogue the in-game reference is drawn from (`builtins.lua`), so
 
 ### 6.1 Where they come from
 
-- **The install:** the setting `ratio.factorioPath`. Left empty, the extension looks in the usual Steam folder (`C:\Program Files (x86)\Steam\steamapps\common\Factorio`) and the standalone one. If neither has the game, icons are off and everything else works.
+- **The install:** found at build time by `tools/paths.py`: `FACTORIO_DATA` if set, else Steam's default folder and every Steam library in `libraryfolders.vdf`, else the standalone installer's folder; the user data folder is `FACTORIO_USER` or `%APPDATA%\Factorio` (changed Dec 9, 2026, so others can build it from a clone; see `docs/vscode-tutorial.md`).
 - **A prototype's icon:** its `icon` path from the data, with `__base__`, `__space-age__`, `__quality__` and `__elevated-rails__` mapped to the install's `data/` folders. A recipe without its own icon uses its main product's.
 - **The file:** an icon PNG is a mipmap strip, for example 120 x 64 for iron plate. The 64 x 64 square at the left is the icon.
 - **Layered icons** (`icons`: barrels, recycling and some others, 346 in the dump): drawn by stacking the layers on a 32-unit square with their tint, scale (default `32 / icon_size`) and shift.

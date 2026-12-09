@@ -148,6 +148,10 @@ As a guide, 500 combinators running a mix of programs hold 60 UPS on the test ma
 - `/ratio-info`: shows the program, status and values of the combinator under your cursor.
 - `/ratio-load <name>`: loads a library script into the combinator under your cursor. `/ratio-load` on its own lists the names.
 
+## Writing Ratio in VS Code
+
+Ratio for VS Code is an extension that colours Ratio, underlines mistakes with the game's own error messages, explains every built-in and signal on hover, completes signal names, and shows the game's icons in your scripts. You build it yourself from this repository and your own copy of Factorio: **[the VS Code tutorial](docs/vscode-tutorial.md)** walks through it.
+
 ## Requirements
 
 Factorio 2.1 with the Space Age expansion.
