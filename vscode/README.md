@@ -15,6 +15,19 @@ Writing Ratio, the language of the Ratio combinator, in VS Code. It runs the gam
 | **Icons** | The game's icons before each signal and tag, with quality badges, sized to the font |
 | **Scripts** | **Ratio: Insert library script** (Ctrl+Shift+P) lists your own scripts, then the game's 13. In an empty file it fills the file |
 
+## From a terminal: ratio-check
+
+The same checks without VS Code, for scripts, Markdown notes and AI assistants. After the build:
+
+```text
+node bin/ratio-check.js my-script.ratio            every problem as file:line:col: error|warning: message
+node bin/ratio-check.js --billboard notes.ratio    check as a billboard program (or name it .billboard.ratio)
+node bin/ratio-check.js --signal green circuit     find a signal by English name, internal name or nickname
+node bin/ratio-check.js --builtin latch            a built-in's form, description and example
+```
+
+It exits 0 with no errors and 1 with errors, so a script or an AI can tell whether to fix and run it again.
+
 ## Settings
 
 | Setting | Default | |
