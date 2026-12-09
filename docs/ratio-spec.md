@@ -1635,7 +1635,7 @@ None. Possible later work: the per-run overhead of non-pure programs, and writin
 | 1.2 | **In design:** the Ratio billboard, a sign that shows all of its own program's `show`, `alert` and `warn` lines in the world (section 14) | The user's request, Dec 9, 2026; the art test passed |
 | Declined (Dec 1, 2026) | Making `alert` and `warn` raise game alerts | Would change what released scripts do. Game alerts come from programmable speakers on a wire; see the logistics stock alarms guide |
 
-## 14. The Ratio billboard (planned for 1.2)
+## 14. The Ratio billboard
 
 Design started Dec 9, 2026. Working notes, the ideas that were dropped and the art test's screenshots are in the workspace's `_research/billboard.md`. Items marked **(probe)** are answered by milestone B0 before anything is built on them.
 

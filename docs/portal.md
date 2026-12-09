@@ -52,6 +52,14 @@ show "Building" build
 
 ![Agricultural towers harvesting only when their buffer chests run low](https://raw.githubusercontent.com/stonecodemonkey/factorio-ratio-combinator/main/docs/images/gleba.png)
 
+# Billboards
+
+Ratio billboards are signs in three sizes that show all of a program's readouts on a screen in the world, readable without alt-mode: alerts in red, warnings in yellow, headings in orange, item icons and live values. They run the same language as the combinator, without outputs, and read wires or the logistic network directly. The screen updates while it's on someone's screen, so a base full of them costs almost nothing.
+
+![Three billboards listing the legendary items in the logistic network](https://raw.githubusercontent.com/stonecodemonkey/factorio-ratio-combinator/main/docs/images/billboards.png)
+
+The **[billboard tutorial](https://github.com/stonecodemonkey/factorio-ratio-combinator/blob/main/docs/billboards.md)** walks through building one.
+
 # Getting started
 
 1. Research **Ratio combinator**. It follows Advanced combinators.

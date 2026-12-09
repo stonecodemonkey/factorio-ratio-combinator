@@ -555,7 +555,7 @@ alert "No water" when c[#fluid:water] == 0
 
 A billboard has no output wires, so a program with `out` gets an error: "A billboard has no output wires. Remove the out line, or use a Ratio combinator to send signals." Everything else, including `mem`, `every` and the game data, works as it does on a combinator. The inputs `red_in`, `green_in` and `both_in` read the wires on the billboard's frame.
 
-The screen fits 5, 7 or 12 rows, depending on the size. A label that doesn't fit is cut with "…" and its value stays whole. When there are more lines than rows, the last row says "+N more"; warnings and alerts come first, so they are the last to be cut.
+The [billboard tutorial](billboards.md) walks through building and programming one. The screen fits 5, 7 or 12 rows, depending on the size. A label that doesn't fit is cut with "…" and its value stays whole. When there are more lines than rows, the last row says "+N more"; warnings and alerts come first, so they are the last to be cut.
 
 ---
 

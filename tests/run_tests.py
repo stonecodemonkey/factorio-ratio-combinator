@@ -18,10 +18,13 @@ MOD = ROOT / "ratio-combinator"
 TESTS = ROOT / "tests"
 DOCS = [ROOT / "README.md", ROOT / "docs" / "manual.md", ROOT / "docs" / "portal.md", ROOT / "docs" / "tutorial.md",
         *sorted((ROOT / "docs" / "scenarios").glob("*.md"))]
+# Docs whose examples are billboard programs, compiled with { board = true }, so an `out`
+# fails. A block whose first line is "-- on the combinator" is checked as a combinator's.
+BOARD_DOCS = [ROOT / "docs" / "billboards.md"]
 
-CHECK = '''function(src)
+CHECK = '''function(src, board)
   local compiler = require("ratio/compiler")
-  local prog, err = compiler.compile(src, require("mock_resolver"))
+  local prog, err = compiler.compile(src, require("mock_resolver"), board and { board = true } or nil)
   if not prog then return "does not compile: " .. compiler.format_error(err) end
   if #prog.warnings > 0 then return "warns: " .. table.concat(prog.warnings, " | ") end
   return nil
@@ -31,11 +34,13 @@ end'''
 def check_docs(lua) -> int:
     check = lua.eval(CHECK)
     blocks = failed = 0
-    for doc in DOCS:
+    for doc in DOCS + BOARD_DOCS:
         text = doc.read_text(encoding="utf-8")
         for m in re.finditer(r"```ratio\n(.*?)```", text, re.S):
             blocks += 1
-            problem = check(m.group(1))
+            src = m.group(1)
+            board = doc in BOARD_DOCS and not src.startswith("-- on the combinator")
+            problem = check(src, board)
             if problem:
                 failed += 1
                 line = text[: m.start()].count("\n") + 1
