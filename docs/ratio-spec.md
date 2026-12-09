@@ -1725,7 +1725,7 @@ Each row is drawn with `rendering.draw_text` on the screen area, attached to the
 - **Too many rows:** the last row shows "+N more" in grey. Alerts are never cut while a `show` line could be cut instead.
 - **No power:** the screen goes dark and the rows are hidden. Low power dims nothing.
 - **Visibility:** shown to every player, always, not only in alt-mode. The per-player "Show alt-mode text" setting is for the combinator's alt-mode lines and does not apply.
-- **Refresh:** every 10 ticks, with the combinator's alt-mode text (`on_nth_tick(10)`). A row whose text and colour are unchanged is left alone; a changed row is updated in place by setting its render object's `text` and `color`. A board whose line count changed draws its rows again.
+- **Refresh:** twice a second (every 30 ticks), staggered, and only while the board is in a player's view (14.6). A row whose text and colour are unchanged is left alone; a changed row is updated in place by setting its render object's `text` and `color`. A board whose line count changed draws its rows again.
 
 ### 14.5 Code
 
@@ -1747,16 +1747,19 @@ Storage: boards live in `storage.combinators` beside the combinators, so running
 
 ### 14.6 Cost
 
-A board costs what its program costs, as a combinator does, plus its screen. B0 measured a row's text change at about 9 µs (a colour change 0.4 µs). Every row of 200 boards changing every 10 ticks would cost 9 ms per refresh, so the screen follows two rules:
+A board costs what its program costs, as a combinator does, plus its screen. B0 measured a row's text change at about 9 µs (a colour change 0.4 µs), so the screen follows three rules (the refresh rate and the view rule are the user's, Dec 9, 2026, after the first B4 measurement):
 
-- **Staggered:** a board refreshes on the tick where `game.tick % 10` equals its `unit_number % 10`, so a tenth of the boards refresh each tick.
-- **Visible boards only:** a board's rows are updated only while a connected player's position (the camera, in remote view) is within 100 tiles of it on its surface. A board nobody is near keeps its last text. When a player comes near, its rows catch up at its next refresh. The program itself still runs every tick, so its state is the same either way.
-  - Player positions are part of the synchronised game state, so this stays deterministic in multiplayer.
+- **Twice a second:** a board refreshes every 30 ticks, on the tick where `game.tick % 30` equals its `unit_number % 30`, so a thirtieth of the boards refresh each tick. Numbers changing twice a second still read as live.
+- **In view only:** a board's rows are updated only while it is in a connected player's view. A player's zoom is local to their client and not part of the game state, so the view is the rectangle the player's screen (`display_resolution`) covers at zoom 0.7, the zoom below which the text can't be read (the art test: readable at 1, not at 0.5), around the player's position (the camera, in remote view), widened by 6 tiles for the board's size. On a 1920 x 1080 screen that is about 98 x 60 tiles. A board out of view keeps its last text, power state included; its rows catch up at its next refresh once a player looks. The program itself still runs every tick, so its state is the same either way.
+  - Positions and resolutions are part of the synchronised game state, so this stays deterministic in multiplayer.
   - The rows are display only, so they can never reach a wire.
+- **Out of view costs no API reads:** the board's surface and position are kept in its record, so the view test is plain Lua.
 
-**B4 measures it** with 200 boards whose values change every refresh (`/ratio-probe board cost`, which times the screen refreshes only). Targets:
-- all 200 near a player: no more than 0.2 ms a tick on average
-- none near a player: no more than 0.02 ms a tick for their screens
+**B4 measures it** with 200 boards whose values change every refresh (`/ratio-probe board cost`, which times the screen refreshes only, the player in the middle of the boards). Targets:
+- the boards in a player's view: no more than 0.2 ms a tick on average
+- none in view: no more than 0.02 ms a tick for their screens
+
+First measurement (Dec 9, 2026; refresh every 10 ticks, "near" = within 100 tiles): all 200 near, 0.86 ms a tick (20 boards a tick, four 9 µs text changes each); none near, 0.050 ms a tick (two API reads a board). Both over target, which led to the three rules above.
 
 ### 14.7 Art
 

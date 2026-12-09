@@ -3,15 +3,22 @@
 -- file draws them and keeps them up to date.
 --
 -- Cost (spec 14.6): setting a text costs about 9 µs, so a board refreshes only on the tick
--- where tick % 10 == unit % 10, only while a player is within 100 tiles of it, and only the
+-- where tick % 30 == unit % 30, only while it is in a player's view (below), and only the
 -- rows that changed are touched.
 local layout = require("ratio/board_layout")
 local entity = require("ratio/entity")
 
 local M = {}
 
-M.NEAR = 100   -- tiles
-M.PERIOD = 10  -- ticks between a board's refreshes
+M.PERIOD = 30     -- ticks between a board's refreshes (twice a second; the user's choice, B4)
+-- "In view" (B4, the user's rule: update what a player can read). A player's zoom is local
+-- to their client and not in the game state, but the view's centre (the camera in remote
+-- view) and the screen's resolution are. A board is in view inside the rectangle the
+-- player's screen covers at READ_ZOOM, the zoom below which the text can't be read (the art
+-- test: readable at 1, not at 0.5), widened by MARGIN for the board's own size.
+M.READ_ZOOM = 0.7
+M.MARGIN = 6      -- tiles
+M.TILE_PX = 32
 
 local COLOURS = {
   heading = { 1, 0.66, 0.2 },
@@ -49,20 +56,39 @@ local function positions(tick)
         list = {}
         near_list[player.surface_index] = list
       end
-      list[#list + 1] = player.position
+      local res = player.display_resolution
+      local p = player.position
+      list[#list + 1] = {
+        p.x, p.y,
+        res.width / (M.TILE_PX * M.READ_ZOOM) / 2 + M.MARGIN,
+        res.height / (M.TILE_PX * M.READ_ZOOM) / 2 + M.MARGIN,
+      }
     end
   end
   return near_list
 end
 
-local function is_near(host, tick)
-  local list = positions(tick)[host.surface_index]
+-- Where a board stands: { surface index, x, y }, kept in its record so a far board costs no
+-- API reads (B4 measured 2.5 µs a refresh with them). A board doesn't move; one moved by
+-- another mod is picked up at its next drawn refresh.
+local function where(rec)
+  local w = rec.where
+  if not w then
+    local host = rec.entity
+    local p = host.position
+    w = { host.surface_index, p.x, p.y }
+    rec.where = w
+  end
+  return w
+end
+
+local function is_near(rec, tick)
+  local w = where(rec)
+  local list = positions(tick)[w[1]]
   if not list then return false end
-  local p = host.position
-  local r2 = M.NEAR * M.NEAR
-  for _, q in ipairs(list) do
-    local dx, dy = q.x - p.x, q.y - p.y
-    if dx * dx + dy * dy <= r2 then return true end
+  local x, y = w[2], w[3]
+  for _, v in ipairs(list) do
+    if math.abs(v[1] - x) <= v[3] and math.abs(v[2] - y) <= v[4] then return true end
   end
   return false
 end
@@ -133,15 +159,17 @@ local function set_visible(s, visible)
   end
 end
 
--- Called every tick for each board, after its program ran. Refreshes on the board's own
--- tick in ten, and only while a player is near.
+-- A board's refresh, on its own tick in thirty, only while it is in a player's view.
 local function refresh(rec, tick)
+  -- Out of view: the screen keeps what it shows, power included, until someone looks.
+  if rec.screen and not is_near(rec, tick) then return end
+  if M.profiler then M.drawn = (M.drawn or 0) + 1 end
   local host = rec.entity
+  rec.where = nil   -- read again next time, in case another mod moved the board
   -- No power: the screen goes dark and its rows are hidden (spec 14.4).
   local powered = host.status ~= defines.entity_status.no_power
   if rec.screen then set_visible(rec.screen, powered) end
   if not powered then return end
-  if not is_near(host, tick) and rec.screen then return end
   M.draw(rec)
   set_visible(rec.screen, true)
 end

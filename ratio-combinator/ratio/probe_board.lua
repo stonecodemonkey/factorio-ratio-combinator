@@ -616,19 +616,20 @@ function M.cost(player)
     back = { surface = player.surface.index, position = player.position },
   }
   pcall(function() player.exit_remote_view() end)
-  player.teleport({ 0, 32 }, s)
-  player.print("[Ratio] Board cost: " .. n .. " boards built on a lab surface. Measuring for about 25 s; stay put.")
+  player.teleport({ 0, 0 }, s)   -- the middle of the grid: a screen full of boards
+  player.print("[Ratio] Board cost: " .. n .. " boards built on a lab surface. Measuring for about 25 s; stay put, and keep the map view closed.")
 end
 
 local function cost_finish(t, player)
   local lines = {
     "Board cost, " .. t.n .. " medium boards, 5 rows each, 4 values changing every refresh.",
-    "Screen refresh only (board.tick on each board's own tick in ten), averaged over " .. COST_TICKS .. " ticks.",
-    "Targets (spec 14.6): near every board 0.2 ms a tick; near none 0.02 ms a tick.",
+    "Screen refresh only (board.tick on each board's own tick in " .. board.PERIOD .. "), averaged over " .. COST_TICKS .. " ticks.",
+    "In view: the player's screen at zoom " .. board.READ_ZOOM .. " plus " .. board.MARGIN .. " tiles; screen " .. tostring(t.res) .. ".",
+    "Targets (spec 14.6): boards in view 0.2 ms a tick; none in view 0.02 ms a tick.",
   }
   local parts = { "", table.concat(lines, "\n"), "\n" }
   for _, r in ipairs(cost_results) do
-    parts[#parts + 1] = { "", r.what, ": ", r.profiler, " a tick; rows drawn on board 1: ", tostring(r.rows), "\n" }
+    parts[#parts + 1] = { "", r.what, ": ", r.profiler, " a tick; boards in view: ", tostring(r.in_view), "; rows on board 1: ", tostring(r.rows), "\n" }
   end
   parts[#parts + 1] = "Moved away for the far run: " .. tostring(t.far_ok) .. (t.far_at and string.format(" (at %.0f, %.0f)", t.far_at.x, t.far_at.y) or "") .. "\n"
   helpers.write_file(COST_FILE, parts, false)
@@ -674,6 +675,7 @@ cost_step = function(t)
   end
   local function start(what)
     t.what, t.started = what, game.tick
+    board.drawn = 0
     board.profiler = helpers.create_profiler(true)
   end
   local function stop()
@@ -684,12 +686,14 @@ cost_step = function(t)
     end
     p.stop()
     p.divide(game.tick - t.started)
-    cost_results[#cost_results + 1] = { what = t.what, profiler = p, rows = first_rows() }
+    local refreshes = (game.tick - t.started) / board.PERIOD
+    cost_results[#cost_results + 1] = { what = t.what, profiler = p, rows = first_rows(), in_view = math.floor(board.drawn / refreshes + 0.5) }
     board.profiler = nil
   end
   if t.phase == "settle" and age >= 120 then
     t.phase = "near"
-    start("Player near all " .. t.n .. " boards")
+    if player then t.res = player.display_resolution.width .. " x " .. player.display_resolution.height end
+    start("Player in the middle of the " .. t.n .. " boards")
   elseif t.phase == "near" and game.tick - t.started >= COST_TICKS then
     stop()
     t.far_ok = player and player.teleport({ 0, 432 }, s) or false
