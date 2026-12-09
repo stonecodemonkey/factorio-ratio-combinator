@@ -18,7 +18,8 @@ local undo = require("ratio/undo")
 
 -- The undo module reports to the board probe's log while a board probe is on.
 undo.log = function(message)
-  if storage.board_probe then safe_call(probe_board.note, message) end
+  -- pcall, not safe_call: that local is defined further down this file.
+  if storage.board_probe then pcall(probe_board.note, message) end
 end
 local buildtest = require("ratio/buildtest")
 local buildtest_space = require("ratio/buildtest_space")
