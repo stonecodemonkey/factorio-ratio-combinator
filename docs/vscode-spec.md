@@ -1,0 +1,153 @@
+# Ratio for VS Code: specification
+
+Design started Dec 9, 2026, at the user's request. A VS Code extension for writing Ratio outside the game: syntax highlighting, the game's own error checks, help on hover, completion and, as a stretch goal, the game's item icons in the text. Items marked **(probe)** are answered by milestone V0 before anything is built on them.
+
+## 1. What it is
+
+Ratio programs are written in the in-game editor. Longer programs, the library scripts, the scenario guides and the manual's examples are also written in VS Code, where Ratio is plain text today. The extension makes Ratio a language VS Code knows.
+
+Decided with the user, Dec 9, 2026:
+
+1. **It lives in the Ratio repo**, in a new top-level `vscode/` folder, outside the mod folder, so a release zip never includes it.
+2. **It runs the game's compiler, not a copy.** The lexer, parser, checker and code generator are plain Lua with no game calls. The extension runs those same files in a Lua interpreter written in JavaScript, so an error in VS Code is the in-game editor's error, with the same text on the same line. A second compiler written in TypeScript would drift.
+3. **Icons come from the player's own Factorio install.** The game's art is Wube's, so the extension ships no icons. It reads them from the install when it runs.
+4. **No live values.** Values need the running game; they stay the in-game editor's job.
+5. **Never on the Marketplace** (the user's decision, Dec 9, 2026). It's installed from a local `.vsix`.
+
+## 2. Files and modes
+
+| What | How the extension knows |
+| --- | --- |
+| A combinator program | A file ending in `.ratio` |
+| A billboard program | A file ending in `.board.ratio`. It's checked as a billboard (`{ board = true }`), so `out` is an error, as on a board (ratio-spec 14.3) |
+| An example in Markdown | A fenced block tagged `ratio` in any `.md` file. Highlighted (section 3) and checked (section 4) |
+
+A Markdown block is checked as a combinator program. The tests already know which docs hold billboard examples (`run_tests.py`); the extension uses the same rule, so blocks in `docs/billboards.md` are checked as boards. The list lives in one place, a small JSON file both read.
+
+## 3. Highlighting
+
+A TextMate grammar, `vscode/syntaxes/ratio.tmLanguage.json`, and a language configuration.
+
+| Token | Scope | Examples |
+| --- | --- | --- |
+| Comment | `comment.line.double-dash` | `-- a note` |
+| String, with `\"` | `string.quoted.double` | `"Iron plates"` |
+| Rich-text tag inside a string | `constant.other.rich-text` | `[item=iron-plate,quality=legendary]` |
+| Declaration keyword | `storage.type` | `input const let mem` |
+| Statement keyword | `keyword.control` | `out request show alert warn when every if then else` |
+| Bundle keyword | `keyword.operator.word` | `where each by in and or not` |
+| Constant | `constant.language` | `true false none` |
+| Wire | `variable.language` | `red green red_in green_in both_in it sig` |
+| Quality | `support.constant.quality` | `normal uncommon rare epic legendary` |
+| Signal | `entity.name.signal`, quality part separately | `#iron-plate`, `#fluid:water`, `#iron-plate@legendary`, `#A` |
+| Number with suffix | `constant.numeric` | `2k`, `10s`, `1.5min`, `15/s`, `1_000` |
+| Built-in function or global | `support.function`, `support.variable` | `latch`, `pulse`, `logistics`, `trains` |
+| Operator | `keyword.operator` | `== != <= >= := += -= + - * / % ^` |
+
+- The keyword list is the lexer's `KEYWORDS`. The built-in names are `builtins.lua`'s catalogue. A build step writes both into the grammar, and a test fails if the grammar and the Lua sources disagree.
+- **Language configuration:** `--` comments (so Ctrl+/ works), bracket pairs `() [] {}`, auto-closing quotes, and indentation-based folding, since `every` and `if` blocks are indented (the off-side rule, ratio-spec 6.1). Tabs are an error in Ratio, so the configuration sets `editor.insertSpaces` for `.ratio` files.
+- **Markdown:** an injection grammar highlights ` ```ratio ` blocks in the Markdown editor. Highlighting in the Markdown *preview* needs a preview plugin and is not in this version.
+
+## 4. Error checks
+
+### 4.1 Running the compiler
+
+- **Interpreter:** fengari (pure JavaScript, MIT, Lua 5.3). The game runs Lua 5.2. The differences that could reach the compiler are:
+  - `tostring` of a whole-valued float: 5.3 writes `10.0` where 5.2 writes `10`, which would change messages such as "expected '10'". The extension replaces `tostring` in the compiler's environment with one that formats as 5.2 does.
+  - `string.format("%d", x)` raises an error in 5.3 when `x` has a fraction. `fmtnum` already checks for that first.
+  - Integer and float division and the bitwise built-ins (`bit_and`, ...) need checking too.
+
+  **(probe)** V0 runs the whole compiler test suite (`tests/test_compiler.lua`, the spec examples, the library scripts, the doc examples) under fengari, and every result must match the lupa run.
+- **Files:** a build step copies `lexer`, `parser`, `check`, `codegen`, `runtime`, `compiler`, `builtins` and `resolver` from `ratio-combinator/ratio/` into `vscode/lua/` (generated, not committed). The extension never edits them.
+- **When:** on open, and 300 ms after the last keystroke. A program is at most 200 lines (ratio-spec 13.4), so a compile takes milliseconds. **(probe)** V0 times the largest library script.
+
+### 4.2 What it reports
+
+- **The error:** `compile` stops at the first error and returns `{ line, col, msg }`. It's shown as a red underline from that column to the end of the token, with the message in the Problems panel. One error at a time, as in the game.
+- **The warnings:** today `compile` returns them already formatted as text. An additive change to `compiler.lua` also returns them as `{ line, col, msg }` (`warning_list`), so they can be underlined in yellow. Nothing the game shows changes.
+- **Internal errors** (line 0) go on line 1 with the message, so a compiler bug is visible, not silent.
+
+### 4.3 Game data: the resolver
+
+The checker asks a resolver about names: does `#iron-plat` exist, which recipe makes gears, what is a stack of plates. In the game that is `resolver.lua`, which reads the `prototypes` global. The extension runs **the same `resolver.lua`** against a `prototypes` table built from the game's prototype dump, so name resolution follows the game's rules: the kind search order, single letters as virtual signals, quality names.
+
+- **Bundled names:** a tool (`vscode/tools/build_data.py`) turns `_shared/data-raw-dump.json` into `vscode/data/vanilla.json`: for every item, fluid, virtual signal, recipe, entity, space location, asteroid chunk and quality, the fields the resolver reads. Prototype names and numbers are facts, published already in appendices A to E, so they can ship. This works without any setup.
+- **Mods:** the dump on this machine doesn't include Ratio's own items, so `#ratio-combinator` would show as unknown. The tool adds the Ratio mod's own prototypes (combinator and boards) from `data.lua`'s names. A player with other mods points the setting `ratio.dataDump` at their own dump (`factorio.exe --dump-data` with their mods on), and the extension reads that instead.
+- **Values the dump lacks:** the dump is data-stage, so a few values the API works out at runtime aren't in it: item `weight` when it's not set, `get_crafting_speed(quality)`, `get_spoil_ticks`, `get_roll_chances`. The shim works them out from the game's documented rules. These values only matter to `const` lines that the compiler works out in advance (for example `const s = #iron-plate.stack`), never to whether a name exists. **(probe)** V0 compares every library script's compiled consts with `/ratio-probe library` and lists any that differ.
+
+## 5. Help while typing
+
+From the same catalogue the in-game reference is drawn from (`builtins.lua`), so the two can't drift:
+
+- **Hover on a built-in:** its signature, description and example, as in the editor's reference panel. Built-ins from a later milestone are marked, as in the panel.
+- **Hover on a signal:** its icon (section 6, when available), English name, kind and internal name. English names come from the install's `locale/en/*.cfg`, as `tools/signal_names.py` reads them.
+- **Hover on a name:** what it is (`input`, `const`, `let`, `mem`) and the line it's declared on. Go to definition jumps there.
+- **Completion:**
+  - after `#`: signal names, with their icons
+  - after `@`: the qualities
+  - after `#item:` and the other kind prefixes: names of that kind
+  - elsewhere: the keywords, the built-ins with their signatures, and the program's own names
+  - inside a string after `[`: rich-text tags, `item=`, `fluid=`, `virtual-signal=`, with `,quality=`
+- **Snippets:** the library scripts, from `library.lua`, so `Load script` and VS Code offer the same scripts.
+
+## 6. Icons (stretch goal)
+
+### 6.1 Where they come from
+
+- **The install:** the setting `ratio.factorioPath`. Left empty, the extension looks in the usual Steam folder (`C:\Program Files (x86)\Steam\steamapps\common\Factorio`) and the standalone one. If neither has the game, icons are off and everything else works.
+- **A prototype's icon:** its `icon` path from the data, with `__base__`, `__space-age__`, `__quality__` and `__elevated-rails__` mapped to the install's `data/` folders. A recipe without its own icon uses its main product's.
+- **The file:** an icon PNG is a mipmap strip, for example 120 x 64 for iron plate. The 64 x 64 square at the left is the icon.
+- **Layered icons** (`icons`: barrels, recycling and some others, 346 in the dump): drawn by stacking the layers with their tint, scale and shift. The first version may draw only the first layer.
+- **Cache:** the extension crops and composes each icon once, with `pngjs` (pure JavaScript, no native code), into its own storage folder, and rebuilds the cache when the game's version changes.
+
+### 6.2 Where they appear
+
+- **Before each signal:** `#iron-plate` gets its icon just before the `#`, as an inline decoration at text height. `#iron-plate@legendary` also gets the legendary badge in the icon's lower left corner, as the game draws it.
+- **Before each rich-text tag** in a string: `[item=iron-plate,quality=legendary]` gets the same icon. This previews what a billboard's screen will draw.
+- **In hovers and completions** (section 5).
+- **The setting `ratio.icons`:** `inline` (default), `hover` (hovers and completions only) or `off`.
+
+**(probe)** V0 checks that a decoration's `contentIconPath` can draw a PNG at text height without moving the text, at the editor's zoom levels. If it can't, inline icons are dropped and icons appear in hovers and completions only.
+
+## 7. Layout
+
+```
+vscode/
+  package.json            extension manifest: languages, grammars, settings
+  language-configuration.json
+  syntaxes/               ratio.tmLanguage.json, markdown injection
+  src/                    TypeScript: activation, compile, diagnostics, hover, completion, icons
+  lua/                    generated: copies of the compiler's Lua files
+  data/vanilla.json       generated: prototype data for the resolver
+  tools/build_data.py     writes data/ and the grammar's word lists
+  test/                   grammar snapshots, compile parity, provider tests
+```
+
+The build is `npm run build`: it runs `tools/build_data.py`, copies the Lua files, and compiles the TypeScript. `npm run package` writes `ratio-vscode-<version>.vsix` (`vsce`, a dev dependency, packages it; nothing is published). Node is already on this machine.
+
+## 8. Tests
+
+- **Compile parity:** every program the Lua test suite compiles (spec examples, library scripts, every ` ```ratio ` block in the docs) compiles under fengari with the same result: success or the same error, same line and column.
+- **Grammar:** snapshot tests (`vscode-tmgrammar-test`) over the library scripts and a file covering every token in section 3.
+- **Word lists:** the grammar's keywords and built-ins equal the lexer's and the catalogue's.
+- **Providers:** hover and completion results for a fixed set of positions.
+- `python tests/run_tests.py` stays the Ratio suite. The extension's tests run with `npm test` inside `vscode/`.
+
+## 9. Milestones
+
+| Milestone | Delivers | Done when |
+| --- | --- | --- |
+| V0. Probe | fengari running the compiler; the `tostring` shim; the resolver against a `prototypes` table from the dump; the timing; one inline icon decoration | Every probe item answered in section 10, none against the design |
+| V1. Highlighting | The grammar, the language configuration, the Markdown injection, the word-list build; a local `.vsix` | The user installs it and the library scripts and the manual read correctly highlighted |
+| V2. Errors | Diagnostics for `.ratio`, `.board.ratio` and Markdown blocks; `warning_list` in `compiler.lua` | The compile-parity test passes; a typo, a bad indent and an `out` on a board are underlined with the game's messages |
+| V3. Help | Hover, completion, go to definition, snippets | The user writes a script from scratch in VS Code and pastes it into the game with no errors |
+| V4. Icons | The icon cache, inline icons with quality badges, icons in hovers and completions | Every icon in the library scripts and `docs/billboards.md` shows, with its badge |
+| V5. Use | The user's own use for a while; a README for the extension, with how to install the `.vsix` | The user is happy with it |
+
+## 10. Verification status
+
+Nothing probed yet.
+
+## 11. Open questions
+
+- Whether files should also be able to say they're a billboard program with a first-line comment (`-- board`), for people who don't want to rename files.

@@ -13,6 +13,7 @@ A Factorio mod: a programmable combinator that runs Ratio, a small signal-flow l
 - `tests/` runs the compiler and runtime outside the game, using a mock resolver.
 - `docs/` holds the spec and its images, the original .docx, and load-test notes. The five appendices, `docs/appendix-*.md` (signal names, buildings' default wire signals, virtual signals, recipe names, locations and qualities), are generated: after a game update, regenerate the dump, then run `python tools/signal_names.py` (it reads the English names from the Steam install, or from the data folder you pass it).
 - The Ratio billboard (spec section 14, branch `billboard`, in design): `tools/billboard_art.py` draws its sprites into `ratio-combinator/graphics/billboard/` and writes `ratio/billboard_geometry.lua`, which the prototypes and the screen code share. Rerun it after changing a size. Its art is the release art (the user's decision, Dec 9, 2026).
+- Ratio for VS Code (in design, [docs/vscode-spec.md](docs/vscode-spec.md)): a VS Code extension in a top-level `vscode/` folder, outside the mod, that runs the compiler's own Lua files for its error checks.
 - `../_shared/data-raw-dump.json` is the game's prototype dump. Look recipe and entity data up there instead of guessing.
 
 ## Target

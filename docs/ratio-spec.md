@@ -1633,6 +1633,7 @@ None. Possible later work: the per-run overhead of non-pure programs, and writin
 | Ratio 2.0 | Parameterised `let` (pure, non-recursive macros); blueprint-level shared constants | Evidence from 1.0 that repetition is a real pain |
 | Not planned | Loops, recursion, I/O, general entity writes, embedded Lua | Conflict with the core guarantees |
 | 1.2 | **In design:** the Ratio billboard, a sign that shows all of its own program's `show`, `alert` and `warn` lines in the world (section 14) | The user's request, Dec 9, 2026; the art test passed |
+| Tooling | **In design:** Ratio for VS Code, an extension with highlighting, the game's own error checks, hover help and the game's icons ([vscode-spec.md](vscode-spec.md)) | The user's request, Dec 9, 2026 |
 | Declined (Dec 1, 2026) | Making `alert` and `warn` raise game alerts | Would change what released scripts do. Game alerts come from programmable speakers on a wire; see the logistics stock alarms guide |
 
 ## 14. The Ratio billboard
