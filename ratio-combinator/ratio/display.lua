@@ -62,11 +62,11 @@ function M.forget(rec)
   rec.render = nil
 end
 
--- A board's icon sits in the middle of its screen, not at its feet.
+-- A board's icon sits just above its frame, clear of the rows on its screen.
 local function icon_offset(host)
   local g = geometry[BOARDS[host.name]]
   if not g then return { 0, 0 } end
-  return { 0, (g.screen[2] + g.screen[4]) / 2 }
+  return { 0, g.frame[2] - 0.35 }
 end
 
 local function update_status(rec, host, r)

@@ -234,6 +234,111 @@ SCENES.trains = {
   end,
 }
 
+-- Ratio billboard screens (spec 14.4, milestone B3): every case on one strip.
+--   Top row:    the spec 14.3 example (medium), ten lines on seven rows with "+4 more" and a
+--               cut label (large), exactly twelve rows in every colour (extra-large).
+--   Bottom row: a program the board refuses (medium), an empty program (medium), and far to
+--               the right a board outside the substations' reach, so its screen stays dark.
+-- /ratio-scene shots takes screenshots by day and night and lists every board's rows.
+SCENES.billboard = {
+  w = 50, h = 24,
+  title = "Ratio billboard screens",
+  own_power = true,
+  build = function(b)
+    local force = b.force
+    local tech = force.technologies["ratio-combinator"]
+    if tech and not tech.researched then tech.researched = true end
+
+    local eei = place(b, "electric-energy-interface", 2, 2)
+    pcall(function()
+      eei.electric_buffer_size = 1e12
+      eei.power_production = 1e9
+    end)
+    -- Each substation powers 18 x 18 tiles: x 1 to 19 and 19 to 37, y 7 to 25.
+    local s1 = place(b, "substation", 10, 16)
+    local s2 = place(b, "substation", 28, 16)
+    copper(eei, s1)
+    copper(s1, s2)
+
+    local boards = {
+      { "ratio-billboard-medium", 5.5, 11.5, scripts.billboard_example, "the spec 14.3 example" },
+      { "ratio-billboard-large", 16, 11.5, scripts.billboard_more, "ten lines, +4 more" },
+      { "ratio-billboard-xl", 30, 11.5, scripts.billboard_full, "twelve rows" },
+      { "ratio-billboard-medium", 5.5, 20.5, scripts.billboard_error, "a refused program" },
+      { "ratio-billboard-medium", 13.5, 20.5, "", "an empty program" },
+      { "ratio-billboard-medium", 45.5, 20.5, scripts.billboard_example, "no power" },
+    }
+    storage.scene.boards = {}
+    for _, spec in ipairs(boards) do
+      local e = place(b, spec[1], spec[2], spec[3])
+      entity.register(e, spec[4])
+      storage.scene.boards[#storage.scene.boards + 1] = { entity = e, what = spec[5] }
+    end
+    -- The example's inputs: 12,400 iron plates and 300 coal (coal low), no water.
+    for _, i in ipairs({ 1, 6 }) do
+      local board = storage.scene.boards[i].entity
+      local cc = place(b, "constant-combinator", board.position.x - b.o.x, 13.5)
+      local ok, err = pcall(function()
+        local section = cc.get_or_create_control_behavior().get_section(1) or cc.get_control_behavior().add_section()
+        section.set_slot(1, { value = { type = "item", name = "iron-plate", quality = "normal", comparator = "=" }, min = 12400 })
+        section.set_slot(2, { value = { type = "item", name = "coal", quality = "normal", comparator = "=" }, min = 300 })
+      end)
+      if not ok then note(b, "constant combinator: " .. tostring(err)) end
+      wire(b, cc, W.circuit_red, board, W.circuit_red, "the constant combinator to the board")
+    end
+    return "Six boards: top row example, +4 more, twelve rows; bottom row error, empty, and one " ..
+      "far right with no power. Wait a second, then /ratio-scene shots."
+  end,
+}
+
+-- Screenshots of the billboard scene by day and night, and every board's rows as drawn.
+function M.shots(player)
+  local t = storage.scene
+  if not (t and t.boards) then
+    player.print("[Ratio] Build the billboard scene first: /ratio-scene billboard.")
+    return
+  end
+  local first = t.boards[1].entity
+  if not first.valid then
+    player.print("[Ratio] The scene's boards are gone. /ratio-scene clear, then build it again.")
+    return
+  end
+  local cx, cy = first.position.x + 19.5, first.position.y - 1
+  local list = {
+    { "day", 0, 1, cx, cy }, { "night", 0.5, 1, cx, cy },
+    { "day", 0, 2, first.position.x + 6, first.position.y - 2 },
+    { "night", 0.5, 2, first.position.x + 6, first.position.y - 2 },
+  }
+  for _, s in ipairs(list) do
+    game.take_screenshot({
+      surface = first.surface, position = { s[4], s[5] }, resolution = { 1600, 900 }, zoom = s[3], daytime = s[2],
+      path = string.format("ratio-scene/billboard-%s-zoom-%d.png", s[1], s[3]),
+      anti_alias = true, force_render = true, hide_clouds = true, show_entity_info = true,
+    })
+  end
+  local lines = { "Billboard rows at tick " .. game.tick .. ":" }
+  for i, bd in ipairs(t.boards) do
+    local e = bd.entity
+    local rec = e.valid and entity.get(e)
+    lines[#lines + 1] = string.format("%d. %s (%s): %s", i, e.valid and e.name or "gone", bd.what,
+      rec and ("status " .. tostring(rec.status) .. ", entity status " .. tostring(e.status)) or "not registered")
+    local sc = rec and rec.screen
+    if not sc then
+      lines[#lines + 1] = "   no screen"
+    else
+      lines[#lines + 1] = "   " .. sc.n .. " rows, " .. (sc.visible and "visible" or "hidden")
+      for r = 1, sc.n do
+        local row = sc.rows[r]
+        local label = row.label and row.label.valid
+        lines[#lines + 1] = string.format("   %2d %-45s %s%s", r, tostring(row.label_text), tostring(row.value_text or ""),
+          label and "" or "  (label object missing)")
+      end
+    end
+  end
+  pcall(function() helpers.write_file("ratio-scene.txt", table.concat(lines, "\n") .. "\n", true) end)
+  player.print("[Ratio] 4 screenshots to script-output/ratio-scene/, rows to ratio-scene.txt.")
+end
+
 ---------------------------------------------------------------------------
 -- Commands
 ---------------------------------------------------------------------------

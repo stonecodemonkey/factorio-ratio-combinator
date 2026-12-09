@@ -8,6 +8,7 @@ local library = require("ratio/library")
 local resolver = require("ratio/resolver")
 local gui = require("ratio/gui")
 local display = require("ratio/display")
+local board = require("ratio/board")
 local trains = require("ratio/trains")
 local undo = require("ratio/undo")
 -- Development tools: the test commands and their tick hooks. A release zip
@@ -91,7 +92,10 @@ end)
 
 local function remove(unit)
   local rec = storage.combinators[unit]
-  if rec then display.forget(rec) end
+  if rec then
+    display.forget(rec)
+    board.forget(rec)
+  end
   gui.forget(unit)
   entity.unregister(unit)
   program.forget(unit)
@@ -150,6 +154,8 @@ script.on_event(defines.events.on_tick, function(e)
         rec.status = "error"
         rec.error = message
       end
+      -- A billboard's screen, on its own tick in ten (spec 14.4, 14.6).
+      if rec.kind == "board" then safe_call(board.tick, rec, unit, e.tick) end
     else
       remove(unit)
     end

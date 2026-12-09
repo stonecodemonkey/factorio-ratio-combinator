@@ -67,12 +67,18 @@ local function runner(src, budget)
   return run, env, prog
 end
 
-local function eq(actual, expected, what)
+local eq
+function eq(actual, expected, what)
   what = what and (what .. ": ") or ""
   if type(expected) == "table" then
     if type(actual) ~= "table" then error(what .. "expected a table, got " .. tostring(actual), 2) end
     for k, v in pairs(expected) do
-      if actual[k] ~= v then error(what .. "key " .. k .. " expected " .. tostring(v) .. ", got " .. tostring(actual[k]), 2) end
+      if type(v) == "table" then
+        local ok, e = pcall(eq, actual[k], v, what .. "key " .. k)
+        if not ok then error(e, 2) end
+      elseif actual[k] ~= v then
+        error(what .. "key " .. k .. " expected " .. tostring(v) .. ", got " .. tostring(actual[k]), 2)
+      end
     end
     for k, v in pairs(actual) do
       if expected[k] == nil then error(what .. "unexpected key " .. k .. " = " .. tostring(v), 2) end
@@ -1127,6 +1133,15 @@ test("scene scripts: every one compiles with no warnings", function()
   end
 end)
 
+test("scene billboard: the board programs compile on a board, and the error one doesn't", function()
+  for _, name in ipairs({ "billboard_example", "billboard_more", "billboard_full" }) do
+    local prog, err = compiler.compile(scene_scripts[name], mock, { board = true })
+    if not prog then error(name .. ": " .. compiler.format_error(err)) end
+  end
+  local prog = compiler.compile(scene_scripts.billboard_error, mock, { board = true })
+  eq(prog, nil, "billboard_error compiles on a board")
+end)
+
 test("scene alarms: sounds after the settle time, holds while hovering, clears past the margin", function()
   local run, env = runner(scene_scripts.alarms)
   local stock = { [I("iron-plate")] = 4900, [I("copper-plate")] = 20000, [I("steel-plate")] = 2000, [I("processing-unit")] = 500 }
@@ -1482,6 +1497,50 @@ test("billboard: rows and characters per size (spec 14.2)", function()
   eq(layout.chars("medium"), 23)
   eq(layout.chars("large"), 40)
   eq(layout.chars("xl"), 51)
+end)
+
+test("billboard: cutting and wrapping text (spec 14.4)", function()
+  local layout = require("ratio/board_layout")
+  eq(layout.width("Iron"), 4)
+  eq(layout.width("[item=iron-plate] Iron"), 7, "a tag counts as two")
+  eq(layout.width("Café"), 4, "a UTF-8 character counts as one")
+  eq(layout.fit("Iron plates", 20), "Iron plates", "fits")
+  eq(layout.fit("Iron plates", 6), "Iron…", "no space before the ellipsis")
+  eq(layout.fit("[item=iron-plate] Iron plates", 6), "[item=iron-plate] Ir…", "the tag is kept whole")
+  eq(layout.fit("[item=iron-plate][item=copper-plate] x", 3), "[item=iron-plate]…", "never inside a tag")
+  eq(layout.fit("Cafés ouverts", 5), "Café…", "never inside a UTF-8 character")
+  eq(layout.wrap("one two three four", 9), { "one two", "three", "four" })
+  eq(layout.wrap("abcdefghijkl", 5), { "abcd…" }, "a long word is cut")
+end)
+
+test("billboard: what the screen shows (spec 14.4)", function()
+  local layout = require("ratio/board_layout")
+  local shows = { { "Iron smelting" }, { "[item=iron-plate] Iron plates", "12.4k" }, { "Ore in, per min", "1,800" } }
+  local alerts = { { "warn", "Coal low" }, { "alert", "No water" } }
+  eq(layout.lines("medium", shows, alerts), {
+    { "Coal low", nil, "warn" },
+    { "No water", nil, "alert" },
+    { "Iron smelting", nil, "heading" },
+    { "[item=iron-plate] Iron plates", "12.4k", "show" },
+    { "Ore in, per min", "1,800", "show" },
+  }, "alerts first, then shows, each in program order; five rows fit exactly")
+  -- One line too many: the last row becomes "+2 more", and show lines go before alerts.
+  local more = layout.lines("medium", shows, { { "warn", "a" }, { "alert", "b" }, { "warn", "c" } })
+  eq(#more, 5)
+  eq(more[3], { "c", nil, "warn" })
+  eq(more[4], { "Iron smelting", nil, "heading" })
+  eq(more[5], { "+2 more", nil, "more" })
+  -- The value stays whole; the label is cut to the room left of it (23 characters on a medium).
+  local long = layout.lines("medium", { { "Belt throughput, items per minute", "2,700" } }, {})
+  eq(long[1], { "Belt throughput,…", "2,700", "show" })
+  eq(layout.width(long[1][1]) + 1 + #long[1][2] <= layout.chars("medium"), true)
+  eq(layout.lines("medium", {}, {}), {}, "nothing to show")
+  -- A program error replaces the rows of the last good run.
+  local err = layout.lines("medium", shows, alerts, "line 3, col 1: A billboard has no output wires.")
+  eq(err[1], { "Program error", nil, "alert" })
+  eq(err[2][3], "alert")
+  for i = 2, #err do eq(layout.width(err[i][1]) <= layout.chars("medium"), true) end
+  eq(#layout.lines("medium", {}, {}, string.rep("word ", 100)) <= layout.rows("medium"), true, "a long error fits the rows")
 end)
 
 test("billboard: the checker refuses out, and only on a board (spec 14.3)", function()

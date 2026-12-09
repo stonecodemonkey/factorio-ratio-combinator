@@ -9,6 +9,7 @@ Fixes already made in the code, waiting for the next release. When a release is 
 | Fixed | Change | Changelog line | Check in game |
 | --- | --- | --- | --- |
 | Dec 9, 2026, on branch `billboard` (`ratio/undo.lua`) | Undo (Ctrl+Z) after mining or deconstructing a Ratio combinator rebuilt it with an empty program; the program is now kept as an undo tag and put back into the ghost | Ctrl+Z after mining a Ratio combinator brings it back with its program | Mine a programmed combinator, Ctrl+Z, let robots build it: same program. Also with the deconstruction planner |
+| Dec 9, 2026, on branch `billboard` (`ratio/gui.lua`) | The editor's live values coloured every alert line yellow: it tested for the level `"error"`, but alert lines have the level `"alert"`. Alert lines are now red, warn lines yellow | The editor shows alert lines in red | A program with an `alert` and a `warn` that both fire: the alert row is red, the warn row yellow |
 
 ## Features
 

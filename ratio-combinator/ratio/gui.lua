@@ -304,7 +304,7 @@ local function rows(ed, rec, prog)
   if rec.alerts and #rec.alerts > 0 then
     heading(ed.values, { "ratio-gui.alerts" })
     for i, a in ipairs(rec.alerts) do
-      r.alerts[i] = add_row(ed.values, a[2], a[1] == "error" and RED or YELLOW)
+      r.alerts[i] = add_row(ed.values, a[2], a[1] == "alert" and RED or YELLOW)
     end
   end
   if not prog or (#prog.lets == 0 and #prog.mems == 0 and #r.shows == 0 and #r.alerts == 0) then

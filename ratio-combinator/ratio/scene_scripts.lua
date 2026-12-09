@@ -53,4 +53,59 @@ show "No path" trains.no_path
 show "Arrivals, per min" trains.arrivals in /min
 warn "A train has been stuck too long" when stuck_long
 ]==],
+
+  -- /ratio-scene billboard (spec 14.4). A board's program: the spec 14.3 example, on a
+  -- constant combinator with 12,400 iron plates and 300 coal and no water: both the
+  -- warning and the alert fire.
+  billboard_example = [==[
+input c = red_in
+show "Iron smelting"
+show "[item=iron-plate] Iron plates" c[#iron-plate]
+show "Ore in, per min" rate(c[#iron-ore], 1min) in /min
+warn "Coal low" when c[#coal] < 500
+alert "No water" when c[#fluid:water] == 0
+]==],
+
+  -- Ten lines on a large board's seven rows: six rows, then "+4 more". A long label is cut,
+  -- and the tick counter shows rows updating in place.
+  billboard_more = [==[
+mem n = 0
+n += 1
+warn "Check the coal"
+show "Status board"
+show "Ticks since built" n
+show "Belt throughput, items per minute" 2700
+show "[item=iron-plate] Iron" 1
+show "[item=copper-plate] Copper" 2
+show "[item=steel-plate] Steel" 3
+show "[fluid=water] Water" 4
+show "Line 8" 8
+show "Line 9" 9
+]==],
+
+  -- Exactly twelve lines on an extra-large board: every colour, nothing cut.
+  billboard_full = [==[
+mem s = 0
+every 1s:
+    s += 1
+alert "Alert rows are red"
+warn "Warning rows are yellow"
+show "Headings are orange"
+show "Seconds since built" s
+show "[item=iron-gear-wheel] Gears" 1234
+show "[item=electronic-circuit] Green circuits" 56
+show "[item=advanced-circuit] Red circuits" 7.5
+show "[item=processing-unit] Blue circuits" 0
+show "[fluid=petroleum-gas] Petroleum gas" 25000
+show "A label as long as a row can be on this size" 1
+show "Row eleven" 11
+show "Row twelve, the last that fits" 12
+]==],
+
+  -- A program a board refuses: the screen shows the error, not old rows.
+  billboard_error = [==[
+input c = red_in
+show "Iron" c[#iron-plate]
+out #A = c[#iron-plate]
+]==],
 }
