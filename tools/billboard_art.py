@@ -4,7 +4,7 @@
 
 Writes into ratio-combinator/graphics/billboard/: billboard-<size>.png (the body),
 billboard-<size>-shadow.png, billboard-<size>-light.png (the screen-shaped light layer, shown
-while powered) and billboard-icon.png; and ratio-combinator/ratio/billboard_geometry.lua, which
+while powered) and billboard-<size>-icon.png (the item and entity icon); and ratio-combinator/ratio/billboard_geometry.lua, which
 data.lua and the screen code read, so the sprites, the boxes and the drawn screen agree.
 
 Vanilla style, roughly: 64 px a tile drawn at scale 0.5, seen from above and the south, lit
@@ -195,11 +195,42 @@ def light(g):
     return c.final().filter(ImageFilter.GaussianBlur(2))
 
 
-def icon(medium_body):
+# Each size's icon, so the three items can be told apart in an inventory: the board drawn
+# at a width that grows with its size (as the small and big power poles are), standing on
+# the icon's bottom edge, with lit rows on its screen.
+ICON_WIDTH = {"medium": 44, "large": 54, "xl": 62}
+ICON_ROWS = {"medium": 2, "large": 3, "xl": 5}
+ICON_HEADING = (255, 168, 51, 255)   # the screen's orange heading
+ICON_TEXT = (230, 230, 217, 255)     # the screen's off-white label
+ICON_VALUE = (255, 255, 255, 255)
+
+
+def icon(name, body, g):
     im = Image.new("RGBA", (64, 64), (0, 0, 0, 0))
-    b = medium_body.copy()
-    b.thumbnail((62, 62), Image.LANCZOS)
-    im.alpha_composite(b, ((64 - b.size[0]) // 2, (64 - b.size[1]) // 2))
+    bx0, by0, bx1, by1 = g["body"]
+    k = ICON_WIDTH[name] / body.size[0]
+    b = body.resize((ICON_WIDTH[name], max(1, round(body.size[1] * k))), Image.LANCZOS)
+    ox = (64 - b.size[0]) // 2
+    oy = 64 - b.size[1] - 1
+    im.alpha_composite(b, (ox, oy))
+    # The screen in icon pixels.
+    px = b.size[0] / (bx1 - bx0)          # icon pixels a tile
+    sx0, sy0, sx1, sy1 = g["screen"]
+    x0 = ox + (sx0 - bx0) * px
+    x1 = ox + (sx1 - bx0) * px
+    y0 = oy + (sy0 - by0) * px
+    y1 = oy + (sy1 - by0) * px
+    d = ImageDraw.Draw(im)
+    rows = ICON_ROWS[name]
+    pad = (x1 - x0) * 0.1
+    step = (y1 - y0) / (rows + 1)
+    for i in range(rows):
+        y = round(y0 + step * (i + 1))
+        colour = ICON_HEADING if i == 0 else ICON_TEXT
+        label_end = x0 + pad + (x1 - x0 - 2 * pad) * (0.55 if i == 0 else 0.45)
+        d.rectangle([round(x0 + pad), y - 1, round(label_end), y], fill=colour)
+        if i > 0:
+            d.rectangle([round(x1 - pad - (x1 - x0) * 0.15), y - 1, round(x1 - pad), y], fill=ICON_VALUE)
     return im
 
 
@@ -229,7 +260,8 @@ def main():
         geo[name] = g
         bodies[name] = b
         print(f"{name}: body {b.size}, shadow {s.size}")
-    icon(bodies["medium"]).save(OUT / "billboard-icon.png")
+    for name, b in bodies.items():
+        icon(name, b, geo[name]).save(OUT / f"billboard-{name}-icon.png")
     GEOMETRY.write_text(lua_table(geo), encoding="utf-8")
 
 

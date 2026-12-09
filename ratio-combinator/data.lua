@@ -189,7 +189,7 @@ for _, size in ipairs(BOARD_SIZES) do
     {
       type = "lamp",
       name = name,
-      icon = GFX .. "billboard-icon.png",
+      icon = GFX .. "billboard-" .. size .. "-icon.png",
       icon_size = 64,
       flags = { "placeable-neutral", "player-creation", "not-rotatable" },
       minable = { mining_time = 0.3, result = name },
@@ -215,7 +215,7 @@ for _, size in ipairs(BOARD_SIZES) do
     {
       type = "item",
       name = name,
-      icon = GFX .. "billboard-icon.png",
+      icon = GFX .. "billboard-" .. size .. "-icon.png",
       icon_size = 64,
       subgroup = item.subgroup,
       order = item.order .. "-b[billboard]-" .. ({ medium = "a", large = "b", xl = "c" })[size],
