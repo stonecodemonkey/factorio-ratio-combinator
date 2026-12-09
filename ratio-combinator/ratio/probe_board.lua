@@ -598,7 +598,9 @@ function M.cost(player)
       prev = sub
     end
   end
-  cost_copper(eei, centre)
+  -- The interface feeds the grid from inside the centre substation's supply area; it has no
+  -- copper connector of its own.
+  if not centre then error("no centre substation") end
 
   local n = 0
   for row = 0, 9 do
