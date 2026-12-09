@@ -252,6 +252,73 @@ function M.start(player)
   player.print("[Ratio] Board probe built; checks in " .. WAIT / 60 .. " s. Then click a board: each click is logged.")
 end
 
+-- /ratio-probe board b1 (milestone B1), TEST SAVES ONLY: researches the Ratio technology,
+-- gives the kit (give_kit, from devtools), and builds on concrete to the player's right: a
+-- medium board running a program and wired to a constant combinator with 50 iron plates on
+-- red, a Ratio combinator with its own program (for settings paste), and a large and an
+-- extra-large board. Built with raise_built, so the mod registers them as a player's build.
+-- What only a player can do (blueprint, Shift-paste, mine and undo) is left to the player;
+-- /ratio-probe board report then lists what happened.
+local B1_SOURCE = 'input c = red_in\nshow "Iron" c[#iron-plate]'
+local B1_COMBINATOR = 'show "From the combinator" 1'
+
+function M.b1(player, give_kit)
+  M.clear()
+  local force = player.force
+  local tech = force.technologies["ratio-combinator"]
+  if tech and not tech.researched then tech.researched = true end
+  if give_kit then give_kit(player) end
+  local s = player.surface
+  local x0 = math.floor(player.position.x) + 4
+  local y0 = math.floor(player.position.y)
+  local area = { { x0 - 1, y0 - 8 }, { x0 + 40, y0 + 8 } }
+  for _, e in pairs(s.find_entities_filtered({ area = area })) do
+    if e.valid and e.type ~= "character" then e.destroy() end
+  end
+  local tiles = {}
+  for x = area[1][1], area[2][1] - 1 do
+    for y = area[1][2], area[2][2] - 1 do tiles[#tiles + 1] = { name = "refined-concrete", position = { x, y } } end
+  end
+  s.set_tiles(tiles)
+  local p = { tick0 = game.tick, player = player.index, entities = {}, frames = {}, x0 = x0, y0 = y0, surface = s.index, done = true, shot = true }
+  storage.board_probe = p
+  local function make(key, name, x, y)
+    local e = s.create_entity({ name = name, position = { x, y }, force = force, raise_built = true })
+    p.entities[key] = e
+    return e
+  end
+  local row = y0 + 0.5
+  local board = make("medium", "ratio-billboard-medium", x0 + 3.5, row)
+  make("large", "ratio-billboard-large", x0 + 13, row)
+  make("xl", "ratio-billboard-xl", x0 + 25, row)
+  local combinator = make("combinator", entity.HOST, x0 + 9.5, y0 + 5)
+  local iface = make("iface", "electric-energy-interface", x0 + 18, y0 + 6)
+  iface.electric_buffer_size = 1e9
+  iface.power_production = 1e8
+  local a = make("pole1", "substation", x0 + 8, y0 + 3)
+  local b = make("pole2", "substation", x0 + 24, y0 + 3)
+  pcall(function()
+    a.get_wire_connector(defines.wire_connector_id.pole_copper, true)
+      .connect_to(b.get_wire_connector(defines.wire_connector_id.pole_copper, true))
+  end)
+  local cc = make("red_cc", "constant-combinator", x0 + 0.5, y0 + 3.5)
+  local section = cc.get_or_create_control_behavior().get_section(1) or cc.get_control_behavior().add_section()
+  section.set_slot(1, { value = { type = "item", name = "iron-plate", quality = "normal", comparator = "=" }, min = 50 })
+  local W = defines.wire_connector_id
+  board.get_wire_connector(W.circuit_red, true).connect_to(cc.get_wire_connector(W.circuit_red, true))
+
+  local brec = entity.get(board)
+  local crec = entity.get(combinator)
+  if brec then brec.source = B1_SOURCE end
+  if crec then crec.source = B1_COMBINATOR end
+  local unlocked = 0
+  for _, name in ipairs({ "ratio-billboard-medium", "ratio-billboard-large", "ratio-billboard-xl" }) do
+    if force.recipes[name] and force.recipes[name].enabled then unlocked = unlocked + 1 end
+  end
+  player.print(string.format("[Ratio] B1 scene built: boards registered %s, recipes unlocked %d of 3. Now by hand: (1) Shift-copy the Ratio combinator onto the large board, and the medium board onto the combinator; (2) blueprint the medium board with its constant combinator and place it nearby (your robots build it); (3) mine the extra-large board, then Ctrl+Z. Then /ratio-probe board report.",
+    tostring(brec ~= nil and brec.kind == "board"), unlocked))
+end
+
 -- /ratio-probe board report (milestone B1): every board the mod knows, as the player built,
 -- blueprinted, pasted, mined and undid them by hand. Appends to the report file.
 function M.report(player)
