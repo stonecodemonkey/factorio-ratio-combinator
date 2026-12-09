@@ -161,8 +161,9 @@ end
 
 -- A board's refresh, on its own tick in thirty, only while it is in a player's view.
 local function refresh(rec, tick)
-  -- Out of view: the screen keeps what it shows, power included, until someone looks.
-  if rec.screen and not is_near(rec, tick) then return end
+  -- Out of view: the screen keeps what it shows, power included, until someone looks. A board
+  -- not yet drawn waits too (an unpowered one never gets a screen, B4 found it checked forever).
+  if not is_near(rec, tick) then return end
   if M.profiler then M.drawn = (M.drawn or 0) + 1 end
   local host = rec.entity
   rec.where = nil   -- read again next time, in case another mod moved the board
