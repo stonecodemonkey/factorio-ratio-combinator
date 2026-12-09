@@ -107,11 +107,11 @@ end
 ------------------------------------------------------------------------
 -- Building the window
 ------------------------------------------------------------------------
-local function titlebar(frame, unit)
+local function titlebar(frame, unit, board)
   local bar = frame.add({ type = "flow", direction = "horizontal" })
   bar.drag_target = frame
   bar.style.horizontal_spacing = 8
-  bar.add({ type = "label", style = "frame_title", caption = { "ratio-gui.title", unit }, ignored_by_interaction = true })
+  bar.add({ type = "label", style = "frame_title", caption = { board and "ratio-gui.board-title" or "ratio-gui.title", unit }, ignored_by_interaction = true })
   local drag = bar.add({ type = "empty-widget", style = "draggable_space_header", ignored_by_interaction = true })
   drag.style.horizontally_stretchable = true
   drag.style.height = 24
@@ -186,7 +186,7 @@ function M.open(player, rec)
   local unit = rec.entity.unit_number
   local frame = player.gui.screen.add({ type = "frame", name = M.FRAME, direction = "vertical" })
   frame.auto_center = true
-  titlebar(frame, unit)
+  titlebar(frame, unit, rec.kind == "board")
 
   local body = frame.add({ type = "flow", direction = "horizontal" })
   body.style.horizontal_spacing = 12
@@ -248,6 +248,7 @@ function M.open_ghost(player, ghost)
   if not (rec and rec.entity.valid) then
     rec = {
       entity = ghost, ghost = true, status = "ghost",
+      kind = entity.BOARDS[ghost.ghost_name] and "board" or nil,
       source = (ghost.tags or {})[blueprint.TAG] or "",
       last_out = { red = {}, green = {} },
     }
@@ -470,7 +471,8 @@ function M.refresh(player_index)
   ed.footer.caption = {
     "", { "ratio-status." .. (rec.status or "ok") },
     "   ", { "ratio-gui.ops", tostring(rec.last_ops or 0), tostring(budget) },
-    "   ", { "ratio-gui.outputs", count_keys(rec.last_out.red), count_keys(rec.last_out.green) },
+    "   ", rec.kind == "board" and { "ratio-gui.board-no-out" }
+      or { "ratio-gui.outputs", count_keys(rec.last_out.red), count_keys(rec.last_out.green) },
     unapplied and { "", "   ", { "ratio-gui.unapplied" } } or "",
   }
 end
@@ -492,7 +494,7 @@ end
 
 local function apply(ed, rec, player)
   local text = ed.source.text:gsub("\r", "")
-  local _, err = compiler.compile(text, resolver)
+  local _, err = compiler.compile(text, resolver, program.compile_opts(rec))
   rec.source = text
   rec.watch = nil
   if rec.drafts then rec.drafts[player.index] = nil end

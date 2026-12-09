@@ -413,7 +413,12 @@ end
 ---------------------------------------------------------------------------
 -- The checker
 ---------------------------------------------------------------------------
-function M.check(ast, res)
+-- The message for an out line on a billboard (spec 14.3).
+M.BOARD_OUT = "A billboard has no output wires. Remove the out line, or use a Ratio combinator to send signals."
+
+-- opts.board: the program runs on a billboard, which refuses out (spec 14.3).
+function M.check(ast, res, opts)
+  opts = opts or {}
   local info = {
     lets = {}, consts = {}, mems = {}, mem_sigs = {}, ports = {}, updates = {}, uses_random = false, est = 0,
     sites = 0, everys = {}, warnings = {}, uses_silo = false, uses_logistics = false, uses_trains = false,
@@ -866,6 +871,7 @@ function M.check(ast, res)
   check_stmt = function(s, scope)
     local k = s.k
     if k == "out" then
+      if opts.board then fail(s, M.BOARD_OUT) end
       local ty = ex(s.expr, scope)
       if s.sig then
         local key, e = res.signal(s.sig.kind, s.sig.name, s.sig.quality)

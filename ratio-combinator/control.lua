@@ -301,7 +301,7 @@ local function set_source(player, rec, source, label)
   rec.source = source
   rec.watch = nil
   program.forget(rec.entity.unit_number)
-  local _, err = compiler.compile(source, resolver)
+  local _, err = compiler.compile(source, resolver, program.compile_opts(rec))
   if err then
     player.print("[Ratio] " .. label .. " loaded, but it does not compile: " .. compiler.format_error(err))
   else

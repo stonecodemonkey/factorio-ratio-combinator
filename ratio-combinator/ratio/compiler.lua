@@ -46,8 +46,9 @@ local function is_pure(info)
 end
 
 -- Returns a program table, or nil and an error { line, col, msg }.
+-- opts.board: compile for a billboard, which refuses out (spec 14.3).
 -- program.run(ctx) returns true when the tick committed, false when over budget.
-function M.compile(source, resolver)
+function M.compile(source, resolver, opts)
   source = source or ""
   if #source > M.MAX_BYTES then
     return nil, { line = 1, col = 1, msg = "the program is longer than 8 KiB" }
@@ -61,7 +62,7 @@ function M.compile(source, resolver)
   runtime.set_resolver(resolver)
   local ok, result = pcall(function()
     local ast = parser.parse(lexer.lex(source))
-    local info = check.check(ast, resolver)
+    local info = check.check(ast, resolver, opts)
     return { info = info, code = codegen.generate(ast, info) }
   end)
   if not ok then

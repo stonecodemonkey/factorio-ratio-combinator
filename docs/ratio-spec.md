@@ -1696,7 +1696,7 @@ A board's program is a Ratio program with one rule added: **no `out`.** The chec
 input c = red_in
 show "Iron smelting"
 show "[item=iron-plate] Iron plates" c[#iron-plate]
-show "Ore in, per min" rate(c[#iron-ore]) in /min
+show "Ore in, per min" rate(c[#iron-ore], 1min) in /min
 warn "Coal low" when c[#coal] < 500
 alert "No water" when c[#fluid:water] == 0
 ```

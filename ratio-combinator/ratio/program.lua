@@ -16,12 +16,19 @@ M.skipped = 0
 -- storage cannot hold, so this cache is rebuilt after every load (spec 3.4).
 local cache = {}
 
+local BOARD_OPTS = { board = true }
+
+-- The compiler options for a record: a billboard refuses out (spec 14.3).
+function M.compile_opts(rec)
+  return rec.kind == "board" and BOARD_OPTS or nil
+end
+
 -- Compile the record's source if it changed. Keeps mem cells whose name and
 -- type are unchanged and drops the rest (spec 2.5).
 function M.compiled(unit, rec)
   local c = cache[unit]
   if c and c.source == rec.source then return c end
-  local prog, err = compiler.compile(rec.source or "", resolver)
+  local prog, err = compiler.compile(rec.source or "", resolver, M.compile_opts(rec))
   c = { source = rec.source, prog = prog, err = compiler.format_error(err) }
   cache[unit] = c
   rec.mem = rec.mem or {}

@@ -1484,5 +1484,34 @@ test("billboard: rows and characters per size (spec 14.2)", function()
   eq(layout.chars("xl"), 51)
 end)
 
+test("billboard: the checker refuses out, and only on a board (spec 14.3)", function()
+  local board = { board = true }
+  local function board_error(src)
+    local prog, err = compiler.compile(src, mock, board)
+    if prog then error("expected a compile error on a board, but it compiled", 2) end
+    return err
+  end
+  local msg = "A billboard has no output wires. Remove the out line, or use a Ratio combinator to send signals."
+  local e = board_error("input c = red_in\nshow \"x\" c[#A]\nout #A = 1")
+  eq(e.msg, msg)
+  eq(e.line, 3, "the error points at the out line")
+  eq(board_error("out red_in").msg, msg)
+  eq(board_error("every 1s:\n    out #B = 2").msg, msg, "out inside every")
+  eq(board_error("out #A = 1 when 1 > 0").msg, msg, "guarded out")
+  -- The same programs still compile on a combinator.
+  compile("input c = red_in\nshow \"x\" c[#A]\nout #A = 1")
+  compile("every 1s:\n    out #B = 2")
+  -- The spec 14.3 example compiles on a board.
+  local prog, err = compiler.compile(table.concat({
+    "input c = red_in",
+    "show \"Iron smelting\"",
+    "show \"[item=iron-plate] Iron plates\" c[#iron-plate]",
+    "show \"Ore in, per min\" rate(c[#iron-ore], 1min) in /min",
+    "warn \"Coal low\" when c[#coal] < 500",
+    "alert \"No water\" when c[#fluid:water] == 0",
+  }, "\n"), mock, board)
+  if not prog then error("spec 14.3 example: " .. compiler.format_error(err)) end
+end)
+
 print(string.format("%d passed, %d failed", passed, failed))
 return failed

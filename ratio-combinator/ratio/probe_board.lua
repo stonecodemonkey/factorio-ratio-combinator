@@ -262,7 +262,7 @@ end
 local B1_SOURCE = 'input c = red_in\nshow "Iron" c[#iron-plate]'
 local B1_COMBINATOR = 'show "From the combinator" 1'
 
-function M.b1(player, give_kit)
+function M.b1(player, give_kit, quiet)
   M.clear()
   local force = player.force
   local tech = force.technologies["ratio-combinator"]
@@ -321,8 +321,31 @@ function M.b1(player, give_kit)
   for _, name in ipairs({ "ratio-billboard-medium", "ratio-billboard-large", "ratio-billboard-xl" }) do
     if force.recipes[name] and force.recipes[name].enabled then unlocked = unlocked + 1 end
   end
+  if quiet then return p end
   player.print(string.format("[Ratio] B1 scene built: boards registered %s, recipes unlocked %d of 3. Now by hand: (1) Shift-copy the Ratio combinator onto the large board, and the medium board onto the combinator; (2) blueprint the medium board with its constant combinator and place it nearby (your robots build it); (3) mine the extra-large board, then Ctrl+Z. Then /ratio-probe board report.",
     tostring(brec ~= nil and brec.kind == "board"), unlocked))
+end
+
+-- B2: the B1 layout with programs that contain out. A board refuses out (spec 14.3);
+-- the same program runs on the combinator.
+local B2_BOARD_OUT = 'input c = red_in\nshow "Iron" c[#iron-plate]\nout #A = c[#iron-plate]'
+local B2_COMBINATOR = B2_BOARD_OUT
+local B2_BOARD_OK = 'input c = red_in\nshow "No out here" c[#iron-plate]'
+
+function M.b2(player, give_kit)
+  local p = M.b1(player, give_kit, true)
+  local sources = { medium = B2_BOARD_OUT, large = B2_BOARD_OK, xl = 'show "Extra-large" 1', combinator = B2_COMBINATOR }
+  put({ "", "B2 scene, tick ", tostring(game.tick), ": compile results as each building compiles its program." }, false)
+  for key, src in pairs(sources) do
+    local e = p.entities[key]
+    local rec = e and entity.get(e)
+    if rec then
+      rec.source = src
+      local _, err = compiler.compile(src, resolver, rec.kind == "board" and { board = true } or nil)
+      line("  ", key, " (", rec.kind or "combinator", "): ", err and ("error: " .. compiler.format_error(err)) or "compiles")
+    end
+  end
+  player.print("[Ratio] B2 scene built. Check by hand: (1) open the medium board: title 'Ratio billboard', the out error under the text box, and 'sends no signals' in the footer; (2) open the Ratio combinator: same program, no error; (3) Shift-copy the combinator onto the large board and open it: the out error; (4) Shift-copy the extra-large board onto the combinator: it runs. Then /ratio-probe board report.")
 end
 
 -- Builds and settings pastes of Ratio buildings while a board probe is on, logged as they
