@@ -25,6 +25,8 @@ const fake = {
     registerCompletionItemProvider: (_, p) => { providers.complete = p; return {}; },
   },
   commands: { registerCommand: () => ({}) },
+  workspace: { getConfiguration: () => ({ get: () => "" }), workspaceFolders: [] },
+  QuickPickItemKind: { Separator: -1 },
   window: {},
 };
 const load = Module._load;
@@ -32,7 +34,7 @@ Module._load = (req, ...rest) => (req === "vscode" ? fake : load(req, ...rest));
 
 const VS = path.resolve(__dirname, "..");
 const { createCompiler } = require("../src/compile");
-const { registerHelp } = require("../src/help");
+const { registerHelp, ownScripts } = require("../src/help");
 registerHelp({ extensionPath: VS, subscriptions: [] }, createCompiler(VS));
 
 function doc(text) {
@@ -90,4 +92,14 @@ assert.deepStrictEqual(labels(complete(4, undefined, "show \"z\" logistics.")), 
 assert.ok(labels(complete(4, undefined, "show \"z\" c[#A].")).includes("stack"), "property completion"); n++;
 const plain = labels(complete(4, undefined, "show \"z\" la"));
 assert.ok(plain.includes("latch") && plain.includes("low") && plain.includes("every"), "plain completion"); n++;
+// The user's own scripts: the workspace's _scripts folder.
+const fs = require("fs");
+const os = require("os");
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "ratio-scripts-"));
+fs.mkdirSync(path.join(tmp, "_scripts", "boards"), { recursive: true });
+fs.writeFileSync(path.join(tmp, "_scripts", "boards", "a.billboard.ratio"), "-- Storage totals\r\ninput c = red_in\r\n");
+fs.writeFileSync(path.join(tmp, "_scripts", "notes.txt"), "not a script");
+fake.workspace.workspaceFolders = [{ uri: { fsPath: tmp } }];
+assert.deepStrictEqual(ownScripts(), [{ title: "Storage totals", file: "boards/a.billboard.ratio", source: "-- Storage totals\ninput c = red_in\n" }]); n++;
+fs.rmSync(tmp, { recursive: true, force: true });
 console.log(`help providers: ${n} checks passed`);

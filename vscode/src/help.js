@@ -188,16 +188,49 @@ function registerHelp(context, compiler) {
   context.subscriptions.push(vscode.commands.registerCommand("ratio.insertLibraryScript", async () => {
     const ed = vscode.window.activeTextEditor;
     if (!ed) return;
-    const pick = await vscode.window.showQuickPick(
-      library.map((e) => ({ label: e.title, description: e.name, e })),
-      { placeHolder: "Load script: the editor's library" });
-    if (!pick) return;
+    const own = ownScripts();
+    const picks = [
+      ...(own.length ? [{ label: "Your scripts", kind: vscode.QuickPickItemKind.Separator }] : []),
+      ...own.map((e) => ({ label: e.title, description: e.file, e })),
+      { label: "The game's library", kind: vscode.QuickPickItemKind.Separator },
+      ...library.map((e) => ({ label: e.title, description: e.name, e })),
+    ];
+    const pick = await vscode.window.showQuickPick(picks, { placeHolder: "Insert a script: yours, or the editor's Load script list", matchOnDescription: true });
+    if (!pick || !pick.e) return;
     const text = ed.document.getText();
     await ed.edit((b) => {
       if (text.trim() === "") b.replace(new vscode.Range(0, 0, ed.document.lineCount, 0), pick.e.source);
       else b.insert(ed.selection.active, pick.e.source);
     });
   }));
+}
+
+/**
+ * The user's own scripts (vscode-spec 5): every .ratio file in the folder the setting
+ * ratio.scriptsFolder names, or else in a _scripts folder at the top of a workspace folder.
+ * The title is the first comment line.
+ */
+function ownScripts() {
+  const setting = vscode.workspace.getConfiguration("ratio").get("scriptsFolder");
+  const roots = setting ? [String(setting)]
+    : (vscode.workspace.workspaceFolders || []).map((f) => path.join(f.uri.fsPath, "_scripts"));
+  const out = [];
+  const walk = (dir, rel) => {
+    let entries;
+    try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { return; }
+    for (const e of entries) {
+      const full = path.join(dir, e.name);
+      if (e.isDirectory()) walk(full, rel + e.name + "/");
+      else if (e.name.toLowerCase().endsWith(".ratio")) {
+        const source = fs.readFileSync(full, "utf8").replace(/\r\n/g, "\n");
+        const first = source.split("\n").find((l) => l.trim().startsWith("--"));
+        const title = first ? first.replace(/^\s*--\s*/, "").trim() : e.name;
+        out.push({ title, file: rel + e.name, source });
+      }
+    }
+  };
+  for (const r of roots) walk(r, "");
+  return out.sort((a, b) => a.file.localeCompare(b.file));
 }
 
 function item(label, kind, detail) {
@@ -251,4 +284,4 @@ function fmtTicks(t) {
   return s + " s";
 }
 
-module.exports = { registerHelp, signalAt, tagAt };
+module.exports = { registerHelp, signalAt, tagAt, ownScripts };

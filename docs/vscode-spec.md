@@ -90,7 +90,7 @@ From the same catalogue the in-game reference is drawn from (`builtins.lua`), so
   - after `#item:` and the other kind prefixes: names of that kind
   - elsewhere: the keywords, the built-ins with their signatures, and the program's own names
   - inside a string after `[`: rich-text tags, `item=`, `fluid=`, `virtual-signal=`, with `,quality=`
-- **The library:** the command **Ratio: Insert library script** lists the scripts from `library.lua`, as the editor's **Load script** does, and puts the chosen one in the file (the whole file when it's empty). A command fits better than snippets: a library script is a whole program, not a fragment.
+- **The library:** the command **Ratio: Insert library script** lists the user's own scripts first (every `.ratio` file in the folder the setting `ratio.scriptsFolder` names, or else in a `_scripts` folder at the top of a workspace folder; the title is the first comment line; added Dec 9, 2026 at the user's request), then the scripts from `library.lua`, as the editor's **Load script** does, and puts the chosen one in the file (the whole file when it's empty). A command fits better than snippets: a library script is a whole program, not a fragment.
 
 ## 6. Icons (stretch goal)
 
