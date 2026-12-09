@@ -1820,6 +1820,20 @@ The text cost changes 14.6: setting a row's text costs about 9 µs. Two rules ar
 | Editor | Titled "Ratio billboard #N"; the footer says the board sends no signals instead of counting outputs |
 | Stale rows | A board whose new program fails keeps the `rec.shows` of its last good run (the large board still held "No out here"). The B3 screen must show the error, not those rows |
 
+**B3, checked in game Dec 9, 2026** (`/ratio-scene billboard`, then `/ratio-scene shots`: screenshots at zoom 1 and 2, by day and night, and each board's rows):
+
+| Item | Finding |
+| --- | --- |
+| Order and colours | Alerts and warnings first, then show lines, in program order; heading orange, label off-white, value white, warn yellow, alert red, "+N more" grey |
+| Rows | Medium 5, large 7, extra-large 12, as `board_layout` gives; the large board's ten lines show as six rows and "+4 more" |
+| Rich text | Item and fluid tags draw as icons inline |
+| Live values | The tick and seconds counters update in place |
+| Error | The refused program shows "Program error" and the wrapped message in red, cut with "…" on the last row, not the rows of its last good run |
+| Empty program, no power | Both screens are blank; the unpowered board has no rows drawn |
+| Night | The text stays clear on the lit screen |
+| Status icon | Sits above the frame, clear of the rows |
+| Row width | The text is narrower than estimated: "A label as long as a row can be on this size" (44 characters) fills about two thirds of the extra-large screen, about 0.15 tile a character against the 0.18 that `board_layout.CHAR` assumes. Labels are cut earlier than needed; the estimate stays on the safe side until a worst case (capitals and digits) is measured |
+
 The art test (Dec 9, 2026, the throwaway mod `_research/billboard-lab`) established:
 - `rendering.draw_text` with `use_rich_text` draws item icons inline.
 - Rendered text is darkened at night like the world. A `draw_as_light` layer under the screen keeps it bright; a `draw_light` was too faint.
