@@ -1747,7 +1747,16 @@ Storage: boards live in `storage.combinators` beside the combinators, so running
 
 ### 14.6 Cost
 
-A board costs what its program costs, as a combinator does, plus its screen. The screen's cost is at most one render object update per changed row every 10 ticks. **B4 measures it** with 200 boards whose values change every refresh, against the 1.0 load test (section 13.6). The target: 200 such boards add no more than 0.1 ms a tick on average for their screens.
+A board costs what its program costs, as a combinator does, plus its screen. B0 measured a row's text change at about 9 µs (a colour change 0.4 µs). Every row of 200 boards changing every 10 ticks would cost 9 ms per refresh, so the screen follows two rules:
+
+- **Staggered:** a board refreshes on the tick where `game.tick % 10` equals its `unit_number % 10`, so a tenth of the boards refresh each tick.
+- **Visible boards only:** a board's rows are updated only while a connected player's position (the camera, in remote view) is within 100 tiles of it on its surface. A board nobody is near keeps its last text. When a player comes near, its rows catch up at its next refresh. The program itself still runs every tick, so its state is the same either way.
+  - Player positions are part of the synchronised game state, so this stays deterministic in multiplayer.
+  - The rows are display only, so they can never reach a wire.
+
+**B4 measures it** with 200 boards whose values change every refresh, against the 1.0 load test (section 13.6). Targets:
+- all 200 near a player: no more than 0.2 ms a tick on average
+- none near a player: no more than 0.02 ms a tick for their screens
 
 ### 14.7 Art
 
@@ -1773,7 +1782,26 @@ It also writes the geometry that `data.lua` and `board.lua` share, so the sprite
 
 ### 14.9 Verification status
 
-Nothing probed yet. The art test (Dec 9, 2026, the throwaway mod `_research/billboard-lab`) established:
+**B0, `/ratio-probe board`, run Dec 9, 2026** (in a test save, 2.1.25). Every item answered, none against the design:
+
+| Item | Finding |
+| --- | --- |
+| Boxes | Collision is the 1-tile row (medium (-0.9, 18.1) to (3.9, 18.9) around x 1.5, y 18.5), selection covers the screen. A belt fits behind the board, under the screen (1.5 and 2.5 tiles up) and in front; only the footprint row blocks. An entity under the screen is hidden behind it in the picture, as behind any tall building |
+| Power | Powered boards report `working` and draw 15, 30 and 50 kW; the board with no pole reports `no_power` |
+| `picture_on` | Drawn only while powered: the powered screens get a faint sheen at night, the unpowered one stays black. An empty dark screen shows little light by itself; the text it lights is checked in B3 |
+| Wire terminals | Red and green wires attach at the frame's top corners, as `circuit_connector` placed them; wires can be drawn by script with `connect_to` |
+| Wired lamp | A wired lamp's `LuaLampControlBehavior` starts with `circuit_enable_disable = false` and stays `working`. With it true and a false condition the lamp turns off (`disabled_by_control_behavior`); setting it false again turns it on. The mod sets it false on build and after a settings paste, since players never see the lamp window |
+| `get_signals` | The lamp's `circuit_red` and `circuit_green` connectors give the wired signals: red {iron-plate 5, signal-A 7}, green {signal-B 3}. `get_signals_changed` works on them |
+| Editor | `player.opened = board` raises `on_gui_opened`, and setting `player.opened` to a frame there replaces the lamp window (`opened_gui_type` custom). A player's click does the same |
+| Rich text | `show "[item=iron-plate] Iron plates" 5` compiles, the editor's text box holds it unchanged, and the run's `rec.shows[1]` is `{"[item=iron-plate] Iron plates", "5"}`. The combinator's alt-mode text shows the tag as raw text, because it draws with `use_rich_text = false` |
+| Blueprints | A blueprinted board keeps a `ratio_source` tag on its ghost, and the ghost revives into a board |
+| Text objects | 200 each, one tick: created 1.78 ms (8.9 µs each), `text` set 1.77 ms (8.8 µs each), `color` set 0.08 ms (0.4 µs), destroyed 0.07 ms (0.3 µs) |
+
+The text cost changes 14.6: setting a row's text costs about 9 µs. Two rules are added, and neither changes anything a player sees:
+- **Visible boards only:** a board refreshes its screen only while a connected player is near it (14.6).
+- **Staggered refreshes:** boards spread their refreshes over the 10 ticks rather than all refreshing on one tick.
+
+The art test (Dec 9, 2026, the throwaway mod `_research/billboard-lab`) established:
 - `rendering.draw_text` with `use_rich_text` draws item icons inline.
 - Rendered text is darkened at night like the world. A `draw_as_light` layer under the screen keeps it bright; a `draw_light` was too faint.
 - Text at scale 0.65 reads at zoom 1, not at zoom 0.5.
