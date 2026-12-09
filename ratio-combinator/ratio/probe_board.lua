@@ -541,6 +541,10 @@ local COST_SURFACE = "ratio-board-cost"
 local COST_TICKS = 600
 local COST_PROGRAM = 'mem n = 0\nn += 1\nshow "Cost test"\nshow "Ticks" n\nshow "Twice" n * 2\nshow "[item=iron-plate] Thrice" n * 3\nshow "Four times" n * 4'
 
+-- The run's profilers and results. LuaProfiler can't be kept in storage, so a save and
+-- load during a run loses them; the run then reports that.
+local cost_results = {}
+
 local function cost_place(s, force, name, x, y)
   local e = s.create_entity({ name = name, position = { x, y }, force = force, create_build_effect_smoke = false })
   if not e then error("could not place " .. name .. " at " .. x .. ", " .. y) end
@@ -562,6 +566,7 @@ function M.cost(player)
   s = game.create_surface(COST_SURFACE)
   s.peaceful_mode = true
   s.request_to_generate_chunks({ 0, 0 }, 4)
+  s.request_to_generate_chunks({ 0, 432 }, 1)
   s.force_generate_chunk_requests()
   local area = { { -70, -40 }, { 70, 45 } }
   for _, e in pairs(s.find_entities_filtered({ area = area })) do
@@ -578,7 +583,7 @@ function M.cost(player)
   local eei = cost_place(s, force, "electric-energy-interface", 6, 0)
   eei.electric_buffer_size = 1e12
   eei.power_production = 1e9
-  local hub
+  local hub, centre
   for _, y in ipairs({ -20, -10, 0, 10, 20 }) do
     local prev
     local xs = (y == -10 or y == 10) and { 3 } or { -51, -33, -15, 3, 21, 39, 57 }
@@ -588,11 +593,12 @@ function M.cost(player)
       if x == 3 then
         if hub then cost_copper(hub, sub) end
         hub = sub
+        if y == 0 then centre = sub end
       end
       prev = sub
     end
   end
-  cost_copper(eei, hub)
+  cost_copper(eei, centre)
 
   local n = 0
   for row = 0, 9 do
@@ -602,10 +608,10 @@ function M.cost(player)
       n = n + 1
     end
   end
+  cost_results = {}
   storage.board_cost = {
     player = player.index, tick0 = game.tick, phase = "settle", n = n,
     back = { surface = player.surface.index, position = player.position },
-    results = {},
   }
   pcall(function() player.exit_remote_view() end)
   player.teleport({ 0, 32 }, s)
@@ -619,9 +625,10 @@ local function cost_finish(t, player)
     "Targets (spec 14.6): near every board 0.2 ms a tick; near none 0.02 ms a tick.",
   }
   local parts = { "", table.concat(lines, "\n"), "\n" }
-  for _, r in ipairs(t.results) do
+  for _, r in ipairs(cost_results) do
     parts[#parts + 1] = { "", r.what, ": ", r.profiler, " a tick; rows drawn on board 1: ", tostring(r.rows), "\n" }
   end
+  parts[#parts + 1] = "Moved away for the far run: " .. tostring(t.far_ok) .. (t.far_at and string.format(" (at %.0f, %.0f)", t.far_at.x, t.far_at.y) or "") .. "\n"
   helpers.write_file(COST_FILE, parts, false)
   local back = game.surfaces[t.back.surface]
   if player and back then player.teleport(t.back.position, back) end
@@ -632,9 +639,29 @@ local function cost_finish(t, player)
   if player then player.print("[Ratio] Board cost done: script-output/" .. COST_FILE .. ". You are back where you started.") end
 end
 
+local cost_step
+
+-- An error during the run is logged and printed, and the run stops: the player goes back
+-- and the lab surface is deleted.
 function M.cost_tick()
   local t = storage.board_cost
   if not t then return end
+  local ok, err = pcall(cost_step, t)
+  if ok then return end
+  log("[ratio] board cost run failed: " .. tostring(err))
+  local player = game.get_player(t.player)
+  if player then player.print("[Ratio] Board cost run failed (logged): " .. tostring(err)) end
+  pcall(function()
+    local back = game.surfaces[t.back.surface]
+    if player and back then player.teleport(t.back.position, back) end
+  end)
+  local s = game.surfaces[COST_SURFACE]
+  if s then game.delete_surface(s) end
+  storage.board_cost = nil
+  board.profiler = nil
+end
+
+cost_step = function(t)
   local player = game.get_player(t.player)
   local s = game.surfaces[COST_SURFACE]
   local age = game.tick - t.tick0
@@ -650,12 +677,12 @@ function M.cost_tick()
   local function stop()
     local p = board.profiler
     if not p then
-      t.results[#t.results + 1] = { what = t.what, profiler = "lost (the game was saved and loaded)", rows = first_rows() }
+      cost_results[#cost_results + 1] = { what = t.what, profiler = "lost (the game was saved and loaded)", rows = first_rows() }
       return
     end
     p.stop()
     p.divide(game.tick - t.started)
-    t.results[#t.results + 1] = { what = t.what, profiler = p, rows = first_rows() }
+    cost_results[#cost_results + 1] = { what = t.what, profiler = p, rows = first_rows() }
     board.profiler = nil
   end
   if t.phase == "settle" and age >= 120 then
@@ -663,7 +690,8 @@ function M.cost_tick()
     start("Player near all " .. t.n .. " boards")
   elseif t.phase == "near" and game.tick - t.started >= COST_TICKS then
     stop()
-    if player then player.teleport({ 0, 432 }, s) end
+    t.far_ok = player and player.teleport({ 0, 432 }, s) or false
+    t.far_at = player and player.position
     t.phase = "far"
     start("Player 400 tiles away")
   elseif t.phase == "far" and game.tick - t.started >= COST_TICKS then

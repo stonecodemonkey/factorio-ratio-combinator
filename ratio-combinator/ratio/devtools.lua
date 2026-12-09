@@ -110,7 +110,10 @@ commands.add_command("ratio-probe", "Writes the game data Ratio reads (quality r
   if cmd.parameter == "board" or cmd.parameter == "board clear" or cmd.parameter == "board report" or cmd.parameter == "board b1" or cmd.parameter == "board b2" or cmd.parameter == "board cost" then
     local f = ({ board = probe_board.start, ["board clear"] = probe_board.clear, ["board report"] = probe_board.report, ["board b1"] = probe_board.b1, ["board b2"] = probe_board.b2, ["board cost"] = probe_board.cost })[cmd.parameter]
     local ok, err = safe_call(f, player, give_kit_for_probe)
-    if not ok then player.print("[Ratio] Board probe failed: " .. tostring(err)) end
+    if not ok then
+      log("[ratio] board probe failed: " .. tostring(err))
+      player.print("[Ratio] Board probe failed (logged): " .. tostring(err))
+    end
     return
   end
   if cmd.parameter == "library" then
