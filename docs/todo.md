@@ -6,7 +6,7 @@ Everything waiting to be done, in one place. Tick items off by deleting them onc
 
 Fixes already made in the code, waiting for the next release. When a release is prepared, add each to `changelog.txt`, check it in game, and clear this section. Small fixes are made right away and wait here, rather than getting a release of their own.
 
-None waiting. (The undo and alert-colour fixes shipped in 1.2.0, checked in game with the release zip, Dec 9, 2026.)
+- Billboards had no weight, and all three stacked to 10. Now medium stacks to 50, large to 20 and extra-large to 10, and one full stack of each fills a rocket (weights 20, 50 and 100 kg). Not yet checked in game.
 
 ## Features
 

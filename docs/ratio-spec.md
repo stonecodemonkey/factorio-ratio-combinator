@@ -1680,6 +1680,14 @@ Rows and characters are for 0.65 text: a row is about 0.42 tile, and a character
   | Large | 4 display panels, 10 advanced circuits, 10 steel plates |
   | Extra-large | 6 display panels, 15 advanced circuits, 20 steel plates |
 
+- **Stacks and rockets:** one full stack fills a rocket (1,000 kg), so each size has an explicit weight rather than one the game works out from the recipe.
+
+  | Size | Stack | Weight | Per rocket |
+  | --- | --- | --- | --- |
+  | Medium | 50 | 20 kg | 50 |
+  | Large | 20 | 50 kg | 20 |
+  | Extra-large | 10 | 100 kg | 10 |
+
 - **Map:** a map colour in the combinators' blue-grey. No text on the map in 1.2.
 - **Blueprints, ghosts, copy-paste and undo:** exactly as the Ratio combinator's (sections 3.3 and 13.1). The source text travels in the same blueprint tag. Settings paste works between any two Ratio buildings, boards and combinators alike. A program pasted onto a board that contains `out` shows the compile error of 14.3, as any other error does.
 

@@ -150,6 +150,9 @@ local BOARD_POWER = { medium = "15kW", large = "30kW", xl = "50kW" }
 local BOARD_SIZES = { "medium", "large", "xl" }
 -- Display panels, advanced circuits, steel plates (spec 14.2).
 local BOARD_RECIPE = { medium = { 2, 5, 5 }, large = { 4, 10, 10 }, xl = { 6, 15, 20 } }
+-- Stack size, and a weight (in grams) that lets one full stack fill a rocket's
+-- 1,000 kg. Without a weight the game works one out from the recipe.
+local BOARD_STACK = { medium = 50, large = 20, xl = 10 }
 -- Settings paste (the program) between any two Ratio buildings (spec 14.2).
 local RATIO_NAMES = { "ratio-combinator", "ratio-billboard-medium", "ratio-billboard-large", "ratio-billboard-xl" }
 host.additional_pastable_entities = RATIO_NAMES
@@ -220,7 +223,8 @@ for _, size in ipairs(BOARD_SIZES) do
       subgroup = item.subgroup,
       order = item.order .. "-b[billboard]-" .. ({ medium = "a", large = "b", xl = "c" })[size],
       place_result = name,
-      stack_size = 10,
+      stack_size = BOARD_STACK[size],
+      weight = 1000000 / BOARD_STACK[size],
     },
     {
       type = "recipe",
