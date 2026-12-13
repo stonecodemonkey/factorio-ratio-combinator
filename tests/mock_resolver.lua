@@ -18,10 +18,13 @@ local ITEMS = set({
   "jellynut", "spoilage", "carbon", "ice", "metallic-asteroid-chunk", "carbonic-asteroid-chunk",
   "oxide-asteroid-chunk", "ratio-combinator", "flying-robot-frame", "bioflux",
   "biter-egg", "productivity-module-2", "productivity-module-3",
+  "uranium-fuel-cell", "solid-fuel", "repair-pack", "stone-wall",
+  "electric-mining-drill", "holmium-ore", "quality-module-2",
 })
-local FLUIDS = set({ "water", "crude-oil", "heavy-oil", "light-oil", "petroleum-gas", "thruster-fuel", "thruster-oxidizer" })
+local FLUIDS = set({ "water", "crude-oil", "heavy-oil", "light-oil", "petroleum-gas", "thruster-fuel", "thruster-oxidizer", "steam" })
 local VIRTUAL = {}
 for c in ("ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"):gmatch(".") do VIRTUAL["signal-" .. c] = true end
+VIRTUAL["signal-check"] = true
 local ENTITIES = set({ "assembling-machine-2", "assembling-machine-3", "rocket-silo", "foundry" })
 local LOCATIONS = set({ "nauvis", "vulcanus", "fulgora", "gleba", "aquilo" })
 -- name -> { rank, level, next }

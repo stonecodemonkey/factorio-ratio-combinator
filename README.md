@@ -77,6 +77,19 @@ Each script does a job players already build from vanilla combinators but find f
 
 **Clock:** the ticks since the last pulse drive a bar of lamps that fills every 2 seconds.
 
+### Showcase: a cruise controller for space platforms
+
+![A space platform's thrusters and their fuel line, with a Ratio combinator showing "Speed, km/s: 70.07", "Trip so far, s: 24.32", "Last trip, s: 428.02" and "Setpoint, km/s: 70"](docs/images/thruster-control.png)
+
+One Ratio combinator holds a platform at its cruise speed with a single fuel pump, reading one pipe on the fuel line. About 80 lines of script, a job no vanilla combinator build can do:
+
+- **It learns** the fuel fill that holds the cruise speed while it flies, and keeps a second one for the second half of the trip, where the planet's pull helps.
+- **It ramps down** on a straight line to the arrival speed, working out the distance left from the platform's progress.
+- **It doesn't overshoot:** a damping term trims the fuel as the speed closes on the setpoint, because fuel already in the thrusters can only be burnt.
+- **It times every trip,** so you can compare cruise speeds or the smooth and fast modes.
+
+The **[thruster speed control guide](docs/scenarios/thruster-speed-control.md)** has the script, the wiring and how each part works.
+
 ## Billboards
 
 A Ratio billboard is a sign that shows all of its program's messages on a screen in the world, readable by anyone walking past. A combinator shows only four lines, and only in alt-mode.

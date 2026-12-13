@@ -5,6 +5,7 @@
 -- Problems go to script-output/ratio-scene.txt.
 local entity = require("ratio/entity")
 local scripts = require("ratio/scene_scripts")
+local crusher = require("ratio/scene_crusher")
 
 local M = {}
 
@@ -292,8 +293,535 @@ SCENES.billboard = {
 }
 
 -- Screenshots of the billboard scene by day and night, and every board's rows as drawn.
+-- An inserter at (x, y) dropping into `to`: the facing is found by trying each
+-- direction and keeping the one whose drop position is nearest the target.
+local function inserter_into(b, name, x, y, to)
+  local e = place(b, name, x, y)
+  local function dist(p) return (p.x - to.position.x) ^ 2 + (p.y - to.position.y) ^ 2 end
+  local best_dir, best = D.north, dist(e.drop_position)
+  for _, dir in ipairs({ D.east, D.south, D.west }) do
+    e.direction = dir
+    local d = dist(e.drop_position)
+    if d < best then best_dir, best = dir, d end
+  end
+  e.direction = best_dir
+  return e
+end
+
+local function enable_on(b, e, letter, what)
+  local ok, err = pcall(function()
+    local cb = e.get_or_create_control_behavior()
+    cb.circuit_enable_disable = true
+    cb.circuit_condition = { first_signal = virtual(letter), comparator = ">", constant = 0 }
+  end)
+  if not ok then note(b, what .. ": could not set the enable condition: " .. tostring(err)) end
+end
+
+-- Backup steam: solar panels and accumulators, a boiler with two steam engines
+-- on water from an infinity pipe, a fuel chest and inserter, two radars as the
+-- load, and the Ratio combinator. Its own power network; the accumulators
+-- start at 15%, so the backup is on.
+SCENES.steam = {
+  w = 34, h = 20, own_power = true,
+  title = "Backup steam",
+  build = function(b)
+    local poles = {}
+    for _, p in ipairs({ { 6.5, 6.5 }, { 12.5, 6.5 }, { 14.5, 12.5 }, { 17.5, 16.5 }, { 23.5, 8.5 }, { 24.5, 13.5 } }) do
+      local pole = place(b, "medium-electric-pole", p[1], p[2])
+      if #poles > 0 then copper(poles[#poles], pole) end
+      poles[#poles + 1] = pole
+    end
+    for _, p in ipairs({ { 3.5, 4.5 }, { 6.5, 4.5 }, { 9.5, 4.5 } }) do
+      place(b, "solar-panel", p[1], p[2])
+    end
+    local accs = {}
+    for i, x in ipairs({ 3, 5, 7, 9 }) do
+      accs[i] = place(b, "accumulator", x, 8)
+      pcall(function() accs[i].energy = 0.15 * 5e6 end)
+    end
+    local boiler = place(b, "boiler", 20.5, 14, D.north)
+    place(b, "steam-engine", 20.5, 10.5, D.north)
+    place(b, "steam-engine", 20.5, 5.5, D.north)
+    local water = place(b, "infinity-pipe", 18.5, 14.5)
+    local ok, err = pcall(function()
+      water.set_infinity_pipe_filter({ name = "water", percentage = 1, temperature = 15, mode = "at-least" })
+    end)
+    if not ok then note(b, "infinity pipe: " .. tostring(err)) end
+    local chest = place(b, "iron-chest", 20.5, 16.5)
+    fill(b, chest, { { "coal", 100 } })
+    local feed = inserter_into(b, "inserter", 20.5, 15.5, boiler)
+    enable_on(b, feed, "S", "fuel inserter")
+    place(b, "radar", 27.5, 5.5)
+    place(b, "radar", 27.5, 9.5)
+    local r = place(b, entity.HOST, 16.5, 12)
+    entity.register(r, scripts.backup_steam)
+    wire(b, accs[4], W.circuit_red, r, W.combinator_input_red, "the accumulator to the combinator")
+    wire(b, r, W.combinator_output_red, feed, W.circuit_red, "the combinator to the fuel inserter")
+    ok, err = pcall(function() accs[4].get_or_create_control_behavior().read_charge = true end)
+    if not ok then note(b, "accumulator: " .. tostring(err)) end
+    b.center = { 16, 10 }
+    return "3 solar panels, 4 accumulators at 15%, a boiler with 2 steam engines, 2 radars as the load. The backup should be on."
+  end,
+}
+
+-- Nuclear fuel saver: a reactor with a cell chest and inserter, a spent-cell
+-- inserter and chest, two storage tanks at 20% steam, and the Ratio combinator.
+-- With the steam low and the reactor empty, it loads one cell.
+SCENES.nuclear = {
+  w = 28, h = 16,
+  title = "Nuclear fuel saver",
+  build = function(b)
+    local reactor = place(b, "nuclear-reactor", 8.5, 9.5)
+    local cells = place(b, "iron-chest", 8.5, 5.5)
+    fill(b, cells, { { "uranium-fuel-cell", 10 } })
+    local feed = inserter_into(b, "fast-inserter", 8.5, 6.5, reactor)
+    enable_on(b, feed, "F", "cell inserter")
+    pcall(function() feed.get_or_create_control_behavior().circuit_set_stack_size = true end)
+    local spent = place(b, "iron-chest", 13.5, 9.5)
+    inserter_into(b, "fast-inserter", 12.5, 9.5, spent)
+    local tanks = {}
+    for i, y in ipairs({ 5.5, 10.5 }) do
+      tanks[i] = place(b, "storage-tank", 22.5, y)
+      local ok, err = pcall(function() tanks[i].insert_fluid({ name = "steam", amount = 5000, temperature = 500 }) end)
+      if not ok then note(b, "tank: " .. tostring(err)) end
+    end
+    wire(b, tanks[1], W.circuit_green, tanks[2], W.circuit_green, "the two tanks")
+    local r = place(b, entity.HOST, 17.5, 13)
+    entity.register(r, scripts.nuclear)
+    wire(b, reactor, W.circuit_red, r, W.combinator_input_red, "the reactor to the combinator")
+    wire(b, tanks[2], W.circuit_green, r, W.combinator_input_green, "the tanks to the combinator")
+    wire(b, r, W.combinator_output_red, feed, W.circuit_red, "the combinator to the cell inserter")
+    local ok, err = pcall(function()
+      local cb = reactor.get_or_create_control_behavior()
+      cb.read_fuel = true
+      cb.read_temperature = true
+    end)
+    if not ok then note(b, "reactor: " .. tostring(err)) end
+    b.center = { 14, 8 }
+    return "A reactor, 10 cells, two tanks at 20% steam. The combinator should load one cell."
+  end,
+}
+
+-- Aquilo heating: a heating tower at 90 C with heat pipes to a few inserters,
+-- a fuel chest with 40 coal (under the reserve) and its inserter, and the
+-- Ratio combinator. Builds on any surface; only Aquilo freezes.
+SCENES.aquilo = {
+  w = 26, h = 16,
+  title = "Aquilo heating",
+  build = function(b)
+    local tower = place(b, "heating-tower", 8.5, 8.5)
+    pcall(function() tower.temperature = 90 end)
+    for x = 10.5, 17.5 do place(b, "heat-pipe", x, 8.5) end
+    for _, x in ipairs({ 12.5, 15.5 }) do
+      place(b, "iron-chest", x, 6.5)
+      place(b, "inserter", x, 7.5, D.north)
+    end
+    -- Fuel from the left: the tower's picture is taller than its 3 x 3 tiles
+    -- and hides an inserter on its top edge.
+    local chest = place(b, "iron-chest", 5.5, 8.5)
+    fill(b, chest, { { "coal", 40 } })
+    local feed = inserter_into(b, "inserter", 6.5, 8.5, tower)
+    enable_on(b, feed, "H", "fuel inserter")
+    local r = place(b, entity.HOST, 13.5, 12)
+    entity.register(r, scripts.aquilo)
+    wire(b, tower, W.circuit_red, r, W.combinator_input_red, "the tower to the combinator")
+    wire(b, chest, W.circuit_green, r, W.combinator_input_green, "the chest to the combinator")
+    wire(b, r, W.combinator_output_red, feed, W.circuit_red, "the combinator to the fuel inserter")
+    local ok, err = pcall(function()
+      local cb = tower.get_or_create_control_behavior()
+      cb.read_fuel = true
+      cb.read_temperature = true
+    end)
+    if not ok then note(b, "heating tower: " .. tostring(err)) end
+    b.center = { 13, 8 }
+    return "A heating tower at 90 C, heat pipes, 40 coal in the chest. The combinator should feed it and warn that the chest is low."
+  end,
+}
+
+-- Belt throughput meter: an infinity chest and a loader feed a turbo belt at
+-- full speed, a second loader empties it into a voiding infinity chest; one
+-- belt piece in Pulse mode feeds the Ratio combinator.
+SCENES.belt = {
+  w = 30, h = 12,
+  title = "Belt throughput meter",
+  build = function(b)
+    local src = place(b, "infinity-chest", 3.5, 4.5)
+    local ok, err = pcall(function()
+      src.set_infinity_container_filter(1, { name = "iron-plate", count = 100, mode = "exactly" })
+    end)
+    if not ok then note(b, "source chest: " .. tostring(err)) end
+    local ok1, e1 = pcall(function()
+      local l = b.surface.create_entity({ name = "turbo-loader", position = { b.o.x + 5, b.o.y + 4.5 }, direction = D.east,
+        type = "output", force = b.force, create_build_effect_smoke = false })
+      b.ents[#b.ents + 1] = l
+    end)
+    if not ok1 then note(b, "source loader: " .. tostring(e1)) end
+    local belts = {}
+    for x = 6, 24 do belts[#belts + 1] = place(b, "turbo-transport-belt", x + 0.5, 4.5, D.east) end
+    local ok2, e2 = pcall(function()
+      local l = b.surface.create_entity({ name = "turbo-loader", position = { b.o.x + 26, b.o.y + 4.5 }, direction = D.east,
+        type = "input", force = b.force, create_build_effect_smoke = false })
+      b.ents[#b.ents + 1] = l
+    end)
+    if not ok2 then note(b, "sink loader: " .. tostring(e2)) end
+    local sink = place(b, "infinity-chest", 27.5, 4.5)
+    pcall(function() sink.remove_unfiltered_items = true end)
+    local reader = belts[9]
+    ok, err = pcall(function()
+      local cb = reader.get_or_create_control_behavior()
+      cb.read_contents = true
+      cb.read_contents_mode = defines.control_behavior.transport_belt.content_read_mode.pulse
+    end)
+    if not ok then note(b, "belt reader: " .. tostring(err)) end
+    local r = place(b, entity.HOST, 14.5, 8)
+    entity.register(r, scripts.belt)
+    wire(b, reader, W.circuit_red, r, W.combinator_input_red, "the belt piece to the combinator")
+    b.center = { 15, 6 }
+    return "A turbo belt at full speed, one piece in Pulse mode. After a minute the combinator should read about 3,600 a minute."
+  end,
+}
+
+-- Ore depletion forecast: a small iron patch, two electric drills into chests,
+-- one drill reading the entire patch, the Ratio combinator and a speaker.
+SCENES.ore = {
+  w = 26, h = 14,
+  title = "Ore depletion forecast",
+  build = function(b)
+    for x = 3, 12 do
+      for y = 3, 9 do
+        b.surface.create_entity({ name = "iron-ore", position = { b.o.x + x + 0.5, b.o.y + y + 0.5 }, amount = 60 })
+      end
+    end
+    local drills = {}
+    for i, x in ipairs({ 5.5, 10.5 }) do
+      drills[i] = place(b, "electric-mining-drill", x, 6.5, D.north)
+      local dp = drills[i].drop_position
+      place(b, "iron-chest", dp.x - b.o.x, dp.y - b.o.y)
+    end
+    local ok, err = pcall(function()
+      local cb = drills[2].get_or_create_control_behavior()
+      cb.circuit_read_resources = true
+      cb.resource_read_mode = defines.control_behavior.mining_drill.resource_read_mode.entire_patch
+    end)
+    if not ok then note(b, "drill reading: " .. tostring(err)) end
+    local r = place(b, entity.HOST, 16.5, 7)
+    entity.register(r, scripts.ore)
+    wire(b, drills[2], W.circuit_red, r, W.combinator_input_red, "the drill to the combinator")
+    local sp = place(b, "programmable-speaker", 20.5, 7.5)
+    wire(b, r, W.combinator_output_red, sp, W.circuit_red, "the combinator to the speaker")
+    pcall(function()
+      sp.get_or_create_control_behavior().circuit_condition = { first_signal = virtual("D"), comparator = ">", constant = 0 }
+      sp.alert_parameters = { show_alert = true, show_on_map = true,
+        icon_signal_id = { type = "item", name = "iron-ore" }, alert_message = "Iron patch running out" }
+    end)
+    b.center = { 13, 7 }
+    return "A 70-tile iron patch with 60 ore a tile and two drills. It runs out in about 70 minutes; the alarm sounds after the 10-minute window."
+  end,
+}
+
+-- Rails for the train scenes: an eastbound straight track on odd tiles, as in
+-- the stuck-train scene. Returns helpers in absolute coordinates.
+local function track(b, y_rel, length)
+  local function odd(v) v = math.floor(v); return (v % 2 == 0) and v + 1 or v end
+  local x0, y = odd(b.o.x + 4), odd(b.o.y + y_rel)
+  local function abs_place(name, x, yy, dir)
+    local e = b.surface.create_entity({ name = name, position = { x, yy }, direction = dir or D.north,
+      force = b.force, create_build_effect_smoke = false })
+    if not e then error("could not place " .. name .. " at " .. x .. ", " .. yy) end
+    b.ents[#b.ents + 1] = e
+    return e
+  end
+  for k = 0, length do abs_place("straight-rail", x0 + 2 * k, y, D.east) end
+  local t = { x0 = x0, y = y, place = abs_place }
+  function t.stop(rel, name)
+    local s = abs_place("train-stop", x0 + rel, y + 2, D.east)
+    s.backer_name = name
+    return s
+  end
+  function t.train(rel, wagon_items)
+    local loco = abs_place("locomotive", x0 + rel, y, D.east)
+    loco.get_inventory(defines.inventory.fuel).insert({ name = "nuclear-fuel", count = 1 })
+    local wagon = abs_place("cargo-wagon", x0 + rel - 7, y, D.east)
+    for _, it in ipairs(wagon_items or {}) do wagon.insert({ name = it[1], count = it[2] }) end
+    return loco.train
+  end
+  return t
+end
+
+-- Station priority by need: three stops named "Iron drop" along one track,
+-- each with a chest filled to a different level and its own combinator; a
+-- train sent to "Iron drop" goes to the emptiest, the far one.
+SCENES.priority = {
+  w = 100, h = 20, own_power = true,
+  title = "Station priority by need",
+  build = function(b)
+    local t = track(b, 7, 46)
+    local fills = { { 30, 4320 }, { 56, 2400 }, { 82, 240 } }     -- per chest: 90%, 50%, 5%
+    local eei = place(b, "electric-energy-interface", 2, 16)
+    pcall(function() eei.electric_buffer_size = 1e9; eei.power_production = 1e7 end)
+    -- A row of substations 15 tiles apart (their wire reach is 18) covers the
+    -- whole scene: each powers 9 tiles either side, y 6 to 24.
+    local prev = eei
+    for x = 5, b.w - 5, 15 do
+      local sub = place(b, "substation", x, 15)
+      copper(prev, sub)
+      prev = sub
+    end
+    for _, f in ipairs(fills) do
+      local stop = t.stop(f[1], "Iron drop")
+      local cx = stop.position.x - b.o.x
+      local chests = {}
+      for k = 1, 4 do
+        chests[k] = t.place("steel-chest", stop.position.x + 1.5 + k, t.y + 2.5)
+        fill(b, chests[k], { { "iron-plate", f[2] } })
+        if k > 1 then wire(b, chests[k - 1], W.circuit_red, chests[k], W.circuit_red, "the station's chests") end
+      end
+      local r = place(b, entity.HOST, cx + 8.5, 11)
+      entity.register(r, scripts.priority)
+      wire(b, chests[4], W.circuit_red, r, W.combinator_input_red, "the chests to their combinator")
+      wire(b, r, W.combinator_output_red, stop, W.circuit_red, "a combinator to its stop")
+      pcall(function() stop.get_or_create_control_behavior().set_priority = true end)
+    end
+    local train = t.train(10)
+    train.schedule = { current = 1, records = { { station = "Iron drop",
+      wait_conditions = { { type = "time", compare_type = "or", ticks = 36000 } } } } }
+    b.trains = { train }
+    b.center = { 50, 9 }
+    return "Three stops named Iron drop, 4 chests each at 90%, 50% and 5%. The train should drive past the first two to the emptiest."
+  end,
+}
+
+-- Outpost resupply: a depot and two outposts named "Outpost supply" on one
+-- track. The first outpost is stocked (closed), the second short of ammo
+-- (open). The supply train goes past the first and unloads only ammo.
+SCENES.outpost = {
+  w = 100, h = 22, own_power = true,
+  title = "Outpost resupply",
+  build = function(b)
+    local t = track(b, 7, 46)
+    t.stop(20, "Supply depot")
+    local eei = place(b, "electric-energy-interface", 2, 18)
+    pcall(function() eei.electric_buffer_size = 1e9; eei.power_production = 1e7 end)
+    -- A row of substations 15 tiles apart (their wire reach is 18) covers the
+    -- whole scene: each powers 9 tiles either side, y 7 to 25.
+    local prev = eei
+    for x = 5, b.w - 5, 15 do
+      local sub = place(b, "substation", x, 16)
+      copper(prev, sub)
+      prev = sub
+    end
+    local stocks = {
+      { 52, { { "piercing-rounds-magazine", 400 }, { "repair-pack", 100 }, { "stone-wall", 200 } } },
+      { 86, { { "piercing-rounds-magazine", 60 }, { "repair-pack", 100 }, { "stone-wall", 200 } } },
+    }
+    for _, o in ipairs(stocks) do
+      local stop = t.stop(o[1], "Outpost supply")
+      local sx = stop.position.x - b.o.x
+      -- The wagon stops 7 tiles behind the locomotive, whose front is at the stop.
+      local wx = stop.position.x - 10 + 0.5
+      local chest = t.place("steel-chest", wx, t.y + 2.5)
+      fill(b, chest, o[2])
+      local ins = t.place("bulk-inserter", wx, t.y + 1.5)
+      local function dist(p) return (p.x - chest.position.x) ^ 2 + (p.y - chest.position.y) ^ 2 end
+      local best_dir, best = D.north, dist(ins.drop_position)
+      for _, dir in ipairs({ D.east, D.south, D.west }) do
+        ins.direction = dir
+        if dist(ins.drop_position) < best then best_dir, best = dir, dist(ins.drop_position) end
+      end
+      ins.direction = best_dir
+      pcall(function()
+        local cb = ins.get_or_create_control_behavior()
+        cb.circuit_set_filters = true
+        cb.circuit_set_stack_size = true
+        cb.circuit_enable_disable = true
+        cb.circuit_condition = { first_signal = virtual("I"), comparator = ">", constant = 0 }
+      end)
+      local r = place(b, entity.HOST, sx + 4.5, 12)
+      entity.register(r, scripts.outpost)
+      wire(b, chest, W.circuit_red, r, W.combinator_input_red, "an outpost chest to its combinator")
+      wire(b, stop, W.circuit_green, r, W.combinator_input_green, "a stop to its combinator's input")
+      wire(b, r, W.combinator_output_red, stop, W.circuit_red, "a combinator to its stop")
+      wire(b, r, W.combinator_output_green, ins, W.circuit_green, "a combinator to its inserter")
+      pcall(function()
+        local cb = stop.get_or_create_control_behavior()
+        cb.read_from_train = true
+        cb.read_stopped_train = true
+        cb.circuit_enable_disable = true
+        cb.circuit_condition = { first_signal = virtual("E"), comparator = ">", constant = 0 }
+      end)
+    end
+    local train = t.train(18, { { "piercing-rounds-magazine", 1000 }, { "repair-pack", 200 }, { "stone-wall", 400 } })
+    train.schedule = { current = 1, records = {
+      { station = "Outpost supply", wait_conditions = { { type = "circuit", compare_type = "or",
+        condition = { first_signal = { type = "virtual", name = "signal-check" }, comparator = ">", constant = 0 } } } },
+    } }
+    b.trains = { train }
+    b.center = { 60, 9 }
+    return "A depot and two outposts. The first is stocked and closed; the second is short of ammo. The train should pass the first, unload 340 ammo at the second and get check."
+  end,
+}
+
+local function unlock(b, names)
+  for _, n in ipairs(names) do
+    local r = b.force.recipes[n]
+    if r and not r.enabled then r.enabled = true end
+    if not r then note(b, "no recipe " .. n) end
+  end
+end
+
+local function set_filters(b, e, what)
+  local ok, err = pcall(function() e.get_or_create_control_behavior().circuit_set_filters = true end)
+  if not ok then note(b, what .. ": " .. tostring(err)) end
+end
+
+-- Quality sorter: a buffer chest of quality module 2s in every quality, a kept
+-- chest already holding 50 rare (at the cap), the kept and recycler inserters,
+-- a recycler dropping into a chest, and the Ratio combinator.
+SCENES.sorter = {
+  w = 24, h = 14,
+  title = "Quality sorter",
+  build = function(b)
+    unlock(b, { "quality-module-2-recycling" })
+    local buffer = place(b, "steel-chest", 10.5, 6.5)
+    for _, q in ipairs({ { "normal", 30 }, { "uncommon", 10 }, { "rare", 6 }, { "epic", 3 }, { "legendary", 1 } }) do
+      buffer.insert({ name = "quality-module-2", count = q[2], quality = q[1] })
+    end
+    local kept = place(b, "steel-chest", 12.5, 6.5)
+    kept.insert({ name = "quality-module-2", count = 50, quality = "rare" })
+    local keep_ins = inserter_into(b, "fast-inserter", 11.5, 6.5, kept)
+    local recycler = place(b, "recycler", 8, 6, D.north)
+    local rec_ins = inserter_into(b, "fast-inserter", 9.5, 6.5, recycler)
+    place(b, "steel-chest", 7.5, 3.5)
+    set_filters(b, keep_ins, "kept inserter")
+    set_filters(b, rec_ins, "recycler inserter")
+    local r = place(b, entity.HOST, 11.5, 10)
+    entity.register(r, scripts.sorter)
+    wire(b, kept, W.circuit_red, r, W.combinator_input_red, "the kept chest to the combinator")
+    wire(b, buffer, W.circuit_green, r, W.combinator_input_green, "the buffer to the combinator")
+    wire(b, r, W.combinator_output_red, keep_ins, W.circuit_red, "the combinator to the kept inserter")
+    wire(b, r, W.combinator_output_green, rec_ins, W.circuit_green, "the combinator to the recycler inserter")
+    b.center = { 11, 7 }
+    return "A buffer of quality module 2s; rare is at its cap. Epic and legendary should go to the kept chest, the rest to the recycler."
+  end,
+}
+
+-- Fulgora scrap overflow: three storage chests (solid fuel over the cap, ice
+-- under it, holmium over it but kept), overflow inserters onto a belt to a
+-- void recycler, and the Ratio combinator. The void loop's return inserter is
+-- left out of the scene.
+SCENES.scrap = {
+  w = 30, h = 24,
+  title = "Fulgora scrap overflow",
+  build = function(b)
+    unlock(b, { "solid-fuel-recycling", "ice-recycling", "holmium-ore-recycling" })
+    -- A steel chest holds 48 stacks of 50, so each product gets two chests.
+    local stock = { { 4.5, "solid-fuel", 4200 }, { 8.5, "ice", 2000 }, { 12.5, "holmium-ore", 4500 } }
+    local chests, inserters = {}, {}
+    for i, c in ipairs(stock) do
+      local first = math.min(c[3], 2400)
+      local pair = { place(b, "steel-chest", c[1], 5.5), place(b, "steel-chest", c[1] + 1, 5.5) }
+      fill(b, pair[1], { { c[2], first } })
+      if c[3] > first then fill(b, pair[2], { { c[2], c[3] - first } }) end
+      for _, ch in ipairs(pair) do
+        if #chests > 0 then wire(b, chests[#chests], W.circuit_red, ch, W.circuit_red, "the storage chests") end
+        chests[#chests + 1] = ch
+      end
+      local ins = place(b, "fast-inserter", c[1], 6.5)
+      local function dist(p) return (p.y - (b.o.y + 7.5)) ^ 2 + (p.x - (b.o.x + c[1])) ^ 2 end
+      local best_dir, best = D.north, dist(ins.drop_position)
+      for _, dir in ipairs({ D.east, D.south, D.west }) do
+        ins.direction = dir
+        if dist(ins.drop_position) < best then best_dir, best = dir, dist(ins.drop_position) end
+      end
+      ins.direction = best_dir
+      set_filters(b, ins, c[2] .. " overflow inserter")
+      inserters[i] = ins
+    end
+    for x = 4, 18 do place(b, "fast-transport-belt", x + 0.5, 7.5, D.east) end
+    local recycler = place(b, "recycler", 21, 8, D.north)
+    inserter_into(b, "fast-inserter", 19.5, 7.5, recycler)
+    place(b, "steel-chest", 20.5, 5.5)
+    local r = place(b, entity.HOST, 8.5, 11)
+    entity.register(r, scripts.scrap)
+    wire(b, chests[1], W.circuit_red, r, W.combinator_input_red, "the chests to the combinator")
+    for i, ins in ipairs(inserters) do
+      wire(b, r, W.combinator_output_red, ins, W.circuit_red, "the combinator to overflow inserter " .. i)
+    end
+    b.center = { 13, 7 }
+    return "Solid fuel (4,200) is over the 4,000 cap; ice is under; holmium is over but kept. Only the solid fuel inserter should move, until 3,600."
+  end,
+}
+
+-- One-assembler mall: a roboport with robots, storage chests with ingredients
+-- and some finished items, an assembler with its requester chest, output
+-- inserter and passive provider chest, and the Ratio combinator.
+SCENES.mall = {
+  w = 30, h = 16,
+  title = "One-assembler mall",
+  build = function(b)
+    -- An assembler ignores a signal for a recipe the force hasn't unlocked,
+    -- and a fresh Space Age save has only the transport belt of these.
+    unlock(b, { "transport-belt", "underground-belt", "splitter", "inserter", "fast-inserter", "electric-mining-drill" })
+    local port = place(b, "roboport", 6, 8)
+    pcall(function()
+      port.get_inventory(defines.inventory.roboport_robot).insert({ name = "logistic-robot", count = 20 })
+      port.get_inventory(defines.inventory.roboport_material).insert({ name = "repair-pack", count = 10 })
+    end)
+    local stock = {
+      { "iron-plate", 2000 }, { "iron-gear-wheel", 1000 }, { "electronic-circuit", 1000 },
+      { "transport-belt", 400 }, { "inserter", 50 }, { "underground-belt", 100 }, { "splitter", 50 },
+      { "fast-inserter", 100 }, { "electric-mining-drill", 40 },
+    }
+    for i, it in ipairs(stock) do
+      fill(b, place(b, "storage-chest", 9.5 + i, 4.5), { it })
+    end
+    local am = place(b, "assembling-machine-2", 16.5, 10.5)
+    local req = place(b, "requester-chest", 13.5, 10.5)
+    inserter_into(b, "fast-inserter", 14.5, 10.5, am)
+    local out_chest = place(b, "passive-provider-chest", 19.5, 10.5)
+    inserter_into(b, "fast-inserter", 18.5, 10.5, out_chest)
+    local ok, err = pcall(function() am.get_or_create_control_behavior().circuit_set_recipe = true end)
+    if not ok then note(b, "assembler set recipe: " .. tostring(err)) end
+    ok, err = pcall(function()
+      req.get_or_create_control_behavior().set_requests = true
+    end)
+    if not ok then note(b, "requester set requests: " .. tostring(err)) end
+    ok, err = pcall(function() req.get_requester_point().trash_not_requested = true end)
+    if not ok then note(b, "requester trash unrequested: " .. tostring(err)) end
+    local r = place(b, entity.HOST, 16.5, 14)
+    entity.register(r, scripts.mall)
+    wire(b, r, W.combinator_output_red, am, W.circuit_red, "the combinator to the assembler")
+    wire(b, r, W.combinator_output_green, req, W.circuit_green, "the combinator to the requester chest")
+    b.check = am
+    b.center = { 15, 8 }
+    return "Inserters are 75% short, drills 20%. The assembler should make inserters (check its recipe: set from an item signal), then drills."
+  end,
+}
+
 function M.shots(player)
+  if crusher.exists() then return crusher.shots(player) end
   local t = storage.scene
+  if t and t.center then
+    local c = t.center
+    for _, zoom in ipairs({ 1, 2 }) do
+      game.take_screenshot({
+        surface = t.surface, position = c, resolution = { 1600, 900 }, zoom = zoom, daytime = 0,
+        path = string.format("ratio-scene/%s-zoom-%d.png", t.name, zoom),
+        anti_alias = true, force_render = true, hide_clouds = true, show_entity_info = true,
+      })
+    end
+    -- The whole scene at zoom 1 (32 pixels a tile), one tile of margin.
+    local w = t.whole
+    if w then
+      game.take_screenshot({
+        surface = t.surface, position = { w[1], w[2] }, resolution = { (w[3] + 2) * 32, (w[4] + 2) * 32 }, zoom = 1, daytime = 0,
+        path = string.format("ratio-scene/%s-whole.png", t.name),
+        anti_alias = true, force_render = true, hide_clouds = true, show_entity_info = true,
+      })
+    end
+    player.print("[Ratio] " .. (w and 3 or 2) .. " screenshots to script-output/ratio-scene/.")
+    return
+  end
   if not (t and t.boards) then
     player.print("[Ratio] Build the billboard scene first: /ratio-scene billboard.")
     return
@@ -345,11 +873,13 @@ end
 function M.names()
   local list = {}
   for name in pairs(SCENES) do list[#list + 1] = name end
+  list[#list + 1] = "crusher"
   table.sort(list)
   return list
 end
 
 function M.build(player, name)
+  if name == "crusher" then return crusher.build(player) end
   local scene = SCENES[name]
   if not scene then
     player.print("[Ratio] Unknown scene '" .. tostring(name) .. "'. Scenes: " .. table.concat(M.names(), ", ") .. ".")
@@ -385,21 +915,73 @@ function M.build(player, name)
   if not ok then note(b, "ground and power stopped: " .. tostring(err)) end
   ok, err = pcall(function() summary = scene.build(b) end)
   if not ok then note(b, scene.title .. " stopped: " .. tostring(err)) end
+  -- b.trains are set to automatic by M.tick. It waits 2 s, so the combinators have sent
+  -- their signals (a stop's priority, an enable condition) before a train
+  -- picks its stop: it picks once, when it leaves.
+  if b.trains or b.check then
+    storage.scene.start = { tick = game.tick + 120, trains = b.trains or {}, check = b.check }
+  end
+  if b.center then
+    storage.scene.center = { b.o.x + b.center[1], b.o.y + b.center[2] }
+    storage.scene.surface = b.surface
+    storage.scene.name = name
+    storage.scene.whole = { b.o.x + b.w / 2, b.o.y + b.h / 2, b.w, b.h }
+  end
   pcall(function() player.game_view_settings.show_entity_info = true end)   -- alt-mode on
 
   local lines = { scene.title .. ", built at tick " .. game.tick .. " with " .. #b.ents .. " entities." }
   if #b.notes == 0 then lines[#lines + 1] = "Everything was built." end
   for _, n in ipairs(b.notes) do lines[#lines + 1] = n end
-  pcall(function() helpers.write_file("ratio-scene.txt", table.concat(lines, "\n") .. "\n", false) end)
+  pcall(function() helpers.write_file("ratio-scene.txt", table.concat(lines, "\n") .. "\n", true) end)
 
   player.print("[Ratio] " .. scene.title .. " built to your right. Alt-mode is on.")
   if summary then player.print("[Ratio] " .. summary) end
   if #b.notes > 0 then player.print("[Ratio] " .. #b.notes .. " things need a look; see script-output/ratio-scene.txt.") end
 end
 
+-- Called after every tick while a scene has trains waiting to start.
+function M.tick()
+  local s = storage.scene.start
+  if game.tick < s.tick then return end
+  for _, train in ipairs(s.trains) do
+    if train.valid then train.manual_mode = false end
+  end
+  -- b.check: log what a machine sees on its wires and the recipe it has.
+  local e = s.check
+  if e and e.valid then
+    local lines = { "2 s after building, " .. e.name .. " at " .. e.position.x .. ", " .. e.position.y .. ":" }
+    pcall(function() lines[#lines + 1] = "  powered: " .. tostring(e.energy > 0) .. ", status " .. tostring(e.status) end)
+    pcall(function()
+      local recipe, quality = e.get_recipe()
+      lines[#lines + 1] = "  recipe: " .. (recipe and recipe.name or "none") .. (quality and (" @" .. quality.name) or "")
+    end)
+    pcall(function() lines[#lines + 1] = "  set recipe on: " .. tostring(e.get_control_behavior().circuit_set_recipe) end)
+    for _, wire_id in ipairs({ defines.wire_connector_id.circuit_red, defines.wire_connector_id.circuit_green }) do
+      pcall(function()
+        local net = e.get_circuit_network(wire_id)
+        local parts = {}
+        for _, sg in ipairs(net and net.signals or {}) do
+          parts[#parts + 1] = (sg.signal.type or "item") .. ":" .. sg.signal.name .. "=" .. sg.count
+        end
+        lines[#lines + 1] = "  " .. (wire_id == defines.wire_connector_id.circuit_red and "red" or "green") ..
+          (net and (": " .. (#parts > 0 and table.concat(parts, ", ") or "(nothing)")) or ": no wire")
+      end)
+    end
+    pcall(function() helpers.write_file("ratio-scene.txt", table.concat(lines, "\n") .. "\n", true) end)
+  end
+  storage.scene.start = nil
+end
+
+function M.report(player)
+  crusher.report(player)
+end
+
 function M.clear(player)
+  local had_crusher = crusher.exists()
+  if had_crusher then crusher.clear(player) end
   local t = storage.scene
   if not t then
+    if had_crusher then return end
     player.print("[Ratio] There is no scene to remove.")
     return
   end

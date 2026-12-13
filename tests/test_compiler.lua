@@ -1668,5 +1668,190 @@ test("show templates: a billboard row is a show row with no value column", funct
   eq(lines[3][3], "show")
 end)
 
+---------------------------------------------------------------------------
+-- Scenario guides, run tick by tick from the script in each guide
+---------------------------------------------------------------------------
+local DOCS_DIR = (debug.getinfo(1, "S").source:match("^@(.*)[/\\][^/\\]*$") or ".") .. "/../docs/scenarios/"
+local function guide_script(name, nth)
+  local f = assert(io.open(DOCS_DIR .. name, "r"))
+  local text = f:read("*a")
+  f:close()
+  local src
+  local k = 0
+  for block in text:gmatch("```ratio\n(.-)```") do
+    k = k + 1
+    if k == (nth or 1) then src = block break end
+  end
+  assert(src, "no ratio block in " .. name)
+  return src
+end
+
+test("scenario backup steam: on below low, held until above high", function()
+  local run = runner(guide_script("backup-steam.md"))
+  local steps = { { 50, nil }, { 19, 1 }, { 50, 1 }, { 79, 1 }, { 81, nil }, { 50, nil }, { 10, 1 } }
+  for i, st in ipairs(steps) do
+    local r = run({ [V("A")] = st[1] })
+    eq(r[V("S")], st[2], "step " .. i .. ", charge " .. st[1])
+  end
+end)
+
+test("scenario nuclear fuel saver: one cell, only when empty and steam is low", function()
+  local run = runner(guide_script("nuclear-fuel-saver.md"))
+  local steam = "fluid/steam/normal"
+  local cell = I("uranium-fuel-cell")
+  local r = run({ [V("T")] = 600 }, { [steam] = 40000 })
+  eq(r[V("F")], nil, "store full: no refuel")
+  eq(r[V("S")], 1, "stack size 1 always")
+  r = run({ [V("T")] = 600 }, { [steam] = 10000 })
+  eq(r[V("F")], 1, "empty and low: refuel")
+  local _, _, ctx
+  r, _, ctx = run({ [cell] = 1, [V("T")] = 600 }, { [steam] = 10000 })
+  eq(r[V("F")], nil, "a cell is burning: stop")
+  r, _, ctx = run({ [cell] = 1, [V("T")] = 600 }, { [steam] = 10000 })
+  local loaded
+  for _, sh in ipairs(ctx.shows) do if sh[1] == "Cells loaded" then loaded = sh[2] end end
+  eq(loaded, "1", "one cell counted")
+end)
+
+test("scenario aquilo heating: latch on the tower temperature, fuel warnings", function()
+  local run = runner(guide_script("aquilo-heating.md"))
+  local coal = I("coal")
+  local r, _, ctx = run({ [V("T")] = 300, [coal] = 5 }, { [coal] = 500 })
+  eq(r[V("H")], nil, "warm: no feed")
+  eq(ctx.warn, false)
+  r = run({ [V("T")] = 90 }, { [coal] = 500 })
+  eq(r[V("H")], 1, "below low: feed")
+  r = run({ [V("T")] = 200, [coal] = 5 }, { [coal] = 500 })
+  eq(r[V("H")], 1, "between the marks: keep feeding")
+  r = run({ [V("T")] = 260, [coal] = 5 }, { [coal] = 500 })
+  eq(r[V("H")], nil, "above high: stop")
+  r, _, ctx = run({ [V("T")] = 40 }, { [coal] = 10 })
+  eq(#ctx.alerts > 0, true, "near freezing: alert and low-fuel warning")
+end)
+
+test("scenario belt throughput meter: a full turbo belt reads 3,600 a minute", function()
+  local run = runner(guide_script("belt-throughput-meter.md"))
+  local r
+  for _ = 1, 3700 do r = run({ [I("iron-plate")] = 1 }) end
+  local got = r[V("R")] or 0
+  eq(got >= 3590 and got <= 3600, true, "R = " .. got)
+end)
+
+test("scenario ore depletion: alarm only after a full window, below the mark", function()
+  local run = runner(guide_script("ore-depletion-forecast.md"))
+  local ore, r, ctx = 1000
+  r, _, ctx = run({})                        -- the first tick reads 0: the reading arrives a tick late
+  for t = 1, 37000 do
+    if t % 120 == 0 then ore = ore - 1 end
+    r, _, ctx = run({ [I("iron-ore")] = ore })
+    if t == 600 then
+      for _, sh in ipairs(ctx.shows) do
+        if sh[1] == "Mined per minute" then error("pace shown before the window is full: " .. tostring(sh[2])) end
+      end
+    end
+    if t == 30000 then eq(r[V("D")], nil, "still measuring at 500 s") end
+  end
+  eq(r[V("D")], 1, "settled, about 4 min left: alarm")
+  local minutes, hours
+  for _, sh in ipairs(ctx.shows) do
+    if sh[1] == "Minutes left" then minutes = sh[2] end
+    if sh[1] == "Hours left" then hours = sh[2] end
+  end
+  eq(hours, nil, "under 2 h: no hours line")
+  eq(minutes ~= nil, true, "under 2 h: minutes shown")
+end)
+
+test("scenario station priority: emptier chests, higher priority", function()
+  local run = runner(guide_script("station-priority-by-need.md"))
+  eq(run({})[V("P")], 255, "empty")
+  eq(run({ [I("iron-plate")] = 19200 })[V("P")], nil, "full: 0")
+  eq(run({ [I("iron-plate")] = 9600 })[V("P")], 128, "half")
+  eq(run({ [I("iron-plate")] = 99999 })[V("P")], nil, "over capacity: 0")
+end)
+
+test("scenario outpost resupply: opens when low, unloads only what's missing, sends the train back", function()
+  local run = runner(guide_script("outpost-resupply.md"))
+  local ammo, packs, walls = I("piercing-rounds-magazine"), I("repair-pack"), I("stone-wall")
+  local fine = { [ammo] = 400, [packs] = 100, [walls] = 200 }
+  local r, g = run(fine, {})
+  eq(r[V("E")], nil, "all stocked: closed")
+  r, g = run({ [ammo] = 100, [packs] = 100, [walls] = 200 }, {})
+  eq(r[V("E")], 1, "ammo below half: open")
+  r, g = run({ [ammo] = 300, [packs] = 100, [walls] = 200 }, {})
+  eq(r[V("E")], 1, "above half but still short: stays open")
+  r, g = run({ [ammo] = 300, [packs] = 100, [walls] = 200 }, { [V("T")] = 5, [ammo] = 1000, [walls] = 500 })
+  eq(g[ammo], 1, "unloads ammo")
+  eq(g[walls], nil, "walls are not missing")
+  eq(g[V("S")], 16, "stack size capped at the hand")
+  eq(r["virtual/signal-check/normal"], nil, "not done yet")
+  for _ = 1, 125 do r, g = run(fine, { [V("T")] = 5, [ammo] = 900, [walls] = 500 }) end
+  eq(r["virtual/signal-check/normal"], 1, "topped up: send the train")
+  eq(r[V("E")], nil, "and close")
+end)
+
+test("scenario quality sorter: keep under the cap, legendary always, the rest to recycling", function()
+  local run = runner(guide_script("quality-sorter.md"))
+  local q = "quality-module-3"
+  local r, g = run({ [I(q, "rare")] = 50, [I(q, "epic")] = 3 },
+                   { [I(q)] = 10, [I(q, "uncommon")] = 4, [I(q, "rare")] = 5, [I(q, "epic")] = 2, [I(q, "legendary")] = 1 })
+  eq(r, { [I(q, "epic")] = 1, [I(q, "legendary")] = 1 }, "kept: epic under the cap, legendary")
+  eq(g, { [I(q)] = 1, [I(q, "uncommon")] = 1, [I(q, "rare")] = 1 }, "recycled: the rest")
+end)
+
+test("scenario scrap overflow: dumps over the cap, down to the margin, never holmium", function()
+  local run = runner(guide_script("fulgora-scrap-overflow.md"))
+  local fuel, holmium = I("solid-fuel"), I("holmium-ore")
+  local r = run({ [fuel] = 3900, [holmium] = 5000 })
+  eq(r[fuel], nil, "under the cap")
+  eq(r[holmium], nil, "holmium is never dumped")
+  r = run({ [fuel] = 4100, [holmium] = 5000 })
+  eq(r[fuel], 1, "over the cap: dump")
+  r = run({ [fuel] = 3700, [holmium] = 5000 })
+  eq(r[fuel], 1, "inside the margin: keep dumping")
+  r = run({ [fuel] = 3500, [holmium] = 5000 })
+  eq(r[fuel], nil, "past the margin: stop")
+end)
+
+test("scenario one-assembler mall: picks the most short share, requests its ingredients, holds it", function()
+  local run, env = runner(guide_script("one-assembler-mall.md"))
+  local stock = { [I("transport-belt")] = 400, [I("underground-belt")] = 100, [I("splitter")] = 50,
+    [I("inserter")] = 50, [I("fast-inserter")] = 100, [I("electric-mining-drill")] = 40 }
+  env.logistics = { exists = true, contents = stock, robots = 0, idle_robots = 0 }
+  run()
+  local r, g = run()
+  eq(r, { [I("inserter")] = 1 }, "inserter: 75% short beats drills: 20%")
+  eq(g, { [I("electronic-circuit")] = 10, [I("iron-gear-wheel")] = 10, [I("iron-plate")] = 10 }, "ten crafts' ingredients")
+  stock[I("electric-mining-drill")] = 0
+  r = run()
+  eq(r, { [I("inserter")] = 1 }, "stays on inserters until they're done")
+  stock[I("inserter")] = 200
+  run()
+  r = run()
+  eq(r, { [I("electric-mining-drill")] = 1 }, "then the drills")
+end)
+
+test("scenario asteroid crusher control: collectors take what's short; the crusher loads the commonest quality", function()
+  local run = runner(guide_script("asteroid-crusher-control.md", 1))
+  local m, c, o = I("metallic-asteroid-chunk"), I("carbonic-asteroid-chunk"), I("oxide-asteroid-chunk")
+  local _, g = run({ [m] = 300, [c] = 50 })
+  eq(g, { [c] = 1, [o] = 1 }, "metallic is stocked")
+  local crush = runner(guide_script("asteroid-crusher-control.md", 2))
+  local r
+  r, g = crush({ [m] = 10, [I("metallic-asteroid-chunk", "rare")] = 30, [c] = 99 })
+  r, g = crush({ [m] = 10, [I("metallic-asteroid-chunk", "rare")] = 30, [c] = 99 })
+  eq(g, { [I("metallic-asteroid-chunk", "rare")] = 1 }, "inserter filter: rare")
+  eq(r, { ["recipe/metallic-asteroid-crushing/rare"] = 1 }, "recipe: rare crushing")
+end)
+
+test("scene scripts match their guides", function()
+  for key, doc in pairs({ backup_steam = "backup-steam.md", nuclear = "nuclear-fuel-saver.md", aquilo = "aquilo-heating.md",
+      belt = "belt-throughput-meter.md", ore = "ore-depletion-forecast.md", priority = "station-priority-by-need.md",
+      outpost = "outpost-resupply.md", sorter = "quality-sorter.md", scrap = "fulgora-scrap-overflow.md",
+      mall = "one-assembler-mall.md" }) do
+    eq(scene_scripts[key], guide_script(doc), key .. " against " .. doc)
+  end
+  eq(scene_scripts.crusher, guide_script("asteroid-crusher-control.md", 2), "crusher against its guide")
+end)
+
 print(string.format("%d passed, %d failed", passed, failed))
 return failed

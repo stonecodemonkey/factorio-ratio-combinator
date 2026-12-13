@@ -108,4 +108,315 @@ input c = red_in
 show "Iron" c[#iron-plate]
 out #A = c[#iron-plate]
 ]==],
+
+  -- /ratio-scene crusher: the user's crusher quality feed (_scripts/crusher-most-common-quality.ratio),
+  -- run beside a vanilla build of the same job (scene_crusher.lua).
+  crusher = [==[
+-- Crusher feed: picks the metallic chunk quality with the most chunks on the belt,
+-- sets the inserter's filter to it and the crusher's recipe to the same quality.
+--
+-- Wiring:
+--   Belt (Read belt contents, Hold, Entire belt) -> red wire -> this combinator's input.
+--   This combinator's output -> green wire -> the inserter.
+--     Inserter: Set filters, whitelist.
+--   This combinator's output -> red wire -> the crusher.
+--     Crusher: Set recipe on; nothing else on that wire.
+-- Keep the crusher off the green wire: an item signal there would set a recipe that
+-- makes metallic chunks (reprocessing).
+
+const crushing = #metallic-asteroid-crushing   -- or #advanced-metallic-asteroid-crushing
+
+input belt = red_in
+
+let chunks = belt where sig.base == #metallic-asteroid-chunk and it > 0
+let best = argmax(chunks)
+
+-- A recipe change interrupts the crusher, so only switch when the current
+-- quality has run out or another has half as many again.
+mem pick = none
+pick := best when pick == none or chunks[pick] == 0 or chunks[best] > chunks[pick] * 1.5
+
+out green {pick: 1} when pick != none
+out red {with_quality(crushing, pick.quality): 1} when pick != none
+
+show "Loading" pick.quality
+show "Chunks on belt" sum(chunks)
+show "Legendary" chunks[#metallic-asteroid-chunk@legendary]
+show "Epic" chunks[#metallic-asteroid-chunk@epic]
+show "Rare" chunks[#metallic-asteroid-chunk@rare]
+show "Uncommon" chunks[#metallic-asteroid-chunk@uncommon]
+show "Normal" chunks[#metallic-asteroid-chunk]
+]==],
+
+  backup_steam = [==[
+-- Backup steam: feed the boilers only while the accumulators are low,
+-- and keep feeding until they are well charged again.
+-- Red input: one accumulator, with "Read charge" on (sends #A, a percent).
+-- Red output: #S = 1 while the backup runs.
+--   The boiler fuel inserter (chest -> first boiler): enable condition S > 0.
+
+input acc = red_in
+
+const low  = 20     -- percent: start the boilers below this
+const high = 80     -- percent: stop them above this
+
+let charge = acc[#A]
+let backup = latch(on: charge < low, off: charge > high)
+
+out #S = 1 when backup
+
+show "Charge, %" charge
+show "Backup steam" backup
+show "Running for, s" since(not backup) in s when backup
+warn "Accumulators nearly empty" when charge < 5
+]==],
+
+  nuclear = [==[
+-- Nuclear fuel saver: insert a cell only when the reactor is empty
+-- and the steam store is low.
+-- Red input: the reactor, with "Read fuel" and "Read temperature" on.
+-- Green input: the steam storage tanks, wired together (Read contents).
+-- Red output: the fuel inserter (chest -> reactor):
+--   enable condition F > 0, and "Set stack size" on (S).
+
+input reactor = red_in
+input tanks   = green_in
+
+const tank_count = 2          -- steam tanks on the green wire
+const refuel_at  = 0.25       -- refuel when the steam store is below this share
+
+let cells  = reactor[#uranium-fuel-cell]     -- counts the cell that is burning
+let steam  = tanks[#fluid:steam]
+let store  = tank_count * 25k                 -- a storage tank holds 25,000
+let refuel = cells == 0 and steam < refuel_at * store
+
+mem loaded = 0
+loaded += 1 when rose(cells > 0)
+
+out #F = 1 when refuel
+out #S = 1                                    -- one cell a swing
+
+show "Steam, %" 100 * steam / store
+show "Reactor, °C" reactor[#T]
+show "Cells in the reactor" cells
+show "Cells loaded" loaded
+]==],
+
+  aquilo = [==[
+-- Aquilo heating: fuel the heating tower between two temperatures,
+-- warn when the fuel runs low, alert before anything freezes.
+-- Red input: the heating tower, with "Read temperature" (T) and "Read fuel" on.
+-- Green input: the tower's fuel chest (Read contents).
+-- Red output: #H = 1 while the tower should be fed.
+--   The fuel inserter (chest -> tower): enable condition H > 0.
+
+input tower = red_in
+input chest = green_in
+
+const low     = 100        -- °C: start feeding below this
+const high    = 250        -- °C: stop above this
+const freezing = 50        -- °C: alert below this; buildings freeze at about 30
+const reserve = 200        -- warn below this: one warm-up from low to high takes about 190 coal
+
+let temp  = tower[#T]
+let fuel  = sum(tower where sig.kind == item)    -- fuel in the tower, burning included; mostly 0
+let stock = sum(chest where sig.kind == item)
+let feed  = latch(on: temp < low, off: temp > high)
+
+out #H = 1 when feed
+
+show "Tower, °C" temp
+show "Fuel in the tower" fuel
+show "Fuel in the chest" stock
+warn "Fuel chest running low" when stock < reserve
+alert "Heat is near freezing" when temp < freezing
+]==],
+
+  belt = [==[
+-- Belt throughput meter: items per minute on a belt, and how full it is.
+-- Red input: one belt piece, with "Read belt contents" on in Pulse mode.
+-- Red output: #R = items per minute (for a lamp, a speaker or another combinator).
+
+input belt = red_in
+
+const window    = 1min      -- average over this
+const top_speed = 60/s      -- turbo belt; express 45/s, fast 30/s, yellow 15/s
+
+mem passed = 0
+passed += sum(belt)         -- every item entering the piece, of any kind
+
+let flow = rate(passed, window)
+
+out #R = flow in /min
+
+show "Items per minute" flow in /min
+show "Belt use, %" 100 * flow / top_speed
+show "Counted since the start" passed
+]==],
+
+  ore = [==[
+-- Ore depletion forecast: ore left in a patch, the pace, and the time left.
+-- Red input: one mining drill on the patch, with "Read resources" on
+--   and "Entire patch" chosen.
+-- Red output: #D = 1 when the patch has less than warn_at left at this pace.
+--   A programmable speaker: condition D > 0, alert "Ore patch running out".
+
+input drill = red_in
+
+const window  = 10min       -- average the pace over this
+const warn_at = 4h          -- alarm below this much time left
+
+let left    = sum(drill where sig.kind == item)    -- every ore in the patch
+let pace    = -rate(left, window)                  -- how fast it goes down
+let settled = held(left > 0, window)               -- a full window of readings
+let mining  = settled and pace > 0/s
+let time_left = if mining then left / pace else 0s
+
+out #D = 1 when mining and time_left < warn_at
+
+show "Ore left" left
+show "Mined per minute" pace in /min when settled
+show "Hours left" floor((time_left in h) * 10) / 10 when mining and time_left >= 2h
+show "Minutes left" floor(time_left in min) when mining and time_left < 2h
+show "Measuring, minutes to go" ceil((window - since(left == 0)) in min) when not settled
+warn "Ore patch running out" when mining and time_left < warn_at
+]==],
+
+  priority = [==[
+-- Station priority by need: the emptier the chests, the higher the stop's
+-- priority, so trains go to the neediest station first.
+-- Red input: the station's chests, wired together (Read contents).
+-- Red output: the train stop, with "Set priority" on (reads P).
+
+input chests = red_in
+
+const item     = #iron-plate
+const capacity = 4 * 48 * 100      -- chests x slots x stack size
+
+let have  = chests[item]
+let empty = clamp(1 - have / capacity, 0, 1)     -- 0 full, 1 empty
+
+out #P = round(255 * empty)
+
+show "Stock, %" 100 * have / capacity
+show "Priority" round(255 * empty)
+]==],
+
+  outpost = [==[
+-- Outpost resupply: open this outpost's stop when stock runs low, unload
+-- exactly what is missing, then send the train back.
+-- Red input:    the outpost chest (Read contents).
+-- Green input:  the train stop, with "Read train contents" and
+--               "Read stopped train" (#T) on.
+-- Red output:   the train stop. Enable/disable: E > 0.
+--               In the schedule, leave the outpost on "Circuit condition: check > 0".
+-- Green output: the unloading inserter (wagon -> chest), with "Set filters",
+--               "Set stack size" (S) and the enable condition I > 0.
+
+input chest = red_in
+input stop  = green_in
+
+const target  = {#piercing-rounds-magazine: 400, #repair-pack: 100, #stone-wall: 200}
+const reorder = 0.5        -- call the train when an item is below half its target
+const hand    = 16         -- the inserter's largest hand size
+
+let missing = target - chest where it > 0
+let low     = target * reorder - chest where it > 0
+let docked  = stop[#T] > 0
+let unload  = missing where stop[sig] > 0          -- missing, and on the train
+let open    = latch(on: count(low) > 0, off: count(missing) == 0)
+let done    = docked and held(count(unload) == 0, 2s)
+
+out red #E = 1 when open
+out red #signal-check = 1 when done
+
+when docked and not done:
+    out green unload each 1
+    out green #I = 1 when count(unload) > 0
+    out green #S = clamp(min(unload), 1, hand)
+
+show "Items short" count(missing)
+show "Most short" argmax(missing / target)
+show "Calling the train" open
+]==],
+
+  sorter = [==[
+-- Quality sorter: keep each quality from keep_from up until the kept chest
+-- holds `cap` of it; everything else goes back to recycling.
+-- Red input:    the kept chest (Read contents).
+-- Green input:  the buffer chest the assembler fills (Read contents).
+-- Red output:   the inserter buffer -> kept chest, with "Set filters" (whitelist).
+-- Green output: the inserter buffer -> recycler, with "Set filters" (whitelist).
+
+input kept   = red_in
+input buffer = green_in
+
+const keep_from = rare     -- the lowest quality worth keeping
+const cap       = 50       -- keep at most this many of each item and quality
+
+let wanted  = buffer where sig.quality >= keep_from and (sig.quality == legendary or kept[sig] < cap)
+let rest    = buffer where not (sig.quality >= keep_from and (sig.quality == legendary or kept[sig] < cap))
+
+out red wanted each 1
+out green rest each 1
+
+show "Kept" sum(kept)
+show "Legendary kept" sum(kept where sig.quality == legendary)
+show "Going to recycling" count(rest)
+]==],
+
+  scrap = [==[
+-- Fulgora scrap overflow: when a product's storage passes its cap, take the
+-- surplus out to a void recycler loop, until it's back below the cap by a margin.
+-- Red input:  the storage chests, wired together (Read contents).
+-- Red output: every overflow inserter (storage chest -> void loop),
+--   with "Set filters" (whitelist).
+
+input store = red_in
+
+const cap      = 4k                     -- most to keep of each product
+const margin   = 0.1                    -- dump down to 10% below the cap
+const keep_all = {#holmium-ore: 1}      -- never dump these
+
+mem dumping = {}
+let dump = max(dumping where store[sig] > cap * (1 - margin),     -- keep on until below the margin
+               store where it > cap and keep_all[sig] == 0 each 1) -- start above the cap
+dumping := dump
+
+out dump
+
+show "Products over the cap" count(dump)
+show "Fullest" argmax(store where keep_all[sig] == 0)
+warn "Holmium storage full" when store[#holmium-ore] > cap
+]==],
+
+  mall = [==[
+-- One-assembler mall: make whichever item is furthest below its target,
+-- and request its ingredients.
+-- No input wire: reads the logistic network the combinator stands in.
+-- Red output:   the assembler, with "Set recipe" on. Nothing else on this wire.
+-- Green output: the requester chest that feeds the assembler, with "Set requests"
+--               and "Trash unrequested" on.
+
+const target = {#transport-belt: 400, #underground-belt: 100, #splitter: 50,
+                #inserter: 200, #fast-inserter: 100, #electric-mining-drill: 50}
+const batch  = 10          -- crafts' worth of ingredients to request
+
+let stock = logistics.contents
+let short = target - stock where it > 0
+let worst = argmax(short / target)
+
+-- Stay on an item until it's at target, so the assembler isn't switched
+-- in the middle of a batch.
+mem pick = none
+pick := worst when pick == none or short[pick] == 0
+
+out red {pick: 1} when pick != none
+out green recipe(pick).ingredients * batch when pick != none
+
+show "Making {}" pick when pick != none
+show "Items short" count(short)
+show "Most short {}  {} of {}" worst, stock[worst], target[worst] when worst != none
+warn "No logistic network here" when not logistics.exists
+]==],
 }

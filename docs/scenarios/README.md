@@ -4,17 +4,37 @@ Worked builds, each run by one Ratio combinator. Every guide has a screenshot, t
 
 For the language itself, see the [manual](../manual.md). For general-purpose scripts, open **Load script…** in the combinator's editor.
 
+## Power
+
+| Scenario | What it does |
+| --- | --- |
+| [Backup steam](backup-steam.md) | Starts the boilers when the accumulators run low and keeps them going until they are well charged, so solar carries the base and steam only covers the gaps. |
+| [Nuclear fuel saver](nuclear-fuel-saver.md) | Loads one fuel cell at a time, only when the reactor is empty and the steam store is low, so a reactor at low load stops burning cells for nothing. |
+| [Aquilo heating](aquilo-heating.md) | Feeds a heating tower between two temperatures, warns when its fuel runs low and alerts before anything freezes. |
+
 ## Trains
 
 | Scenario | What it does |
 | --- | --- |
 | [Biter farm delivery](biter-farm-delivery.md) | Loads exact amounts of three items from a chest, one item at a time, and sends the train on once the load and 500 Bioflux are aboard. |
+| [Station priority by need](station-priority-by-need.md) | Raises each unloading station's priority as its chests empty, so delivery trains go to the neediest station rather than the nearest. |
+| [Outpost resupply](outpost-resupply.md) | Opens an outpost's stop only when its ammo, repair packs or walls run low, unloads exactly what is missing and sends the supply train back to its depot. |
 | [Stuck train alarm](stuck-train-alarm.md) | Sounds an alarm when a train has been stuck at a signal or without a path for too long, and lists the stuck trains in the editor with a button to go to each. |
+
+## Monitoring
+
+| Scenario | What it does |
+| --- | --- |
+| [Belt throughput meter](belt-throughput-meter.md) | Counts the items passing one belt piece and shows items per minute and how full the belt runs. |
+| [Ore depletion forecast](ore-depletion-forecast.md) | Shows the ore left in a patch, the pace and the time left, and raises an alarm when the patch will run out soon. |
 
 ## Production
 
 | Scenario | What it does |
 | --- | --- |
+| [Quality sorter](quality-sorter.md) | Keeps each quality of an upcycled item up to a cap and sends the rest back to the recycler, so the store doesn't fill with low tiers. |
+| [Fulgora scrap overflow](fulgora-scrap-overflow.md) | Takes the surplus of any scrap product whose storage is full out to a void recycler loop, so one full chest never stalls the line. |
+| [One-assembler mall](one-assembler-mall.md) | Makes whichever mall item is furthest below its target in the logistic network and requests its ingredients. |
 | [Productivity module 3](productivity-module-3.md) | Keeps an electromagnetic plant's requester chest stocked, and requests a biter egg only when the plant needs one and the module chest has room, so no eggs hatch. |
 
 ## Logistics
@@ -27,6 +47,7 @@ For the language itself, see the [manual](../manual.md). For general-purpose scr
 
 | Scenario | What it does |
 | --- | --- |
+| [Asteroid crusher control](asteroid-crusher-control.md) | Collectors pick up only the chunk types that are short; crushers load the commonest chunk quality and set their recipe to match. |
 | [Thruster speed control](thruster-speed-control.md) | Holds a platform at a cruise speed with one fuel pump, learning the fuel level that holds it, with a smooth ramp up and down or a fast run straight to the cruise speed. |
 
 ## Adding a scenario

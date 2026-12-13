@@ -53,11 +53,12 @@ The user tests in fresh saves with no factory. Any in-game check that needs a se
 | `/ratio-probe` | Reads the game data Ratio uses | `ratio-probe.txt` |
 | `/ratio-probe space` | Creates a platform and a silo; reports hub requests, silo reads and travel direction | `ratio-probe-space.txt` |
 | `/ratio-probe trains [clear]` | Builds five test tracks (signal, no path, destination full, station, no schedule) and a Ratio combinator reading the `trains` built-in; records train states, events and the combinator's values for 30 s | `ratio-probe-trains.txt` |
+| `/ratio-probe scenarios [clear]` | Answers the open questions of the planned scenario guides on its own lab surface and on Aquilo: belt pulses, boiler and reactor fuelling, drill read modes, assembler recipe switching, stop priority, disabled stops, heating towers. Runs 75 s | `ratio-probe-scenarios.txt` |
 | `/ratio-probe library` | Compiles every library script against the game's prototypes | `ratio-probe-library.txt` |
 | `/ratio-buildtest [clear]` | Builds a test factory for examples 6, 7 and 10 | read in game |
 | `/ratio-buildtest space`, then `travel`, `deliver`, `fill`, `report`, `goto fulgora` / `goto nauvis` | Builds a platform and a Fulgora station for examples 5 and 8 | `ratio-buildtest-space.txt` (appended) |
 | `/ratio-showcase [clear]` | Builds six scenes for README screenshots on concrete with brick borders, and gives the kit | `ratio-showcase.txt` |
-| `/ratio-scene <name> [clear]` | Builds the setup from a scenario guide for its screenshot: `alarms`, `trains` | `ratio-scene.txt` |
+| `/ratio-scene <name> [clear]` | Builds the setup from a scenario guide for its screenshot: `alarms`, `trains`, `billboard` (then `shots`), `crusher` (its own platform: the crusher quality feed as 11 vanilla combinators beside one Ratio combinator, reading one belt; then `report` and `shots`) | `ratio-scene.txt`, `ratio-scene/*.png` |
 | `/ratio-railnet build [size]`, `report`, `visit`, `clear`, `probe` | Builds size x size roundabouts (the user's Round-About3 blueprint) with station sidings and trains on a separate lab surface, `ratio-rail-test`; `report` measures the trains built-in for 60 s | `ratio-railnet.txt`, `ratio-railnet-report.txt` |
 | `/ratio-loadtest run` | Performance suite with 100 to 2,000 combinators | `ratio-loadtest.txt` |
 | `/ratio-kit`, `/ratio-load <example>`, `/ratio-info`, `/ratio-set-source` | Test helpers | — |

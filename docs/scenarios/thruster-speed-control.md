@@ -92,9 +92,18 @@ acc := if on then a - 1 else a
 mem arrived_at = 0
 arrived_at := prev(v) when fell(moving)
 
+-- trip timer: time since departure, kept after arrival
+let trip_now = since(not moving)             -- 0 while parked; counts up while moving
+mem trip = 0s                                -- last tick's trip time
+trip := trip_now when moving
+mem last_trip = 0s
+last_trip := trip when fell(moving)
+
 out #P = 1 when on
 show "Fast mode" fast
 show "Speed, km/s" v
+show "Trip so far, s" trip_now in s
+show "Last trip, s" last_trip in s
 show "Setpoint, km/s" sp_now
 show "Fill, %" f
 show "Target fill, %" fill_sp
@@ -122,6 +131,7 @@ warn "Can't reach the cruise speed" when moving and not descending and fill_sp >
 - **Two fills, one for each half.** Every platform is pulled toward the nearer planet: in the first half of a trip the pull holds it back by about 10 km/s, and in the second half it pushes it on by as much. Holding the same speed in the second half takes much less fuel, so the script learns a second fill for it and switches 1.5 s before halfway, which is about how long the extra fuel takes to burn off.
 - **Damping.** Fuel already in the thrusters can't be taken back out, only burnt. The `kd` term lowers the fill while the speed is closing on the setpoint, so the platform arrives at the cruise speed without overshooting.
 - **The ramp down** is a straight line from the cruise speed, `D` km before arrival, to the arrival speed. The fill is scaled down with it.
+- **Trip timer.** `since(not moving)` counts the time since the platform last stood still, so it starts at departure. On arrival `fell(moving)` keeps the last moving tick's time as "Last trip", which makes it easy to compare cruise speeds or the smooth and fast modes.
 - **Parked**, the script tops the thrusters up to the learned cruise fill, ready for departure.
 
 ![The combinator's editor near the end of a smooth trip: under its live values, "Ramping down: yes", "Speed, km/s: 36.04", "Setpoint, km/s: 32.46", "Fill, %: 1", "Learned fill 1st half, %: 28.13", "Learned fill 2nd half, %: 18.40", "Km left: 327.91". The pump is off, and the platform is still above the line: here drag sets the pace (see Things to know). The test platform's copy of the script ends with extra debug outputs.](images/thruster-ramping-down.png)

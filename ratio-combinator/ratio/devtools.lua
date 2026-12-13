@@ -13,6 +13,7 @@ local selftest = require("ratio/selftest")
 local probe = require("ratio/probe")
 local probe_space = require("ratio/probe_space")
 local probe_trains = require("ratio/probe_trains")
+local probe_scenarios = require("ratio/probe_scenarios")
 local probe_board = require("ratio/probe_board")
 local probe_export = require("ratio/probe_export")
 local undo = require("ratio/undo")
@@ -56,6 +57,8 @@ function M.after_tick(timing, total, writes, over, skipped)
   if timing then loadtest.after_tick(total, writes, over, skipped) end
   if storage.space_probe then safe_call(probe_space.tick) end
   if storage.train_probe then safe_call(probe_trains.tick) end
+  if storage.scenario_probe then safe_call(probe_scenarios.tick) end
+  if storage.scene and storage.scene.start then safe_call(scenes.tick) end
   if storage.board_probe then safe_call(probe_board.tick) end
   if storage.board_cost then safe_call(probe_board.cost_tick) end
   if storage.railnet and storage.railnet.measure then safe_call(railnet.tick) end
@@ -94,12 +97,18 @@ commands.add_command("ratio-selftest", "Builds a test rig to your right and meas
   selftest.start(player, cmd.parameter == "keep")
 end)
 
-commands.add_command("ratio-probe", "Writes the game data Ratio reads (quality rolls, machines, recipes, statistics) to script-output/ratio-probe.txt. Stand in a logistic network for the full report. /ratio-probe space builds a platform and a silo and tests the hub, the silo and platform travel (script-output/ratio-probe-space.txt). /ratio-probe library compiles every library script against the game's prototypes (script-output/ratio-probe-library.txt). /ratio-probe trains builds test tracks and records train states and events (script-output/ratio-probe-trains.txt); /ratio-probe trains clear removes them. /ratio-probe board builds Ratio billboards and checks their prototypes, wires, editor and blueprints (script-output/ratio-probe-board.txt); /ratio-probe board clear removes them; /ratio-probe board b1 researches Ratio, gives the kit and builds the B1 check scene (TEST SAVES); /ratio-probe board report lists every board the mod knows. /ratio-probe export writes the prototype data the VS Code extension needs (script-output/ratio-vscode-data.json).", function(cmd)
+commands.add_command("ratio-probe", "Writes the game data Ratio reads (quality rolls, machines, recipes, statistics) to script-output/ratio-probe.txt. Stand in a logistic network for the full report. /ratio-probe space builds a platform and a silo and tests the hub, the silo and platform travel (script-output/ratio-probe-space.txt). /ratio-probe library compiles every library script against the game's prototypes (script-output/ratio-probe-library.txt). /ratio-probe trains builds test tracks and records train states and events (script-output/ratio-probe-trains.txt); /ratio-probe trains clear removes them. /ratio-probe scenarios answers the open questions of the planned scenario guides on its own surfaces (script-output/ratio-probe-scenarios.txt); /ratio-probe scenarios clear removes it. /ratio-probe board builds Ratio billboards and checks their prototypes, wires, editor and blueprints (script-output/ratio-probe-board.txt); /ratio-probe board clear removes them; /ratio-probe board b1 researches Ratio, gives the kit and builds the B1 check scene (TEST SAVES); /ratio-probe board report lists every board the mod knows. /ratio-probe export writes the prototype data the VS Code extension needs (script-output/ratio-vscode-data.json).", function(cmd)
   local player = cmd.player_index and game.get_player(cmd.player_index)
   if not player then return end
   if cmd.parameter == "space" then
     local ok, err = safe_call(probe_space.start, player)
     if not ok then player.print("[Ratio] Space probe failed: " .. tostring(err)) end
+    return
+  end
+  if cmd.parameter == "scenarios" or cmd.parameter == "scenarios clear" then
+    local f = cmd.parameter == "scenarios" and probe_scenarios.start or probe_scenarios.clear
+    local ok, err = safe_call(f, player)
+    if not ok then player.print("[Ratio] Scenario probe failed: " .. tostring(err)) end
     return
   end
   if cmd.parameter == "trains" or cmd.parameter == "trains clear" then
@@ -264,13 +273,14 @@ commands.add_command("ratio-showcase", "Builds six scenes for screenshots to you
   if not ok then player.print("[Ratio] Showcase failed: " .. tostring(err)) end
 end)
 
-commands.add_command("ratio-scene", "Builds the setup from a scenario guide to your right, ready for its screenshot: /ratio-scene alarms (logistics stock alarms), /ratio-scene trains (stuck train alarm), /ratio-scene billboard (billboard screens; then /ratio-scene shots). /ratio-scene clear removes it. Notes: script-output/ratio-scene.txt.", function(cmd)
+commands.add_command("ratio-scene", "Builds the setup from a scenario guide to your right, ready for its screenshot: /ratio-scene alarms (logistics stock alarms), /ratio-scene trains (stuck train alarm), /ratio-scene billboard (billboard screens; then /ratio-scene shots), /ratio-scene crusher (vanilla vs Ratio crusher feed on a platform; then report or shots), /ratio-scene steam, nuclear, aquilo, belt, ore, priority, outpost, sorter, scrap, mall (the new guides; then shots). /ratio-scene clear removes it. Notes: script-output/ratio-scene.txt.", function(cmd)
   local player = cmd.player_index and game.get_player(cmd.player_index)
   if not player then return end
   local param = cmd.parameter and cmd.parameter:gsub("^%s+", ""):gsub("%s+$", "") or ""
   local ok, err
   if param == "clear" then ok, err = safe_call(scenes.clear, player)
   elseif param == "shots" then ok, err = safe_call(scenes.shots, player)
+  elseif param == "report" then ok, err = safe_call(scenes.report, player)
   else ok, err = safe_call(scenes.build, player, param) end
   if not ok then player.print("[Ratio] Scene failed: " .. tostring(err)) end
 end)
