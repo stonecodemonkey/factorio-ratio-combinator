@@ -1953,4 +1953,4 @@ No released script changes. Labels without `{}` or `{n}` compile and display exa
 
 ### 15.5 Verification status
 
-Tests: `tests/test_compiler.lua` "show templates" (values, icons for every signal kind, the errors and their positions, `every` and `when`, billboard rows). Checked in game Dec 13, 2026 (the user's own game, a landing-pad top-10 board): the billboard and the editor's live values draw the icons. Not yet seen: alt-mode text above a combinator.
+Tests: `tests/test_compiler.lua` "show templates" (values, icons for every signal kind, the errors and their positions, `every` and `when`, billboard rows). Checked in game Dec 13, 2026 (the user's own game, a landing-pad top-10 board): the billboard and the editor's live values draw the icons; the alt-mode text above a combinator draws them too (a spoilage combinator, same day).

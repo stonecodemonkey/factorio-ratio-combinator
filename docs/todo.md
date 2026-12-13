@@ -6,7 +6,7 @@ Everything waiting to be done, in one place. Tick items off by deleting them onc
 
 Fixes already made in the code, waiting for the next release. When a release is prepared, add each to `changelog.txt`, check it in game, and clear this section. Small fixes are made right away and wait here, rather than getting a release of their own.
 
-- **Feature for the next release (1.3.0): `show` templates** (spec 15, user's request Dec 13, 2026). Values inside a show label with `{}` / `{n}`, signals drawn as icons on billboards, in the editor and in alt-mode. Tests, manual, AI reference done. Left: check in game (`/ratio-probe board` scene or a billboard by hand), the changelog entry, README mention.
+- **Feature for the next release (1.3.0): `show` templates** (spec 15, user's request Dec 13, 2026). Values inside a show label with `{}` / `{n}`, signals drawn as icons on billboards, in the editor and in alt-mode. Tests, manual, AI reference done. Checked in game Dec 13, 2026 (billboard, editor, alt-mode). Left: the changelog entry and README mention.
 - Billboards had no weight, and all three stacked to 10. Now medium stacks to 50, large to 20 and extra-large to 10, and one full stack of each fills a rocket (weights 20, 50 and 100 kg). Not yet checked in game.
 
 ## Features
