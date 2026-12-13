@@ -54,7 +54,7 @@ show "Building" build
 
 # Billboards
 
-Ratio billboards are signs in three sizes that show all of a program's readouts on a screen in the world, readable without alt-mode: alerts in red, warnings in yellow, headings in orange, item icons and live values. They run the same language as the combinator, without outputs, and read wires or the logistic network directly. The screen updates while it's on someone's screen, so a base full of them costs almost nothing.
+Ratio billboards are signs in three sizes that show all of a program's readouts on a screen in the world, readable without alt-mode: alerts in red, warnings in yellow, headings in orange, item icons and live values. They run the same language as the combinator, without outputs, and read wires or the logistic network directly. Since 1.3, a label can hold values: `show "{}  {}" best, chest[best]` draws an item's icon and count on one row, so a billboard can list the top 10 items in a chest. The screen updates while it's on someone's screen, so a base full of them costs almost nothing.
 
 ![Three billboards listing the legendary items in the logistic network](https://raw.githubusercontent.com/stonecodemonkey/factorio-ratio-combinator/main/docs/images/billboards.png)
 

@@ -1,4 +1,14 @@
 ---------------------------------------------------------------------------------------------------
+Version: 1.3.0
+Date: 2026-12-13
+  Features:
+    - Values inside a show label: put {} in the label for each value and list the values after it, separated by commas, as in show "{}  {}" best, chest[best]. {1}, {2} pick a value by position, and {{ and }} are literal braces.
+    - A signal inside a show label is drawn as its icon, with its quality badge, on billboards, in the editor's live values and in alt-mode. A billboard can now list items that change, such as the top 10 in a chest, one row each.
+  Changes:
+    - Billboards now stack to 50 (medium), 20 (large) and 10 (extra-large), and one full stack of each fills a rocket. All three stacked to 10 and had no weight.
+  Info:
+    - Scripts from earlier versions work unchanged. A label with no {} shows exactly as before. A label that already held {} or {1} now asks for its values, with an error that points at it.
+---------------------------------------------------------------------------------------------------
 Version: 1.2.0
 Date: 2026-12-09
   Major Features:

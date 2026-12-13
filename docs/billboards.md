@@ -109,6 +109,26 @@ show "[item=steel-plate,quality=epic] Steel" chest[#steel-plate@epic]
 
 The `@legendary` form names a signal in Ratio, but a rich-text tag doesn't understand it: `[item=iron-plate@legendary]` draws no icon.
 
+### Icons that change
+
+A tag in a label is fixed. To show whichever item is on top right now, put `{}` in the label for each value and list the values after it. A signal value is drawn as its icon, with its quality badge:
+
+```ratio
+input chest = red_in
+
+let items = chest where sig.kind == item
+let a1 = argmax(items)
+let a2 = argmax(items where sig != a1)
+let a3 = argmax(items where sig != a1 and sig != a2)
+
+show "Most in the chest"
+show "1.  {}  {}" a1, items[a1]
+show "2.  {}  {}" a2, items[a2]
+show "3.  {}  {}" a3, items[a3]
+```
+
+Each row is one item: its icon, then its count. `{1}` and `{2}` pick a value by its position, so `show "{2} x {1}" a1, items[a1]` puts the count first. The editor and alt-mode draw these icons too. Needs Ratio 1.3.
+
 ## 6. Warnings and alerts
 
 `warn` and `alert` lines go at the top of the screen, above every `show` line, so they're seen first. Warnings are yellow and alerts red:

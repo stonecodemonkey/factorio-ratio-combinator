@@ -103,6 +103,7 @@ alert "No water" when c[#fluid:water] == 0
   Only the one-tile row of the footprint blocks: belts and pipes fit behind and in front, under the screen.
 - **The same language, without `out`.** A billboard reads the red and green wires on its frame and runs any Ratio program that doesn't send signals. A program with `out` gets an error, so pasting a combinator's program shows you what to remove.
 - **What the screen shows:** alerts (red) and warnings (yellow) first, then every `show` line in order. A `show` with only a label is an orange heading. Item and fluid tags such as `[item=iron-plate]` are drawn as icons. A label that doesn't fit is cut with "…" and the value stays whole; lines that don't fit end in "+N more". A program with an error shows the error.
+- **Values inside the label.** Put `{}` in a label for each value: `show "{}  {}" best, chest[best]` draws the item's icon and its count on one row, so a screen can list whatever is in a chest right now, a top 10 for example. It works in the editor and in alt-mode too.
 - **No power, dark screen.** The program keeps running, as on a combinator; the screen comes back with the power.
 - **Cheap to leave around.** A screen updates twice a second while it's on someone's screen, and not at all otherwise.
 - Billboards use the same editor, blueprints, copy and paste and undo as the combinator, and settings paste works between billboards and combinators.
