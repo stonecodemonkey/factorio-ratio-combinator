@@ -9,7 +9,6 @@ Fixes already made in the code, waiting for the next release. When a release is 
 
 ## Features
 
-- **Ratio 1.3.0 (show templates, billboard stacks):** changelog, version, README, portal page and the discussion post (`docs/discussion-1.3.0.md`) written Dec 13, 2026. Zip tested in game Dec 13, 2026 (stacks 50/20/10, a template line). Left: the user uploads it and posts the discussion thread, then tag `v1.3.0` and push.
 
 - **The Ratio billboard (1.2), branch `billboard`:** designed in spec section 14 (Dec 9, 2026); art from `tools/billboard_art.py`. B0 done (probe run Dec 9, 2026; spec 14.9). B1 done (checked in game Dec 9, 2026; spec 14.9). B2 and B3 done (checked in game Dec 9, 2026). B4: cost measured and accepted (spec 14.6); README section, manual section 10, 1.2.0 changelog and version written; `tools/package.py` builds the zip. The user's screenshots are in the README and the new billboard tutorial (`docs/billboards.md`, its examples compiled as board programs). Merged into `main` and pushed Dec 9, 2026, with 1.2.0 in the changelog but not yet on the mod portal. The release zip was tested in game Dec 9, 2026. Left: the user uploads it to the mod portal and updates the page from `docs/portal.md`; then tag `v1.2.0` and push the tag. The script's art is the release art (user's decision, Dec 9, 2026).
 
