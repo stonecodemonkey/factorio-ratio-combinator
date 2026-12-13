@@ -97,6 +97,13 @@ local function show_text(s)
   return s[1]
 end
 
+-- A template line (spec 15) is drawn with rich text, so its signals show as icons; other
+-- lines keep plain text, as before templates.
+local function is_template(rec, i)
+  local s = rec.shows and rec.shows[i]
+  return s and s[3] ~= nil or false
+end
+
 local function update_lines(rec, host, r)
   r.lines = r.lines or {}
   r.texts = r.texts or {}
@@ -126,7 +133,7 @@ local function update_lines(rec, host, r)
           vertical_alignment = "middle",
           only_in_alt_mode = true,
           players = who,
-          use_rich_text = false,
+          use_rich_text = is_template(rec, i),
         })
       end
     end

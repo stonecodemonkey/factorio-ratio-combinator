@@ -11,6 +11,50 @@ local function fail(node, msg)
 end
 
 local function num(dim) return { t = "num", dim = dim } end
+
+-- Spec 15: a show label with {} or {1}, {2}, ... is a template. Returns nil for a plain
+-- label (which is never changed, so labels written before templates keep their text), or
+-- the parts: strings and { n = value number }, plus whether it used {} and {n}.
+-- In a template, {{ and }} are a literal brace. Raises { msg } for a stray brace.
+function M.template(label)
+  if not (label:find("{}", 1, true) or label:find("{%d+}")) then return nil end
+  local parts, buf, i, auto, numbered = {}, {}, 1, 0, false
+  local function flush()
+    if #buf > 0 then parts[#parts + 1] = table.concat(buf) end
+    buf = {}
+  end
+  while i <= #label do
+    local c = label:sub(i, i)
+    if c == "{" and label:sub(i + 1, i + 1) == "{" then
+      buf[#buf + 1] = "{"
+      i = i + 2
+    elseif c == "{" then
+      local digits, after = label:match("^{(%d*)}()", i)
+      if not after then
+        error({ msg = "a '{' in this label starts a {} or {1} for a value; write {{ for a brace" }, 0)
+      end
+      flush()
+      if digits == "" then
+        auto = auto + 1
+        parts[#parts + 1] = { n = auto }
+      else
+        numbered = true
+        parts[#parts + 1] = { n = tonumber(digits) }
+      end
+      i = after
+    elseif c == "}" and label:sub(i + 1, i + 1) == "}" then
+      buf[#buf + 1] = "}"
+      i = i + 2
+    elseif c == "}" then
+      error({ msg = "a '}' in this label closes a {} for a value; write }} for a brace" }, 0)
+    else
+      buf[#buf + 1] = c
+      i = i + 1
+    end
+  end
+  flush()
+  return parts, auto > 0, numbered
+end
 local N, DUR = num("n"), num("t")
 local BOOL, SIGNAL, QUAL = { t = "bool" }, { t = "signal" }, { t = "quality" }
 local RECIPE, MACHINE, KIND = { t = "recipe" }, { t = "machine" }, { t = "kind" }
@@ -927,7 +971,41 @@ function M.check(ast, res, opts)
       end
       check_guard(s.guard, scope)
     elseif k == "show" then
-      if s.expr then ex(s.expr, scope) end
+      local vals = s.exprs or {}
+      for _, e in ipairs(vals) do ex(e, scope) end
+      local at = s.label_tok or s
+      local ok, parts, auto, numbered = pcall(M.template, s.label)
+      if not ok then fail(at, parts.msg) end
+      if parts then
+        local holes = 0
+        for _, p in ipairs(parts) do if type(p) == "table" then holes = holes + 1 end end
+        if #vals == 0 then
+          fail(at, "this label has " .. holes .. (holes == 1 and " {} " or " {}s ")
+            .. "but no values: put them after the label, separated by commas (write {{ and }} for braces)")
+        end
+        if auto and numbered then fail(at, "use either {} or {1}, {2}, ... in one label, not both") end
+        if auto and holes ~= #vals then
+          fail(holes < #vals and vals[holes + 1] or at, "the label has " .. holes .. (holes == 1 and " {}" or " {}s")
+            .. " but there " .. (#vals == 1 and "is 1 value" or "are " .. #vals .. " values") .. ": give each value its own {}")
+        end
+        if numbered then
+          local used = {}
+          for _, p in ipairs(parts) do
+            if type(p) == "table" then
+              if p.n < 1 or p.n > #vals then
+                fail(at, "{" .. p.n .. "} has no value: this show line has " .. #vals .. (#vals == 1 and " value" or " values"))
+              end
+              used[p.n] = true
+            end
+          end
+          for i, e in ipairs(vals) do
+            if not used[i] then fail(e, "value " .. i .. " is not used: put {" .. i .. "} in the label") end
+          end
+        end
+        s.parts = parts
+      elseif #vals > 1 then
+        fail(vals[2], "a show line has one value; to show several, put a {} in the label for each")
+      end
       check_guard(s.guard, scope)
     elseif k == "alert" then
       check_guard(s.guard, scope)

@@ -344,8 +344,13 @@ function M.parse(tokens)
       elseif v == "show" then
         pos = pos + 1
         local label = expect("STR", nil, "a label in quotes")
-        local s = node("show", t, { label = label.v })
-        if not (is("NEWLINE") or is("KW", "when")) then s.expr = expr() end
+        local s = node("show", t, { label = label.v, label_tok = label })
+        if not (is("NEWLINE") or is("KW", "when")) then
+          -- Spec 15: a template label takes several values, separated by commas.
+          s.exprs = {}
+          repeat s.exprs[#s.exprs + 1] = expr() until not accept("OP", ",")
+          s.expr = s.exprs[1]
+        end
         s.guard = guard()
         end_line()
         return s

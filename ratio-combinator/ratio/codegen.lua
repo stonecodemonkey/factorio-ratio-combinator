@@ -376,8 +376,22 @@ function M.generate(ast, info)
         body = fmt("D_%s = R.addd(ctx, D_%s, %s, %d)", s.name, s.name, num_of(s.expr), s.op == "+=" and 1 or -1)
       end
     elseif s.k == "show" then
-      local v = s.expr and fmt("R.show(%s, %q)", g(s.expr), check.kind(s.expr.ty)) or "nil"
-      body = fmt("%s[#%s + 1] = { %q, %s }", tgt.shows, tgt.shows, s.label, v)
+      if s.parts then
+        -- Spec 15: the filled-in text, no value column, and the template (the row's key).
+        local pieces = {}
+        for _, p in ipairs(s.parts) do
+          if type(p) == "string" then
+            pieces[#pieces + 1] = fmt("%q", p)
+          else
+            local e = s.exprs[p.n]
+            pieces[#pieces + 1] = fmt("R.tshow(%s, %q)", g(e), check.kind(e.ty))
+          end
+        end
+        body = fmt("%s[#%s + 1] = { %s, nil, %q }", tgt.shows, tgt.shows, table.concat(pieces, " .. "), s.label)
+      else
+        local v = s.expr and fmt("R.show(%s, %q)", g(s.expr), check.kind(s.expr.ty)) or "nil"
+        body = fmt("%s[#%s + 1] = { %q, %s }", tgt.shows, tgt.shows, s.label, v)
+      end
     elseif s.k == "alert" then
       body = fmt("%s[#%s + 1] = { %q, %q }", tgt.alerts, tgt.alerts, s.level, s.label)
     end

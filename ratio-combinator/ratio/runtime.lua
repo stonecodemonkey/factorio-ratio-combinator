@@ -1066,4 +1066,28 @@ function R.show(v, kind)
   return fmtnum(v)
 end
 
+-- A value inside a template label (spec 15): signals and qualities as rich-text icons,
+-- everything else as R.show.
+local TAG = {
+  item = "item", fluid = "fluid", virtual = "virtual-signal", recipe = "recipe", entity = "entity",
+  ["space-location"] = "space-location",
+}
+local WITH_QUALITY = { item = true, recipe = true, entity = true }
+function R.tshow(v, kind)
+  if kind == "Signal" then
+    if v == "" then return "none" end
+    local t, name, q = parse(v)
+    if t == "asteroid-chunk" then return "[img=asteroid-chunk/" .. name .. "]" end
+    if t == "quality" then return "[quality=" .. name .. "]" end
+    local tag = TAG[t]
+    if not tag then return R.show(v, kind) end
+    if WITH_QUALITY[t] and q and q ~= "normal" then
+      return "[" .. tag .. "=" .. name .. ",quality=" .. q .. "]"
+    end
+    return "[" .. tag .. "=" .. name .. "]"
+  end
+  if kind == "Quality" then return "[quality=" .. v .. "]" end
+  return R.show(v, kind)
+end
+
 return R

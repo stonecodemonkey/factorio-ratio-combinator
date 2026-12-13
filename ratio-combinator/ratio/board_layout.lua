@@ -90,7 +90,8 @@ end
 -- where colour is heading, show, warn, alert or more. Alerts and warnings come first, then
 -- the show lines, each in program order. A board whose program doesn't compile shows its
 -- error instead of the rows of its last good run.
---   shows:  { { label, value or nil }, ... } (rec.shows)
+--   shows:  { { label, value or nil, template or nil }, ... } (rec.shows); a template line's
+--           label is its filled-in text (spec 15)
 --   alerts: { { "alert" or "warn", label }, ... } (rec.alerts)
 --   err:    the error text, or nil
 function M.lines(size, shows, alerts, err)
@@ -109,7 +110,7 @@ function M.lines(size, shows, alerts, err)
   end
   local all = {}
   for _, a in ipairs(alerts or {}) do all[#all + 1] = { a[2], nil, a[1] == "alert" and "alert" or "warn" } end
-  for _, s in ipairs(shows or {}) do all[#all + 1] = { s[1], s[2], s[2] and "show" or "heading" } end
+  for _, s in ipairs(shows or {}) do all[#all + 1] = { s[1], s[2], (s[2] or s[3]) and "show" or "heading" } end
   local keep = #all <= rows and #all or rows - 1
   for i = 1, keep do
     local label, value, colour = all[i][1], all[i][2], all[i][3]

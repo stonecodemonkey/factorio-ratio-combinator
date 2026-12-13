@@ -267,7 +267,7 @@ local function add_row(values, name, colour)
   local b = values.add({ type = "label", caption = "" })
   b.style.single_line = false
   b.style.maximal_width = SIDE - 110
-  return b
+  return b, a
 end
 
 local function heading(values, caption)
@@ -280,13 +280,13 @@ end
 -- shape. The key uses the source text, not the program: storage cannot hold functions.
 local function rows(ed, rec, prog)
   local parts = { prog and "ok" or "none", rec.source or "" }
-  for _, s in ipairs(rec.shows or {}) do parts[#parts + 1] = "s" .. s[1] end
+  for _, s in ipairs(rec.shows or {}) do parts[#parts + 1] = "s" .. (s[3] or s[1]) end
   for _, a in ipairs(rec.alerts or {}) do parts[#parts + 1] = "a" .. a[1] .. a[2] end
   local key = table.concat(parts, "\n|")
   if ed.rows_key == key and ed.values.valid then return ed.rows end
 
   ed.values.clear()
-  local r = { lets = {}, mems = {}, shows = {}, alerts = {} }
+  local r = { lets = {}, mems = {}, shows = {}, show_names = {}, alerts = {} }
   if prog then
     if #prog.lets > 0 then
       heading(ed.values, { "ratio-gui.lets" })
@@ -299,7 +299,7 @@ local function rows(ed, rec, prog)
   end
   if rec.shows and #rec.shows > 0 then
     heading(ed.values, { "ratio-gui.shows" })
-    for i, s in ipairs(rec.shows) do r.shows[i] = add_row(ed.values, s[1]) end
+    for i, s in ipairs(rec.shows) do r.shows[i], r.show_names[i] = add_row(ed.values, s[1]) end
   end
   if rec.alerts and #rec.alerts > 0 then
     heading(ed.values, { "ratio-gui.alerts" })
@@ -438,6 +438,8 @@ function M.refresh(player_index)
   end
   for i, s in ipairs(rec.shows or {}) do
     if r.shows[i] then set_caption(r.shows[i], s[2] or "") end
+    -- A template line's text changes with its values (spec 15).
+    if s[3] and r.show_names[i] then set_caption(r.show_names[i], s[1]) end
   end
   for i, a in ipairs(rec.alerts or {}) do
     if r.alerts[i] then set_caption(r.alerts[i], a[1]) end

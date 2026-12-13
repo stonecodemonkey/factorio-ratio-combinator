@@ -46,7 +46,7 @@ name += expression                -- add to a mem cell (any number of these)
 name -= expression
 out [red | green] #signal = value
 out [red | green] bundle
-show "label" [value]
+show "label" [value]               -- or a template: show "{} has {}" a, b
 alert "message"
 warn  "message"
 
@@ -219,6 +219,7 @@ out #P = if c[#iron-ore] < 10k then 80 else 50    -- always sent: 80 or 50
 ## 10. Messages: show, alert, warn
 
 - `show "label" value` adds a line to the editor's live values; the first four also float above the combinator. `show "label"` alone is a heading.
+- **Templates:** a label with `{}` holes takes several values, separated by commas, and shows the label with them filled in: `show "{}  {}" best, c[best]`. A signal value shows as its icon. `{1}`, `{2}` pick a value by position; `{{` and `}}` are literal braces. Every hole needs a value and every value a hole. A label without `{}` takes one value, as before. This is still only display text: Ratio has no text values.
 - `alert "text"` (red) and `warn "text"` (yellow) add a message and set the status to Warning. Give them a `when`.
 - Text in quotes is only a label. **Ratio has no text values**, string operations or formatting.
 
@@ -226,7 +227,7 @@ out #P = if c[#iron-ore] < 10k then 80 else 50    -- always sent: 80 or 50
 
 A Ratio billboard runs a normal program but has **no output wires**: `out` is an error. It draws alerts and warnings first, then every `show` line in order; a label-only `show` is an orange heading. Rich-text tags in labels become icons: `[item=iron-plate]`, `[fluid=water]`, `[virtual-signal=signal-A]`, `[item=iron-plate,quality=rare]`. Screens fit 5, 7 or 12 rows; extra lines collapse into "+N more". Name billboard files `*.billboard.ratio`.
 
-There are no loops, so a billboard lists items with one `show` line each; to show "the top N", use `argmax` on what is left, or `top(b, k)` with a `show` per rank.
+There are no loops, so a billboard lists items with one `show` line each. To show "the top N", find each rank with `argmax` on what is left and show it with a template, so the icon and the count share one row: `let a2 = argmax(items where sig != a1)`, then `show "2. {}  {}" a2, items[a2]`.
 
 ```ratio
 input c = red_in

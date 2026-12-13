@@ -426,7 +426,7 @@ There are only two implicit coercions:
 1. **Number → Bundle** when the other operand is a Bundle (broadcast).
 2. **Bool → Number** (1 or 0) when a Bool is emitted or used in arithmetic, matching the decider's "output 1" mode.
 
-Everything else is a type error at compile time. No value is ever a string. The quoted text in `show` and `alert` is a label, not a value.
+Everything else is a type error at compile time. No value is ever a string. The quoted text in `show` and `alert` is a label, not a value. A `show` label can be a template with `{}` holes for values (section 15); the text is put together only for display, so it is still not a value.
 
 ### 4.5 Types deliberately left out
 
@@ -594,7 +594,7 @@ mem_decl     = "mem"   IDENT "=" expr ;     (* initial value, must be constant *
 action       = update | out_stmt | show_stmt | alert_stmt ;
 update       = IDENT ( ":=" | "+=" | "-=" ) expr [ guard ] ;
 out_stmt     = "out" [ "red" | "green" ] ( SIGNAL "=" expr | expr ) [ guard ] ;
-show_stmt    = "show" STRING [ expr ] [ guard ] ;
+show_stmt    = "show" STRING [ expr { "," expr } ] [ guard ] ;   (* several values only with a template label, section 15 *)
 alert_stmt   = ( "alert" | "warn" ) STRING [ guard ] ;
 guard        = "when" expr ;
 
@@ -1634,6 +1634,7 @@ None. Possible later work: the per-run overhead of non-pure programs, and writin
 | Not planned | Loops, recursion, I/O, general entity writes, embedded Lua | Conflict with the core guarantees |
 | 1.2 | **In design:** the Ratio billboard, a sign that shows all of its own program's `show`, `alert` and `warn` lines in the world (section 14) | The user's request, Dec 9, 2026; the art test passed |
 | Tooling | **In design:** Ratio for VS Code, an extension with highlighting, the game's own error checks, hover help and the game's icons ([vscode-spec.md](vscode-spec.md)) | The user's request, Dec 9, 2026 |
+| 1.3 | **Built:** `show` templates: values inside the label, signals drawn as icons (section 15) | The user's request, Dec 13, 2026: a billboard's top 10 with icons |
 | Declined (Dec 1, 2026) | Making `alert` and `warn` raise game alerts | Would change what released scripts do. Game alerts come from programmable speakers on a wire; see the logistics stock alarms guide |
 
 ## 14. The Ratio billboard
@@ -1901,3 +1902,55 @@ API pages read for this draft (Factorio Lua API, version 2.1.25, read Nov 27, 20
 - [LuaRecipePrototype](https://lua-api.factorio.com/latest/classes/LuaRecipePrototype.html)
 - [Prototypes](https://lua-api.factorio.com/latest/prototypes.html)
 - [ArithmeticCombinatorPrototype](https://lua-api.factorio.com/latest/prototypes/ArithmeticCombinatorPrototype.html)
+
+## 15. Show templates
+
+Added Dec 13, 2026, at the user's request, for the next release. A billboard showing "the top 10 items" needs the item to change with the inputs, but a `show` label was fixed text and a signal value showed as its internal name. Each rank took two rows (name, then count), so a 12-row screen held 5 or 6.
+
+### 15.1 The rule
+
+A `show` label that contains `{}` or `{n}` (n a whole number) is a **template**. The values follow the label, separated by commas, and each fills a hole:
+
+```ratio
+input pad = red_in
+let a1 = argmax(pad where sig.kind == item)
+show "Empty slots {}" pad[#E]
+show "{}  {}" a1, pad[a1]
+show "{2} of {1}; {2} left" a1, pad[a1]
+show "Literal {{braces}} and {}" 5
+```
+
+- `{}` takes the values in order. `{1}`, `{2}`, ... pick a value by position and can repeat it. One label uses one style or the other, not both.
+- In a template, `{{` and `}}` are a literal brace; any other `{` or `}` is an error that says so.
+- **Every hole has a value and every value is used.** Too few or too many values, a `{n}` past the last value, or a value no hole uses are compile errors that point at the label or the value.
+- **A label with no `{}` or `{n}` is not a template** and is never changed: it keeps its value column, and braces in it stay as they are. A plain label still takes at most one value; a second value is an error that suggests a `{}`.
+- Each value is any expression and is type-checked as before. A guard (`when`) and `every` blocks work as for any `show`.
+
+### 15.2 How values are written
+
+| Value | In a template |
+| --- | --- |
+| Item, recipe, entity signal | Its icon: `[item=iron-plate]`, with `,quality=rare` above normal |
+| Fluid, virtual signal, space location | `[fluid=water]`, `[virtual-signal=signal-A]`, `[space-location=fulgora]` |
+| Asteroid chunk | `[img=asteroid-chunk/metallic-asteroid-chunk]` (no named tag exists) |
+| Quality signal or Quality value | `[quality=rare]` |
+| No signal (`none`) | `none` |
+| Number, Rate, Duration, Bool, Bundle | As a `show` value: `runtime.show` (`15/s`, `2.50`, `yes`, `3 signals`) |
+
+The tags are Factorio's rich-text tags (wiki "Rich text", read Dec 13, 2026): quality is accepted on item, entity, recipe, fluid and virtual-signal tags; Ratio adds it to item, recipe and entity, the kinds that have a quality.
+
+### 15.3 Where it shows
+
+A run's `show` entry is `{ text, nil, template }`: the filled-in text, no value, and the template source, which stays the same from run to run.
+
+- **Billboard:** the row is a `show` row (off-white) with the whole text on the left and no value column. It is cut with "…" like any label; a tag counts as about two characters.
+- **Editor live values:** the row's left column is the filled-in text; GUI labels draw rich text, so icons show. The rows are rebuilt only when the template list changes, not when a value does.
+- **Alt-mode text above a combinator:** template lines are drawn with `use_rich_text = true`, so icons show; plain lines keep `false`, as before.
+
+### 15.4 Compatibility
+
+No released script changes. Labels without `{}` or `{n}` compile and display exactly as before. A label written before 1.3 that contains `{}` or `{n}` now gets a compile error pointing at it (never a silently different display); the library, the examples, the docs and the user's scripts had none (checked Dec 13, 2026).
+
+### 15.5 Verification status
+
+Tests: `tests/test_compiler.lua` "show templates" (values, icons for every signal kind, the errors and their positions, `every` and `when`, billboard rows). Not yet checked in game: a billboard, the editor and alt-mode text drawing the icons.

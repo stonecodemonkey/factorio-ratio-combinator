@@ -1572,5 +1572,101 @@ test("billboard: the checker refuses out, and only on a board (spec 14.3)", func
   if not prog then error("spec 14.3 example: " .. compiler.format_error(err)) end
 end)
 
+test("show templates: values in the label, signals as icons (spec 15)", function()
+  local src = [[
+input c = red_in
+let best = argmax(c)
+show "{}  {}" best, c[best]
+show "Empty slots {}" c[#E]
+show "{2} of {1}, {2} again" best, c[best]
+show "{} at {}" #iron-plate@rare, rare
+show "Literal {{x}} and {}" 5
+show "Speed {}" 15/s
+show "Nothing {}" argmax({})
+show "[item=coal] plain label" c[#E]
+show "Plain {x} label" 3
+]]
+  local c = { [I("iron-plate", "rare")] = 1200, [I("coal")] = 7, [V("E")] = 40 }
+  local _, _, ctx = runner(src)(c)
+  eq(ctx.shows[1], { "[item=iron-plate,quality=rare]  1200", nil, "{}  {}" })
+  eq(ctx.shows[1][2], nil, "a template line has no value column")
+  eq(ctx.shows[2][1], "Empty slots 40")
+  eq(ctx.shows[3][1], "1200 of [item=iron-plate,quality=rare], 1200 again")
+  eq(ctx.shows[4][1], "[item=iron-plate,quality=rare] at [quality=rare]")
+  eq(ctx.shows[5][1], "Literal {x} and 5")
+  eq(ctx.shows[6][1], "Speed 15/s")
+  eq(ctx.shows[7][1], "Nothing none")
+  -- Labels without {} or {n} are never changed, and keep their value column.
+  eq(ctx.shows[8], { "[item=coal] plain label", "40" })
+  eq(ctx.shows[8][3], nil, "a plain label is not a template")
+  eq(ctx.shows[9], { "Plain {x} label", "3" })
+end)
+
+test("show templates: icon tags for each signal kind", function()
+  eq(runtime.tshow("item/iron-plate/normal", "Signal"), "[item=iron-plate]")
+  eq(runtime.tshow("item/iron-plate/legendary", "Signal"), "[item=iron-plate,quality=legendary]")
+  eq(runtime.tshow("fluid/water/normal", "Signal"), "[fluid=water]")
+  eq(runtime.tshow("virtual/signal-A/normal", "Signal"), "[virtual-signal=signal-A]")
+  eq(runtime.tshow("recipe/iron-gear-wheel/epic", "Signal"), "[recipe=iron-gear-wheel,quality=epic]")
+  eq(runtime.tshow("entity/assembling-machine-2/normal", "Signal"), "[entity=assembling-machine-2]")
+  eq(runtime.tshow("space-location/fulgora/normal", "Signal"), "[space-location=fulgora]")
+  eq(runtime.tshow("asteroid-chunk/metallic-asteroid-chunk/normal", "Signal"), "[img=asteroid-chunk/metallic-asteroid-chunk]")
+  eq(runtime.tshow("quality/rare/normal", "Signal"), "[quality=rare]")
+  eq(runtime.tshow("", "Signal"), "none")
+  eq(runtime.tshow("epic", "Quality"), "[quality=epic]")
+  eq(runtime.tshow(2.5, "Number"), "2.50")
+  eq(runtime.tshow(true, "Bool"), "yes")
+end)
+
+test("show templates: errors", function()
+  local function err(src, text, line, col)
+    local e = compile_error(src)
+    has(e.msg, text)
+    if line then eq(e.line, line, "line of: " .. e.msg) end
+    if col then eq(e.col, col, "col of: " .. e.msg) end
+  end
+  err('show "{} and {}" 1', "has 2 {}s but there is 1 value")
+  err('show "{}" 1, 2', "has 1 {} but there are 2 values", 1, 14)
+  err('show "Count {}"', "has 1 {} but no values", 1, 6)
+  err('show "{} {1}" 1, 2', "either {} or {1}")
+  err('show "{3}" 1, 2', "{3} has no value")
+  err('show "{0}" 1', "{0} has no value")
+  err('show "{2}" 1, 2', "value 1 is not used", 1, 12)
+  err('show "{} {x" 1', "write {{ for a brace")
+  err('show "{} x}" 1', "write }} for a brace")
+  err('show "Plain" 1, 2', "put a {} in the label for each", 1, 17)
+  err('show "{}" #nope', "unknown signal")
+  -- Each value is checked like any other expression.
+  err('show "{}" 15/s + 1', "")
+end)
+
+test("show templates: in every blocks, with when, and on a billboard", function()
+  local src = [[
+input c = red_in
+every 2t:
+    show "Sampled {}" c[#A]
+show "Low {}" c[#A] when c[#A] < 5
+]]
+  local run = runner(src)
+  local _, _, ctx = run({ [V("A")] = 3 }, nil, 0)
+  eq(ctx.shows[1][1], "Sampled 3")
+  eq(ctx.shows[2][1], "Low 3")
+  _, _, ctx = run({ [V("A")] = 9 }, nil, 1)
+  eq(ctx.shows[1][1], "Sampled 3", "held between samples")
+  eq(#ctx.shows, 1, "the guarded line is off")
+  local prog, e = compiler.compile('input c = red_in\nshow "{} {}" argmax(c), max(c)', mock, { board = true })
+  if not prog then error(compiler.format_error(e)) end
+end)
+
+test("show templates: a billboard row is a show row with no value column", function()
+  local layout = require("ratio/board_layout")
+  local lines = layout.lines("large", { { "[item=coal]  40", nil, "{}  {}" }, { "Heading" }, { "Label", "5" } }, {}, nil)
+  eq(lines[1][1], "[item=coal]  40")
+  eq(lines[1][2], nil)
+  eq(lines[1][3], "show")
+  eq(lines[2][3], "heading")
+  eq(lines[3][3], "show")
+end)
+
 print(string.format("%d passed, %d failed", passed, failed))
 return failed

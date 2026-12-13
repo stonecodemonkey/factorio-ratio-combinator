@@ -541,6 +541,23 @@ alert "No coal" when c[#coal] == 0
 
 The text in quotes is only a label. Ratio has no text values.
 
+### Values inside the label
+
+Put `{}` in a label for each value, and list the values after it, separated by commas. The line then shows the label with the values filled in, and a signal shows as its icon:
+
+```ratio
+input c = red_in
+let most = argmax(c)
+show "{} is the most: {}" most, c[most]
+show "Empty slots: {}" c[#E]
+show "{1} {2}, {1} again" most, c[most]
+```
+
+- `{1}`, `{2}` pick a value by its position and can use it twice. Use `{}` or numbers in one label, not both.
+- Every `{}` needs a value and every value needs a `{}`; the editor says which one is missing.
+- To show a real brace in such a label, write `{{` or `}}`.
+- A label without `{}` works as before: the label, then its one value.
+
 ### On a billboard
 
 A Ratio billboard runs a program like a combinator's and shows all of its messages on its screen: alerts in red and warnings in yellow first, then every `show` line in order. A `show` with only a label is drawn as an orange heading. Rich-text tags in a label are drawn as icons:
@@ -551,6 +568,18 @@ show "Iron smelting"
 show "[item=iron-plate] Iron plates" c[#iron-plate]
 show "[fluid=water] Water" c[#fluid:water]
 alert "No water" when c[#fluid:water] == 0
+```
+
+With values inside the label, a billboard can list items that change, one row each:
+
+```ratio
+input pad = red_in
+let items = pad where sig.kind == item
+let a1 = argmax(items)
+let a2 = argmax(items where sig != a1)
+show "Empty slots {}" pad[#E]
+show "1. {}  {}" a1, items[a1]
+show "2. {}  {}" a2, items[a2]
 ```
 
 A billboard has no output wires, so a program with `out` gets an error: "A billboard has no output wires. Remove the out line, or use a Ratio combinator to send signals." Everything else, including `mem`, `every` and the game data, works as it does on a combinator. The inputs `red_in`, `green_in` and `both_in` read the wires on the billboard's frame.
