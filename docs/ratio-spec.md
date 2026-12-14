@@ -1422,7 +1422,7 @@ Ratio trades general-purpose power for guaranteed safety and a factory-shaped vo
 | Size | 1×2 |
 | Inputs | One connector: red (`red_in`), green (`green_in`), summed (`both_in`) |
 | Outputs | One connector: red and green, written through the helpers |
-| Power | As the vanilla arithmetic combinator |
+| Power | None (a void energy source, since 1.3.2). The program runs in script and the outputs go through constant combinators, so it never depended on power; before 1.3.2 it drew 1 kW for nothing and showed the game's no-power icon while running (`/ratio-scene power`, Dec 14, 2026) |
 | Latency | Same as a vanilla combinator (measured) |
 | Display | Up to 4 `show` lines as alt-mode text; all values in the editor |
 | Status | Custom entity status (`LuaEntity.custom_status` ✓) plus an icon above the entity: running, warning, error, over budget |

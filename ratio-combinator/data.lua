@@ -40,6 +40,10 @@ host.next_upgrade = nil
 host.icons = tinted_icons(base_arith)
 host.icon = nil
 tint_sprites(host.sprites)
+-- No power. The program runs in script and the outputs go through constant
+-- combinators, so it never depended on power; an electric source only drew 1 kW
+-- and showed a false "no power" icon (/ratio-scene power, Dec 14, 2026).
+host.energy_source = { type = "void" }
 
 ------------------------------------------------------------------------
 -- Helpers: hidden constant combinators, one per output colour.

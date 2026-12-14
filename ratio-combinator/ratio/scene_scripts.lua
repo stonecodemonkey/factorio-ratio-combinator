@@ -419,4 +419,20 @@ show "Items short" count(short)
 show "Most short {}  {} of {}" worst, stock[worst], target[worst] when worst != none
 warn "No logistic network here" when not logistics.exists
 ]==],
+
+  -- /ratio-scene power: a tick counter on the red output, to see whether the program
+  -- and its outputs keep going with no power, low power and power cut.
+  power_counter = [==[
+mem n = 0
+n += 1
+out red #N = n
+show "Ticks counted" n
+]==],
+
+  -- The same counter on a billboard (boards have no outputs).
+  power_board = [==[
+mem n = 0
+n += 1
+show "Ticks counted" n
+]==],
 }

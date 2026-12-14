@@ -798,6 +798,127 @@ SCENES.mall = {
   end,
 }
 
+-- Ratio without power (a portal request: "make it work without power").
+-- Four islands 22 tiles apart, so no substation reaches the next one:
+--   powered  an energy interface and a substation
+--   no pole  nothing
+--   low      an interface giving about a tenth of what the island draws
+--   cut      powered, then its interface is removed 2 s after building
+-- Each has a Ratio combinator counting ticks onto #N (read by an off constant
+-- combinator on its red output), a vanilla arithmetic combinator counting #A in a loop
+-- fed 1 by a constant combinator, and a billboard counting ticks.
+-- /ratio-scene report (run it twice, a few seconds apart) lists what each one did.
+local POWER_CASES = {
+  { key = "powered", what = "powered", production = 1e9 },
+  { key = "nopole", what = "no pole" },
+  { key = "low", what = "low power (a tenth)", production = 30 },   -- J a tick; the island draws about 280
+  { key = "cut", what = "power cut 2 s after building", production = 1e9, cut = true },
+}
+
+SCENES.power = {
+  w = 90, h = 18, own_power = true,
+  title = "Ratio without power",
+  build = function(b)
+    local tech = b.force.technologies["ratio-combinator"]
+    if tech and not tech.researched then tech.researched = true end
+    storage.scene.power = {}
+    local cut
+    for i, case in ipairs(POWER_CASES) do
+      local cx = 11 + (i - 1) * 22
+      local row = { what = case.what }
+      if case.production then
+        local eei = place(b, "electric-energy-interface", cx - 3, 7)
+        pcall(function()
+          eei.electric_buffer_size = case.production >= 1e6 and 1e12 or case.production * 2
+          eei.power_production = case.production
+        end)
+        place(b, "substation", cx, 7)   -- reaches y -2 to 16: the board at 14.5 too
+        if case.cut then cut = eei end
+      end
+
+      -- Vanilla: A + 0 -> A, output looped to input on green, fed A = 1 on red: counts ticks.
+      local feed = place(b, "constant-combinator", cx - 4.5, 9.5)
+      local ok, err = pcall(function()
+        local section = feed.get_or_create_control_behavior().get_section(1) or feed.get_control_behavior().add_section()
+        section.set_slot(1, { value = { type = "virtual", name = "signal-A", quality = "normal", comparator = "=" }, min = 1 })
+      end)
+      if not ok then note(b, case.key .. ": feed: " .. tostring(err)) end
+      local arith = place(b, "arithmetic-combinator", cx - 2.5, 10)
+      ok, err = pcall(function()
+        arith.get_or_create_control_behavior().parameters = {
+          first_signal = virtual("A"), second_constant = 0, operation = "+", output_signal = virtual("A"),
+        }
+      end)
+      if not ok then note(b, case.key .. ": arithmetic: " .. tostring(err)) end
+      wire(b, feed, W.circuit_red, arith, W.combinator_input_red, case.key .. ": feed to arithmetic")
+      wire(b, arith, W.combinator_output_green, arith, W.combinator_input_green, case.key .. ": arithmetic loop")
+
+      local r = place(b, entity.HOST, cx + 0.5, 10)
+      entity.register(r, scripts.power_counter)
+      local reader = place(b, "constant-combinator", cx + 2.5, 9.5)
+      pcall(function() reader.get_or_create_control_behavior().enabled = false end)
+      wire(b, r, W.combinator_output_red, reader, W.circuit_red, case.key .. ": Ratio output to reader")
+
+      local board = place(b, "ratio-billboard-medium", cx + 0.5, 14.5)
+      entity.register(board, scripts.power_board)
+
+      row.ratio, row.arith, row.board = r, arith, board
+      storage.scene.power[i] = row
+    end
+    b.cut = cut
+    b.center = { 45, 9 }
+    return "Four cases left to right: powered, no pole, low power, cut after 2 s. " ..
+      "Wait 5 s, then /ratio-scene report; again a few seconds later."
+  end,
+}
+
+local function power_report(player)
+  local t = storage.scene
+  local lines = { "", "Ratio without power, tick " .. game.tick .. ":" }
+  local function counter(e, id, sig)
+    local v
+    pcall(function()
+      local net = e.get_circuit_network(id)
+      v = net and net.get_signal(virtual(sig)) or nil
+    end)
+    return v
+  end
+  local function status_name(e)
+    if not e.valid then return "gone" end
+    for k, v in pairs(defines.entity_status) do
+      if v == e.status then return k end
+    end
+    return tostring(e.status)
+  end
+  for _, row in ipairs(t.power) do
+    local prev = row.last or {}
+    local now = { tick = game.tick }
+    local rec = entity.get(row.ratio)
+    now.n = counter(row.ratio, W.combinator_output_red, "N")
+    now.a = counter(row.arith, W.combinator_output_green, "A")
+    local brec = entity.get(row.board)
+    local sc = brec and brec.screen
+    now.b = sc and sc.rows and sc.rows[1] and sc.rows[1].value_text
+    local function num(x) return x and tonumber((tostring(x):gsub("[^%d%-]", ""))) end
+    local function delta(k)
+      if prev.tick and num(now[k]) and num(prev[k]) then
+        return string.format(" (+%d in %d ticks)", num(now[k]) - num(prev[k]), now.tick - prev.tick)
+      end
+      return ""
+    end
+    lines[#lines + 1] = "  " .. row.what .. ":"
+    lines[#lines + 1] = string.format("    Ratio combinator: status %s, energy %.0f J, program %s, #N %s%s",
+      status_name(row.ratio), row.ratio.valid and row.ratio.energy or 0, rec and tostring(rec.status) or "?", tostring(now.n), delta("n"))
+    lines[#lines + 1] = string.format("    vanilla arithmetic: status %s, energy %.0f J, #A %s%s",
+      status_name(row.arith), row.arith.valid and row.arith.energy or 0, tostring(now.a), delta("a"))
+    lines[#lines + 1] = string.format("    billboard: status %s, screen %s, shows %s",
+      status_name(row.board), sc and (sc.visible and "visible" or "hidden") or "not drawn", tostring(now.b))
+    row.last = now
+  end
+  pcall(function() helpers.write_file("ratio-scene.txt", table.concat(lines, "\n") .. "\n", true) end)
+  player.print("[Ratio] Power report written to script-output/ratio-scene.txt.")
+end
+
 function M.shots(player)
   if crusher.exists() then return crusher.shots(player) end
   local t = storage.scene
@@ -918,8 +1039,8 @@ function M.build(player, name)
   -- b.trains are set to automatic by M.tick. It waits 2 s, so the combinators have sent
   -- their signals (a stop's priority, an enable condition) before a train
   -- picks its stop: it picks once, when it leaves.
-  if b.trains or b.check then
-    storage.scene.start = { tick = game.tick + 120, trains = b.trains or {}, check = b.check }
+  if b.trains or b.check or b.cut then
+    storage.scene.start = { tick = game.tick + 120, trains = b.trains or {}, check = b.check, cut = b.cut }
   end
   if b.center then
     storage.scene.center = { b.o.x + b.center[1], b.o.y + b.center[2] }
@@ -945,6 +1066,11 @@ function M.tick()
   if game.tick < s.tick then return end
   for _, train in ipairs(s.trains) do
     if train.valid then train.manual_mode = false end
+  end
+  -- b.cut: the power scene's "cut" island loses its energy interface.
+  if s.cut and s.cut.valid then
+    s.cut.destroy()
+    pcall(function() helpers.write_file("ratio-scene.txt", "Power cut at tick " .. game.tick .. ".\n", true) end)
   end
   -- b.check: log what a machine sees on its wires and the recipe it has.
   local e = s.check
@@ -973,6 +1099,7 @@ function M.tick()
 end
 
 function M.report(player)
+  if storage.scene and storage.scene.power then return power_report(player) end
   crusher.report(player)
 end
 

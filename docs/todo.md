@@ -6,6 +6,7 @@ Everything waiting to be done, in one place. Tick items off by deleting them onc
 
 Fixes already made in the code, waiting for the next release. When a release is prepared, add each to `changelog.txt`, check it in game, and clear this section. Small fixes are made right away and wait here, rather than getting a release of their own.
 
+- The Ratio combinator needs no power (void energy source). Its program never depended on power, but it drew 1 kW and showed the game's no-power icon while running. Billboards still need power for their screens. A portal request; checked with `/ratio-scene power` on Dec 14, 2026. Checked in game Dec 14, 2026: no power icon on the combinator in any of the four cases.
 
 ## Features
 

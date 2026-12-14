@@ -53,6 +53,8 @@ In an ordinary programming language, both would end up as 2. In Ratio, as in a c
 
 **The delay is exactly one tick, as in vanilla.** A change on the input wire shows on the output one tick later, the same as for an arithmetic or decider combinator. You can mix Ratio and vanilla combinators freely, and the timing still lines up.
 
+**It needs no power.** A Ratio combinator runs whether or not it's on a pole, so a brownout never stops your logic. A billboard needs power for its screen: without it the screen goes dark, but its program keeps running and the screen comes back with the power.
+
 ---
 
 ## 2. Writing a program
