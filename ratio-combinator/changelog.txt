@@ -1,4 +1,9 @@
 ---------------------------------------------------------------------------------------------------
+Version: 1.3.1
+Date: 2026-12-14
+  Bugfixes:
+    - Opening a combinator's editor no longer crashes the game after its program was changed by pasting settings, undo or a blueprint. The editor showed live values left over from the old program.
+---------------------------------------------------------------------------------------------------
 Version: 1.3.0
 Date: 2026-12-13
   Features:

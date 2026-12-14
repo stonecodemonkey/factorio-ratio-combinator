@@ -376,7 +376,7 @@ function M.run(rec, unit, budget, tick)
   local committed = c.prog.run(ctx)
   rec.last_ops = ctx.ops
   rec.last_run, rec.last_run_source = tick, rec.source
-  if ctx.watch and #ctx.watch > 0 then rec.watch = ctx.watch end
+  if ctx.watch and #ctx.watch > 0 then rec.watch, rec.watch_source = ctx.watch, rec.source end
   if not committed then
     rec.status = "over_budget" -- outputs and state hold (spec 2.8)
     return ctx.ops

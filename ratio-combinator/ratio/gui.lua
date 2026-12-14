@@ -428,7 +428,10 @@ function M.refresh(player_index)
   local prog = not rec.ghost and program.program(ed.unit) or nil
   local r = rows(ed, rec, prog)
   if prog then
-    local w = rec.watch or {}
+    -- Live values belong to the source they were made for: a paste, undo or
+    -- re-register changes the source without clearing them, and an old Boolean
+    -- shown as a new Number crashed the editor.
+    local w = (rec.watch_source == rec.source and rec.watch) or {}
     for i, d in ipairs(prog.lets) do
       if r.lets[i] then set_caption(r.lets[i], format_value(w[i], d.kind)) end
     end
