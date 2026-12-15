@@ -1,4 +1,13 @@
 ---------------------------------------------------------------------------------------------------
+Version: 1.3.2
+Date: 2026-12-15
+  Changes:
+    - The Ratio combinator needs no power. Its program always kept running without power, but it drew 1 kW and showed the game's no-power icon while it ran. Billboards still need power for their screens.
+  Optimizations:
+    - logistics.contents is much cheaper in large logistic networks. A program that reads named items, such as logistics.contents[#spoilage], asks for those items alone, and a program that uses the whole contents reads each network once a tick, shared with every combinator in it. On a Gleba base with 33,000 robots, Ratio's share of the tick fell from 9.1 ms to 2.2 ms.
+  Info:
+    - Scripts work unchanged and read the same values as before. A program that went over budget only because its logistic network was very large now runs.
+---------------------------------------------------------------------------------------------------
 Version: 1.3.1
 Date: 2026-12-14
   Bugfixes:
