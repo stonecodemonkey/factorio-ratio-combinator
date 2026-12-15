@@ -16,7 +16,7 @@ local ITEMS = set({
   "speed-module-3", "piercing-rounds-magazine", "explosive-rocket", "low-density-structure",
   "copper-cable", "speed-module-2", "processing-unit", "foundry", "yumako", "tungsten-carbide",
   "jellynut", "spoilage", "carbon", "ice", "metallic-asteroid-chunk", "carbonic-asteroid-chunk",
-  "oxide-asteroid-chunk", "ratio-combinator", "flying-robot-frame", "bioflux",
+  "oxide-asteroid-chunk", "ratio-combinator", "flying-robot-frame", "bioflux", "nutrients",
   "biter-egg", "productivity-module-2", "productivity-module-3",
   "uranium-fuel-cell", "solid-fuel", "repair-pack", "stone-wall",
   "electric-mining-drill", "holmium-ore", "quality-module-2",
