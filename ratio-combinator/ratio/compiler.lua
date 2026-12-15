@@ -27,6 +27,15 @@ local function wire_reads(info, colour)
   return keys
 end
 
+local function logistics_reads(info)
+  if info.logistics_full then return "full" end
+  local keys = {}
+  for k in pairs(info.logistics_keys) do keys[#keys + 1] = k end
+  if #keys == 0 then return nil end
+  table.sort(keys)
+  return keys
+end
+
 -- Ops a tick, statically: the checker's count plus the input reads, at 30
 -- signals for a wire read in full (spec 8.3).
 local function estimate(info)
@@ -107,6 +116,8 @@ function M.compile(source, resolver, opts)
     uses_random = result.info.uses_random,
     uses_silo = result.info.uses_silo,
     uses_logistics = result.info.uses_logistics,
+    -- How logistics.contents is read: "full", or the item keys the program names.
+    read_logistics = logistics_reads(result.info),
     uses_flow = result.info.uses_flow,
     uses_best_quality = result.info.uses_best_quality,
     uses_space = result.info.uses_space,

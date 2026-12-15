@@ -1002,6 +1002,36 @@ test("how each wire is read: not at all, by literal index, or in full", function
   has(compile_error("out #A = nope[#coal]").msg, "unknown name 'nope'")
 end)
 
+test("how logistics.contents is read: not at all, by named items, or in full", function()
+  local function reads(src)
+    local x = compile(src).read_logistics
+    if type(x) == "table" then return table.concat(x, ",") end
+    return tostring(x)
+  end
+  eq(reads("show \"r\" logistics.robots"), "nil")
+  eq(reads("show \"c\" logistics.contents[#coal]\nshow \"i\" logistics.contents[#iron-plate@rare]"),
+    I("coal") .. "," .. I("iron-plate", "rare"))
+  -- any other use reads the whole network
+  eq(reads("show \"c\" logistics.contents[#coal]\nshow \"n\" count(logistics.contents)"), "full")
+  eq(reads("let s = #coal\nshow \"c\" logistics.contents[s]"), "full")
+  eq(reads("let c = logistics.contents\nshow \"c\" c[#coal]"), "full")
+  eq(reads("every 1s:\n    let c = logistics.contents[#coal]\nshow \"c\" c"), I("coal"))
+end)
+
+test("logistics.contents: a named read gives the same values as a full one", function()
+  local stock = { [I("coal")] = 120, [I("iron-plate", "rare")] = 7, [I("stone")] = 3 }
+  local function value(src)
+    local run, env = runner(src)
+    env.logistics = { exists = true, contents = stock, robots = 0, idle_robots = 0 }
+    local r = run({})
+    return r
+  end
+  local named = value("out red #A = logistics.contents[#coal]\nout red #B = logistics.contents[#iron-plate@rare]")
+  local full = value("let c = logistics.contents\nout red #A = c[#coal]\nout red #B = c[#iron-plate@rare]")
+  eq(named, full)
+  eq(named, { [V("A")] = 120, [V("B")] = 7 })
+end)
+
 test("pure programs: their runs can be skipped when no input changed", function()
   local function pure(src) return compile(src).pure end
   eq(pure(""), true)

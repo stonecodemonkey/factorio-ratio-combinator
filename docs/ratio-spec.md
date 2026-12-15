@@ -227,6 +227,7 @@ The budget is deterministic because costs depend only on program text and input 
 
 - An output is compared with the last one, and only changed slots are written. When the set of signals changes, the helper's sections are rewritten.
 - A wire the program never reads is not read. A wire read only as `x[#literal]` is read one signal at a time.
+- `logistics.contents` read only as `logistics.contents[#literal]` asks the network for those items alone (`get_item_count`), and costs one op per item named. Any other use reads the whole network, at most once a tick per network, shared by every combinator in it (all programs run in one loop and none changes a network). Either way a run reads it once, however often the program uses it.
 - A program that reads its inputs only inside `every` blocks reads them only on the runs where a block fires.
 - A **pure** program skips its run when its input wires have not changed since its last run (`LuaEntity.get_signals_changed`, which may report a change that did not happen but never misses one). Pure means no temporal calls, `every`, `mem`, `random`, `tick` or `now`, and no live game reads (`silo`, `logistics`, `made`, `used`, `best_quality`, `here`, `platform`); prototype data is fixed and allowed. Its outputs, shows and alerts are a function of its inputs, so the skip gives the same result and keeps every build deterministic. A combinator with an open editor always runs, for its live values.
 

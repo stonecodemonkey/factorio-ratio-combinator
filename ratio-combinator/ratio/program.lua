@@ -191,7 +191,64 @@ local function network(rec, host)
   if net and net.valid then return net end
 end
 
-local function logistics_reader(rec, host)
+-- logistics.contents. A big network holds hundreds of item kinds, and reading
+-- them all is far dearer than its ops show (a Gleba base lost 9 ms a tick to it,
+-- Dec 15, 2026). So:
+-- - A program that only names items (logistics.contents[#spoilage]) asks for
+--   those counts alone, as a wire read only with literals is read signal by signal.
+-- - A full read happens at most once a tick for each network, and every
+--   combinator in that network shares it. All programs run in one on_tick loop
+--   and none of them changes a network, so each sees the same counts it would
+--   have read itself. Bundles are never changed in place, so sharing is safe.
+-- The cache lives outside storage: after a load it is simply read again.
+local full_cache = { tick = -1, nets = {} }
+local function full_contents(net)
+  local tick = game.tick
+  if full_cache.tick ~= tick then
+    full_cache.tick = tick
+    full_cache.nets = {}
+  end
+  local id = net.network_id
+  local hit = full_cache.nets[id]
+  if not hit then
+    local b, n = {}, 0
+    for _, c in ipairs(net.get_contents()) do
+      local k = key_of({ type = "item", name = c.name, quality = c.quality })
+      if not b[k] then n = n + 1 end
+      b[k] = (b[k] or 0) + c.count
+    end
+    hit = { b = b, n = n }
+    full_cache.nets[id] = hit
+  end
+  return hit.b, hit.n
+end
+
+-- Item specs for get_item_count, cached by key; nil for a key that is not an item.
+local ITEMQ = {}
+local function item_spec(key)
+  local s = ITEMQ[key]
+  if s == nil then
+    local t, name, q = runtime.parse(key)
+    s = (t == "item") and { name = name, quality = q } or false
+    ITEMQ[key] = s
+  end
+  return s or nil
+end
+
+local function named_contents(net, keys)
+  local b = {}
+  for i = 1, #keys do
+    local spec = item_spec(keys[i])
+    if spec then
+      local v = net.get_item_count(spec)
+      if v ~= 0 then b[keys[i]] = v end
+    end
+  end
+  return b, #keys
+end
+
+local function logistics_reader(rec, host, how)
+  local memo_tick, memo_b, memo_n
   return function(field)
     local net = network(rec, host)
     if field == "exists" then return net ~= nil end
@@ -199,12 +256,17 @@ local function logistics_reader(rec, host)
     if field == "robots" then return net.all_logistic_robots end
     if field == "idle_robots" then return net.available_logistic_robots end
     if field == "contents" then
-      local b = {}
-      for _, c in ipairs(net.get_contents()) do
-        local k = "item/" .. c.name .. "/" .. (c.quality or "normal")
-        b[k] = (b[k] or 0) + c.count
+      -- Read once per run, however often the program uses it.
+      local tick = game.tick
+      if memo_tick ~= tick then
+        if type(how) == "table" then
+          memo_b, memo_n = named_contents(net, how)
+        else
+          memo_b, memo_n = full_contents(net)
+        end
+        memo_tick = tick
       end
-      return b
+      return memo_b, memo_n
     end
   end
 end
@@ -331,7 +393,7 @@ function M.run(rec, unit, budget, tick)
         return rec.rng(1, n)
       end,
       silo = p.uses_silo and silo_reader(rec, host) or nil,
-      logistics = p.uses_logistics and logistics_reader(rec, host) or nil,
+      logistics = p.uses_logistics and logistics_reader(rec, host, p.read_logistics) or nil,
       flow = p.uses_flow and flow_reader(host) or nil,
       best_quality = p.uses_best_quality and best_quality_reader(rec, host) or nil,
       space = p.uses_space and space_reader(host) or nil,

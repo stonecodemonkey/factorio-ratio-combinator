@@ -875,12 +875,14 @@ end
 
 local LOGISTICS_DEFAULT = { exists = false, robots = 0, idle_robots = 0 }
 function R.logistics(ctx, field)
-  local v
-  if ctx.logistics then v = ctx.logistics(field) end
+  local v, n
+  if ctx.logistics then v, n = ctx.logistics(field) end
   if field == "contents" then
     v = v or {}
-    local n = 0
-    for _ in pairs(v) do n = n + 1 end
+    if not n then
+      n = 0
+      for _ in pairs(v) do n = n + 1 end
+    end
     ctx.ops = ctx.ops + n
     return v
   end

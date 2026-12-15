@@ -55,6 +55,7 @@ The user tests in fresh saves with no factory. Any in-game check that needs a se
 | `/ratio-probe space` | Creates a platform and a silo; reports hub requests, silo reads and travel direction | `ratio-probe-space.txt` |
 | `/ratio-probe trains [clear]` | Builds five test tracks (signal, no path, destination full, station, no schedule) and a Ratio combinator reading the `trains` built-in; records train states, events and the combinator's values for 30 s | `ratio-probe-trains.txt` |
 | `/ratio-probe scenarios [clear]` | Answers the open questions of the planned scenario guides on its own lab surface and on Aquilo: belt pulses, boiler and reactor fuelling, drill read modes, assembler recipe switching, stop priority, disabled stops, heating towers. Runs 75 s | `ratio-probe-scenarios.txt` |
+| `/ratio-probe logistics` | Read-only, safe in a real save: for each logistic network on this surface, compares the named read (`get_item_count`) with the full read (`get_contents`) and times both; lists the Ratio combinators that read `logistics.contents`, with a map link for each full read | `ratio-probe-logistics.txt` |
 | `/ratio-probe library` | Compiles every library script against the game's prototypes | `ratio-probe-library.txt` |
 | `/ratio-buildtest [clear]` | Builds a test factory for examples 6, 7 and 10 | read in game |
 | `/ratio-buildtest space`, then `travel`, `deliver`, `fill`, `report`, `goto fulgora` / `goto nauvis` | Builds a platform and a Fulgora station for examples 5 and 8 | `ratio-buildtest-space.txt` (appended) |

@@ -470,6 +470,9 @@ function M.check(ast, res, opts)
     -- How each wire is read (milestone 7): port_keys[port] = { key = true } for
     -- uses of the form port[#literal], port_full[port] for any other use.
     port_keys = {}, port_full = {}, port_outside_every = false,
+    -- How logistics.contents is read: logistics_keys = { key = true } for uses of
+    -- the form logistics.contents[#literal], logistics_full for any other use.
+    logistics_keys = {}, logistics_full = false,
   }
   local env = { info = info, res = res }
   -- Set while checking the Bundle of an index `x[#literal]`: the literal's key.
@@ -803,7 +806,8 @@ function M.check(ast, res, opts)
     if k == "index" then
       local ti = ex(n.i, scope)
       local a = n.a
-      local direct = n.i.k == "sig" and (a.k == "port" or (a.k == "name" and decls[a.name] and decls[a.name].k == "input"))
+      local direct = n.i.k == "sig" and (a.k == "port" or (a.k == "name" and decls[a.name] and decls[a.name].k == "input")
+        or (a.k == "prop" and a.name == "contents" and a.a.k == "name" and a.a.name == "logistics" and not decls.logistics))
       if direct then index_key = n.i.key end
       local ok, ta = pcall(ex, a, scope)
       index_key = nil
@@ -837,6 +841,9 @@ function M.check(ast, res, opts)
         n.record = n.a.name
         info.uses_silo = info.uses_silo or n.record == "silo"
         info.uses_logistics = info.uses_logistics or n.record == "logistics"
+        if n.record == "logistics" and n.name == "contents" then
+          if index_key then info.logistics_keys[index_key] = true else info.logistics_full = true end
+        end
         info.uses_space = info.uses_space or n.record == "platform"
         info.uses_trains = info.uses_trains or n.record == "trains"
         if n.record == "trains" then info.trains_all = true end
