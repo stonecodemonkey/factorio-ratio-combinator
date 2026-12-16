@@ -1637,6 +1637,7 @@ None. Possible later work: the per-run overhead of non-pure programs, and writin
 | Tooling | **In design:** Ratio for VS Code, an extension with highlighting, the game's own error checks, hover help and the game's icons ([vscode-spec.md](vscode-spec.md)) | The user's request, Dec 9, 2026 |
 | 1.3 | **Built:** `show` templates: values inside the label, signals drawn as icons (section 15) | The user's request, Dec 13, 2026: a billboard's top 10 with icons |
 | Declined (Dec 1, 2026) | Making `alert` and `warn` raise game alerts | Would change what released scripts do. Game alerts come from programmable speakers on a wire; see the logistics stock alarms guide |
+| In design (Dec 15, 2026) | A **Raise game alerts** checkbox, off by default, so released scripts don't change (section 16) | The user's request: a remote planet's alarms without a speaker per message |
 
 ## 14. The Ratio billboard
 
@@ -1955,3 +1956,77 @@ No released script changes. Labels without `{}` or `{n}` compile and display exa
 ### 15.5 Verification status
 
 Tests: `tests/test_compiler.lua` "show templates" (values, icons for every signal kind, the errors and their positions, `every` and `when`, billboard rows). Checked in game Dec 13, 2026 (the user's own game, a landing-pad top-10 board): the billboard and the editor's live values draw the icons; the alt-mode text above a combinator draws them too (a spoilage combinator, same day).
+
+## 16. Game alerts
+
+Proposed Dec 15, 2026, at the user's request; **in design, not built**. To be tried locally and rolled back if the user doesn't like it. A player who rarely visits a planet wants to hear when something there runs low. Today that takes one programmable speaker per message, each set up by hand (see the logistics stock alarms guide). Three ways were compared (Dec 15, 2026): a Ratio statement that drives a wired speaker's settings (a new power: a program would configure another building), a new `announce` statement (new syntax), and a checkbox on the combinator. The checkbox was chosen: it needs no new language, keeps Ratio's "a program reads and writes signals" basis, and puts the feature in the GUI, where player features belong.
+
+This reverses the decision in 13.7 (Dec 1, 2026) not to make `alert` and `warn` raise game alerts. That decision rested on changing what released scripts do. Here nothing changes unless a player turns the checkbox on, so released scripts and existing combinators behave exactly as before.
+
+### 16.1 The rule
+
+- The combinator's editor gets a checkbox, **Raise game alerts**, off by default.
+- While it is on, each of the program's `alert` and `warn` lines that is active also raises a **custom game alert** for every connected player on the combinator's force: an entry in the alert bar, a map marker, and whatever sound the game gives custom alerts.
+- The alert's message is the line's text. Its icon is `#signal-alert` for `alert` and **to be decided** for `warn` (the probe in 16.6 lists the candidates). Clicking it opens the map at the combinator.
+- An alert is raised when its line **becomes** active, not on every run, and removed when the line stops being active.
+- The setting changes nothing else: the status, the editor, the alt-mode text and the billboard screen show `alert` and `warn` lines as before, and the script is untouched.
+- The same checkbox appears in a Ratio billboard's editor, with the same meaning.
+
+What is **not** raised: compile errors, "over budget", the editor's own warnings (such as `rose` inside `every`), and `show` lines. Only the program's own `alert` and `warn` lines.
+
+### 16.2 Identity and spam control
+
+- An active line is identified by its level and its text (`alert` / `warn` plus the label). Two lines with the same level and text are one alert.
+- Each run's active lines are compared with the last run's. A line that appears is raised; a line that disappears is removed with `force.remove_alert{ entity = host, icon = ..., message = ... }`.
+- **Hold-off:** a line that clears and comes back within **10 s** of being removed is not raised again until those 10 s have passed (still shown in the editor at once). This stops a level hovering around a mark from sounding every few ticks. Scripts should still use hysteresis (`latch`, or the pattern in the stock alarms guide); the hold-off is a safety net, not the design.
+- If the probe shows custom alerts expire on their own while still wanted, an active alert is raised again on a fixed refresh period, **without** counting as a new alert for the hold-off. The period comes from the probe.
+- Turning the checkbox off, a compile error, applying a new program, and removing the combinator all remove every alert it raised.
+
+### 16.3 Settings travel with the combinator
+
+The setting is part of the combinator's configuration, like its program:
+
+| Path | Carries the setting |
+| --- | --- |
+| Blueprint, including ghosts | Yes: a second tag, `ratio_game_alerts`, beside `ratio_source` |
+| Copy and paste settings (Shift+right/left click) | Yes |
+| Undo and redo of removal | Yes, with the program (`undo.lua`) |
+| Cloning, mirroring, ghost editing | As the program does today |
+
+A blueprint without the tag (every blueprint made before this) builds with the checkbox off.
+
+### 16.4 Storage and cost
+
+- `storage.combinators[unit].game_alerts = true` when on; absent when off, so existing saves need no migration.
+- `rec.raised = { [key] = { raised = tick, cleared = tick? } }` tracks what this combinator has raised; `key` is level plus text.
+- Cost: nothing for a combinator with the checkbox off. With it on, a comparison of this run's alert list with the last run's, only when that list changed (lists are tiny: one entry per active line). An API call only when an alert appears or disappears.
+- A run skipped because nothing changed (the pure-program skip in `program.lua`) keeps its alerts, so it raises and removes nothing.
+
+### 16.5 Things to check in the game
+
+The API (2.1.27, read Dec 15, 2026) gives `LuaForce.add_custom_alert(entity, icon, message, show_on_map)` ("adds a custom alert to every connected player on this force"), `LuaForce.remove_alert(filter)` with an `AlertFilter` of `entity, prototype, position, type, surface, icon, message`, `LuaPlayer.mute_alert(defines.alert_type.custom)`, and `play_sound`, which with no position plays "globally on the player's controller's surface". It does not document:
+
+1. Whether a custom alert raised on one surface shows to a player on another planet or a platform. **This decides whether the feature is worth building**: the user's case is a Nauvis alarm heard elsewhere.
+2. How long a custom alert lasts, and whether it must be raised again to stay.
+3. Whether a custom alert plays a sound, and whether it does when the player is on another surface.
+4. Whether rich-text tags such as `[item=iron-ore]` draw as icons in the message.
+5. Whether `remove_alert` with `entity`, `icon` and `message` removes exactly one alert.
+6. Whether a disconnected player who joins later gets alerts raised before (the docs say "every connected player").
+
+### 16.6 Plan
+
+1. **Probe (`/ratio-probe gamealerts`, dev only).** Raises custom alerts from a combinator on Nauvis with different icons (`#signal-alert`, `#signal-info` and a few candidates for `warn`) and a message with a rich-text item tag; then moves the player to a test platform, waits, removes one alert, and logs `get_alerts` for every surface over 2 minutes. The user reports what they saw and heard on Nauvis and on the platform. Answers 16.5. **Stop here if alerts don't reach another planet**, and reconsider.
+2. **Runtime.** In `program.lua`, after a committed run, diff `ctx.alerts` against `rec.raised` when `rec.game_alerts` is on; raise, remove and hold off as in 16.2. Clear-all on checkbox off, apply, compile error and removal (`control.lua` lifecycle). Refresh only if step 1 shows it's needed.
+3. **GUI.** The checkbox in the editor's toolbar for combinators and billboards, with a tooltip saying what it raises. Locale strings.
+4. **Settings travel.** Blueprint tag, ghost tag, paste settings, undo (16.3).
+5. **Tests.** `tests/`: the diff (raise once, remove on clear, hold-off, two lines with the same text, `every`-held alerts), with a mock force recording the calls.
+6. **In-game check.** A scene (`/ratio-scene gamealerts`): a combinator with the checkbox on and a script whose `alert` turns on and off on a timer, plus one that flickers to show the hold-off; a blueprint and a paste target to check the setting travels.
+7. **Docs.** Manual (a short section under messages), the billboards guide, the logistics stock alarms guide (an option instead of speakers), the AI reference's rules (a script should mention the checkbox when it uses `alert` for a remote alarm), the README's feature list, the changelog.
+8. **Rollback.** Until a release, the work stays on a branch, `game-alerts`; if the user doesn't like it, the branch is dropped and only this section stays, marked declined.
+
+### 16.7 Open decisions
+
+- The icon for `warn` (`#signal-info`, or a yellow alternative found by the probe).
+- Whether `warn` lines raise alerts at all, or only `alert` lines. Proposed: both, since the checkbox is opt-in and the script author chose the level.
+- The hold-off time, 10 s proposed.
+- Whether to add a "play a sound" option if custom alerts are silent. Proposed: not in the first version.

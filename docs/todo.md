@@ -9,6 +9,21 @@ Fixes already made in the code, waiting for the next release. When a release is 
 ## Features
 
 
-- **The Ratio billboard (1.2), branch `billboard`:** designed in spec section 14 (Dec 9, 2026); art from `tools/billboard_art.py`. B0 done (probe run Dec 9, 2026; spec 14.9). B1 done (checked in game Dec 9, 2026; spec 14.9). B2 and B3 done (checked in game Dec 9, 2026). B4: cost measured and accepted (spec 14.6); README section, manual section 10, 1.2.0 changelog and version written; `tools/package.py` builds the zip. The user's screenshots are in the README and the new billboard tutorial (`docs/billboards.md`, its examples compiled as board programs). Merged into `main` and pushed Dec 9, 2026, with 1.2.0 in the changelog but not yet on the mod portal. The release zip was tested in game Dec 9, 2026. Left: the user uploads it to the mod portal and updates the page from `docs/portal.md`; then tag `v1.2.0` and push the tag. The script's art is the release art (user's decision, Dec 9, 2026).
+- **Game alerts (first, from Dec 16, 2026):** a **Raise game alerts** checkbox, off by default, makes the program's `alert` and `warn` lines raise game alerts. Spec section 16, with the plan in 16.6; start with the probe (do alerts reach another planet?). Work on branch `game-alerts`; roll back if the user doesn't like it.
+
+## Guides
+
+- **Belt balancing with Ratio (after game alerts; agreed Dec 15, 2026).** Balancers get complex because fixed 1:1 splitters reach evenness only by mixing again and again. A Ratio combinator can steer a splitter's input priority, output priority and filter through its circuit conditions (API 2.1.27), so a plain splitter row plus a script can do the evening out. Ratio steers items; it can't move them, so designs that need more connections than a plain row stay vanilla.
+
+  | Guide | What it replaces | The Ratio build | Include |
+  | --- | --- | --- | --- |
+  | Even split, 1 → N | A 1 → N balancer | A plain row of N-1 splitters; Ratio steers each one's output priority from the flow measured on each output belt | Yes |
+  | Weighted split | Splitter chains (powers of two only) or feedback loops that fail when a belt backs up | The even-split build and script with different target shares, such as 2:1 or 70/30; forum requests since 2013, a niche | Yes, in the even-split guide |
+  | Even drain, N → 1 | An input-balanced N → 1 balancer | The same plain row; Ratio steers input priority so every source is drained evenly, such as mining fields | Yes; may share the even-split guide |
+  | Even train unloading | TU balancers behind an unloading station | No balancer: Ratio enables the inserters at the fullest wagons, so all wagons empty together | Yes |
+  | N → M, throughput unlimited | Full TU balancers | Still needs a splitter network that connects every input to every output; Ratio could make it shallower, not simple | No |
+  | Lane balancing | Lane balancers | Splitters don't move items between lanes; lane balancers work by sideloading | No |
+
+  Before writing: read the `SplitterPriority` page of the API docs for the exact conditions; then a test scene (`/ratio-scene balance`) with a steered 1 → 4 row beside a vanilla 1 → 4 balancer, both fed the same partial belt, reporting each output's share over a few minutes, plus one weighted case and one blocked output. Write the guides from the scene only if the steered row matches the balancer.
 
 Ideas waiting for evidence are in the roadmap, spec section 13.7.
