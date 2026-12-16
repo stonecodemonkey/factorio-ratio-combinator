@@ -42,6 +42,7 @@ For the language itself, see the [manual](../manual.md). For general-purpose scr
 
 | Scenario | What it does |
 | --- | --- |
+| [Remote alarms](remote-alarms.md) | Uses game alerts to reach you on any planet: an alert when a biochamber runs out of eggs, and a Nauvis billboard that lists nine raw materials and names any that run low. |
 | [Logistics stock alarms](logistics-stock-alarms.md) | Watches chosen items in the logistic network and sounds a game alert through programmable speakers when one runs low or high, with hysteresis so a hovering level doesn't keep re-alarming. |
 
 ## Space platforms

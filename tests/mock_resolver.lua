@@ -18,7 +18,7 @@ local ITEMS = set({
   "jellynut", "spoilage", "carbon", "ice", "metallic-asteroid-chunk", "carbonic-asteroid-chunk",
   "oxide-asteroid-chunk", "ratio-combinator", "flying-robot-frame", "bioflux", "nutrients",
   "biter-egg", "productivity-module-2", "productivity-module-3",
-  "uranium-fuel-cell", "solid-fuel", "repair-pack", "stone-wall",
+  "uranium-fuel-cell", "solid-fuel", "repair-pack", "stone-wall", "pentapod-egg", "uranium-235",
   "electric-mining-drill", "holmium-ore", "quality-module-2",
 })
 local FLUIDS = set({ "water", "crude-oil", "heavy-oil", "light-oil", "petroleum-gas", "thruster-fuel", "thruster-oxidizer", "steam" })
