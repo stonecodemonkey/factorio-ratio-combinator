@@ -12,6 +12,7 @@ local board = require("ratio/board")
 local trains = require("ratio/trains")
 local undo = require("ratio/undo")
 local game_alerts = require("ratio/game_alerts")
+local wagon_reader = require("ratio/wagon_reader")
 -- Development tools: the test commands and their tick hooks. A release zip
 -- replaces ratio/devtools.lua with a stub that returns an empty table
 -- (tools/package.py), so the hooks are missing and devtools becomes nil.
@@ -27,6 +28,7 @@ local safe_call = pcall or function(f, ...) return true, f(...) end
 script.on_init(function()
   entity.init_storage()
   gui.init_storage()
+  wagon_reader.init_storage()
 end)
 
 -- A save that had researched the Ratio technology before the billboards existed gets their
@@ -48,6 +50,7 @@ script.on_configuration_changed(function()
   entity.init_storage()
   unlock_new_recipes()
   gui.init_storage()
+  wagon_reader.init_storage()
   display.reset_viewers()
   for unit, rec in pairs(storage.combinators) do
     if entity.ensure(rec) then
@@ -64,6 +67,10 @@ end)
 ------------------------------------------------------------------------
 local function on_built(e)
   local ent = e.entity
+  if wagon_reader.is_reader(ent) then
+    wagon_reader.on_built(e)
+    return
+  end
   if not (ent and ent.valid and entity.is_ratio(ent.name)) then return end
   local source = e.tags and e.tags[blueprint.TAG]
   local rec = entity.register(ent, source)
@@ -90,6 +97,8 @@ script.on_event(defines.events.on_entity_cloned, function(e)
     if srec and srec.game_alerts then game_alerts.set(rec, dst.unit_number, true) end
   elseif entity.is_helper(dst.name) then
     dst.destroy() -- the cloned host gets fresh helpers of its own
+  elseif dst.name == wagon_reader.NAME then
+    wagon_reader.register(dst)
   end
 end)
 
@@ -119,6 +128,7 @@ end)
 script.on_event(defines.events.on_object_destroyed, function(e)
   if e.type == defines.target_type.entity then
     remove(e.useful_id)
+    wagon_reader.forget(e.useful_id)
   end
 end)
 
@@ -178,6 +188,7 @@ script.on_nth_tick(60, function(e)
     if not entity.ensure(rec) then remove(unit) end
   end
   if storage.game_alert_hosts then safe_call(game_alerts.refresh, e.tick) end
+  safe_call(wagon_reader.update)
 end)
 
 -- Status, icons, alt-mode text and open editors (spec 3.3 on_nth_tick(10)).
@@ -192,6 +203,10 @@ end)
 -- GUI, blueprints and paste
 ------------------------------------------------------------------------
 script.on_event(defines.events.on_gui_opened, function(e)
+  if e.entity and e.entity.valid and e.entity.name == wagon_reader.NAME then
+    wagon_reader.on_opened(game.get_player(e.player_index), e.entity)
+    return
+  end
   local rec = entity.get(e.entity)
   if rec then
     gui.open(game.get_player(e.player_index), rec)
@@ -202,8 +217,14 @@ script.on_event(defines.events.on_gui_opened, function(e)
   end
 end)
 
-script.on_event(defines.events.on_gui_closed, gui.on_closed)
-script.on_event(defines.events.on_gui_click, gui.on_click)
+script.on_event(defines.events.on_gui_closed, function(e)
+  if wagon_reader.on_closed(e) then return end
+  gui.on_closed(e)
+end)
+script.on_event(defines.events.on_gui_click, function(e)
+  if wagon_reader.on_click(e) then return end
+  gui.on_click(e)
+end)
 script.on_event(defines.events.on_gui_elem_changed, gui.on_elem_changed)
 script.on_event(defines.events.on_gui_selection_state_changed, gui.on_selection_changed)
 script.on_event(defines.events.on_gui_checked_state_changed, gui.on_checked)

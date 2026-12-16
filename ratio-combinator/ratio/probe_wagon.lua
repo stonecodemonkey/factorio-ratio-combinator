@@ -11,7 +11,13 @@
 --      without the bar, fluid contents and capacity, its place in the train,
 --      the train's state and speed;
 --   4. the cost of the search, the stand-still check and the contents read.
+--   5. wagon reader plates (spec 18.2), placed by script with raise_built:
+--      one under each wagon, one in the gap behind the locomotive, one under
+--      the locomotive, one 3 tiles off the track and one 1 tile off its centre
+--      line (the last two should be refused and spilled); what each reads.
 -- Writes script-output/ratio-probe-wagon.txt. TEST SAVES ONLY.
+local wagon_reader = require("ratio/wagon_reader")
+
 local M = {}
 
 local D = defines.direction
@@ -186,6 +192,36 @@ local function measure(t)
   t.sink = sink and true
 end
 
+local function plates(t)
+  add(t, "=== Wagon reader plates ===")
+  local y = t.wagons[1].position.y
+  local function at(d) return t.east and (t.stop.position.x + d) or (t.stop.position.x - d) end
+  local spots = {}
+  for i, w in ipairs(t.wagons) do spots[#spots + 1] = { "under wagon " .. string.char(64 + i), w.position.x, y } end
+  spots[#spots + 1] = { "gap behind the locomotive (-7)", at(-7), y }
+  spots[#spots + 1] = { "under the locomotive (-3)", at(-3), y }
+  spots[#spots + 1] = { "3 tiles off the track, beside wagon B", t.wagons[2].position.x, y + 3 }
+  spots[#spots + 1] = { "1 tile off the centre line, under wagon B", t.wagons[2].position.x, y + 1 }
+  for _, s in ipairs(spots) do
+    local ok, e = pcall(function()
+      return t.surface.create_entity({ name = wagon_reader.NAME, position = { s[2], s[3] }, force = t.force, raise_built = true })
+    end)
+    if not ok then
+      add(t, s[1] .. ": create_entity failed: " .. tostring(e))
+    elseif not (e and e.valid) then
+      add(t, s[1] .. ": refused (taken back up)")
+    else
+      t.ents[#t.ents + 1] = e
+      local registered = storage.wagon_readers and storage.wagon_readers[e.unit_number] ~= nil
+      local w = wagon_reader.wagon_over(e)
+      add(t, string.format("%s: placed at %.1f,%.1f, registered %s, reads %s", s[1], e.position.x, e.position.y,
+        tostring(registered), w and (t.label[w.unit_number] or w.name) or "nothing"))
+    end
+  end
+  local spilled = t.surface.count_entities_filtered({ name = "item-on-ground", area = t.area })
+  add(t, "items on the ground in the probe area (refused plates spill here): " .. spilled)
+end
+
 local function finish(t)
   local text = table.concat(t.lines, "\n")
   local ok = pcall(function()
@@ -301,6 +337,8 @@ local function tick_body(t)
     end
     add(t, "wagon D refilled with " .. n .. " kinds")
     measure(t)
+    local ok, err = pcall(plates, t)
+    if not ok then add(t, "plates: ERROR " .. tostring(err)) end
     finish(t)
     return
   end

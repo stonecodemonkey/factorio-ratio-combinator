@@ -68,6 +68,8 @@ The user tests in fresh saves with no factory. Any in-game check that needs a se
 | `/ratio-loadtest run` | Performance suite with 100 to 2,000 combinators | `ratio-loadtest.txt` |
 | `/ratio-kit`, `/ratio-load <example>`, `/ratio-info`, `/ratio-set-source` | Test helpers | — |
 
+Every `/ratio-probe` and `/ratio-scene` option that builds something first calls `ensure_kit` in `ratio/devtools.lua`: the test kit once per player per save (legendary mech armor and equipment, robots, Ratio buildings, vanilla combinators, planners, belts, inserters, chests, power, rails and trains), then daylight, peace with the enemy and the map charted around the player. Read-only and `clear`/`report` options skip it. A new test command must call it too.
+
 The test commands change the player's force: they unlock recipes, space platforms and Fulgora. Use them only in test saves. They can also trigger Space Age trigger technologies.
 
 ## Releasing

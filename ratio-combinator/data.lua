@@ -254,3 +254,84 @@ data:extend({ {
   filename = "__base__/sound/programmable-speaker/alarm-2.ogg",
   category = "alert",
 } })
+
+------------------------------------------------------------------------
+-- The wagon reader (spec section 18.2): a small round sensor cap that lies
+-- between the rails of a straight track, under where a wagon stops, wired to a Ratio combinator
+-- whose `wagon` built-in reads the wagon standing over it. A constant
+-- combinator for its wire connectors, with no sprites of its own: the cap
+-- is its integration patch, drawn on the floor-mechanics layer, above the
+-- rails and under trains. Its own collision layer keeps it off other plates
+-- and nothing else; ratio/wagon_reader.lua refuses it off a straight rail.
+-- Its collision box is 2 x 2 so it snaps to a tile corner, where an
+-- orthogonal track's centre line runs; its selection box is only the cap.
+-- It sends no signals (its sections stay empty) and its window is replaced.
+-- Art: tools/wagon_reader_art.py.
+------------------------------------------------------------------------
+local WR = "__ratio-combinator__/graphics/wagon-reader/"
+local WR_CONNECTION = {
+  wire = { red = { 0.12, -0.3 }, green = { 0.28, -0.22 } },
+  shadow = { red = { 0.3, -0.12 }, green = { 0.46, -0.04 } },
+}
+local reader = table.deepcopy(base_const)
+reader.name = "ratio-wagon-reader"
+reader.icon = WR .. "wagon-reader-icon.png"
+reader.icon_size = 64
+reader.icons = nil
+reader.flags = { "placeable-neutral", "player-creation", "not-rotatable" }
+reader.minable = { mining_time = 0.2, result = "ratio-wagon-reader" }
+reader.collision_box = { { -0.9, -0.9 }, { 0.9, 0.9 } }
+reader.selection_box = { { -0.45, -0.45 }, { 0.45, 0.45 } }
+reader.collision_mask = { layers = { ratio_wagon_reader = true } }
+reader.selection_priority = 55       -- above the rail it lies on
+reader.fast_replaceable_group = nil
+reader.next_upgrade = nil
+reader.allow_copy_paste = false
+reader.sprites = util.empty_sprite()
+reader.activity_led_sprites = util.empty_sprite()
+reader.activity_led_light = nil
+reader.integration_patch = {
+  filename = WR .. "wagon-reader.png", width = 128, height = 128, scale = 0.5, priority = "high",
+}
+reader.integration_patch_render_layer = "floor-mechanics"
+reader.circuit_wire_connection_points = { WR_CONNECTION, WR_CONNECTION, WR_CONNECTION, WR_CONNECTION }
+reader.circuit_wire_max_distance = 9
+reader.water_reflection = nil
+reader.map_color = { 0.77, 0.59, 0.16 }
+
+local reader_item = {
+  type = "item",
+  name = "ratio-wagon-reader",
+  icon = WR .. "wagon-reader-icon.png",
+  icon_size = 64,
+  subgroup = item.subgroup,
+  order = item.order .. "-c[wagon-reader]",
+  place_result = "ratio-wagon-reader",
+  stack_size = 50,
+  weight = 20000,
+}
+
+data:extend({
+  { type = "collision-layer", name = "ratio_wagon_reader" },
+  reader,
+  reader_item,
+  {
+    type = "recipe",
+    name = "ratio-wagon-reader",
+    enabled = false,
+    energy_required = 1,
+    ingredients = {
+      { type = "item", name = "steel-plate", amount = 5 },
+      { type = "item", name = "advanced-circuit", amount = 2 },
+    },
+    results = { { type = "item", name = "ratio-wagon-reader", amount = 1 } },
+  },
+  {
+    type = "sprite",
+    name = "ratio-wagon-reader-on",
+    filename = WR .. "wagon-reader-on.png",
+    size = 64,
+    flags = { "icon" },
+  },
+})
+table.insert(data.raw.technology["ratio-combinator"].effects, { type = "unlock-recipe", recipe = "ratio-wagon-reader" })

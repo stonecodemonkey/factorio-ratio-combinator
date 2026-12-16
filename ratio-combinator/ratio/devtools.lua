@@ -103,6 +103,18 @@ end
 -- The kit for /ratio-probe board b1; give_kit is defined further down.
 local give_kit
 local function give_kit_for_probe(player) return give_kit(player) end
+-- Every test that builds something kits the player first (once per save) and
+-- makes the surface daylit and peaceful; defined further down.
+local ensure_kit
+-- Probe and scene options that only read, report or remove: no kit for them.
+-- Plain /ratio-probe, logistics, export and library are also safe in a real save.
+local NO_KIT = { [""] = true, logistics = true, export = true, library = true, clear = true, shots = true, report = true }
+local function wants_kit(param)
+  param = param or ""
+  if NO_KIT[param] then return false end
+  local last = param:match("(%S+)$")
+  return not (last == "clear" or last == "report")
+end
 
 commands.add_command("ratio-selftest", "Builds a test rig to your right and measures latency, overflow and more. Add 'keep' to leave the rig.", function(cmd)
   local player = cmd.player_index and game.get_player(cmd.player_index)
@@ -113,6 +125,7 @@ end)
 commands.add_command("ratio-probe", "Writes the game data Ratio reads (quality rolls, machines, recipes, statistics) to script-output/ratio-probe.txt. Stand in a logistic network for the full report. /ratio-probe space builds a platform and a silo and tests the hub, the silo and platform travel (script-output/ratio-probe-space.txt). /ratio-probe logistics checks and times logistics.contents reads on this surface, read-only (script-output/ratio-probe-logistics.txt). /ratio-probe library compiles every library script against the game's prototypes (script-output/ratio-probe-library.txt). /ratio-probe trains builds test tracks and records train states and events (script-output/ratio-probe-trains.txt); /ratio-probe trains clear removes them. /ratio-probe scenarios answers the open questions of the planned scenario guides on its own surfaces (script-output/ratio-probe-scenarios.txt); /ratio-probe scenarios clear removes it. /ratio-probe board builds Ratio billboards and checks their prototypes, wires, editor and blueprints (script-output/ratio-probe-board.txt); /ratio-probe board clear removes them; /ratio-probe board b1 researches Ratio, gives the kit and builds the B1 check scene (TEST SAVES); /ratio-probe board report lists every board the mod knows. /ratio-probe gamealerts raises custom alerts on Nauvis and moves you to a platform and Fulgora to see whether they follow, one step per /ratio-probe gamealerts next (script-output/ratio-probe-gamealerts.txt; TEST SAVES); /ratio-probe gamealerts clear removes it. /ratio-probe spoil puts pentapod eggs set to spoil in 10 s into three chests and logs how they hatch and merge (script-output/ratio-probe-spoil.txt; TEST SAVES); /ratio-probe spoil clear removes the chests. /ratio-probe eggburn moves you to Gleba if needed (TEST SAVES), builds three chest-inserter-heating tower lanes and logs which eggs the inserters take and when the towers stop (script-output/ratio-probe-eggburn.txt; TEST SAVES); /ratio-probe eggburn clear removes it. /ratio-probe splitter builds twelve splitters with script-fed belts and logs where items go under each circuit setting (script-output/ratio-probe-splitter.txt; TEST SAVES); /ratio-probe splitter clear removes them. /ratio-probe wagon builds a station and a train of four wagons and logs where wagons stop, what a search at each point of the track finds, and each wagon's reads and their cost (script-output/ratio-probe-wagon.txt; TEST SAVES); /ratio-probe wagon clear removes it. /ratio-probe export writes the prototype data the VS Code extension needs (script-output/ratio-vscode-data.json).", function(cmd)
   local player = cmd.player_index and game.get_player(cmd.player_index)
   if not player then return end
+  if wants_kit(cmd.parameter) then ensure_kit(player) end
   if cmd.parameter == "space" then
     local ok, err = safe_call(probe_space.start, player)
     if not ok then player.print("[Ratio] Space probe failed: " .. tostring(err)) end
@@ -246,8 +259,34 @@ local KIT_ITEMS = {
   { "ratio-billboard-medium", 5 },
   { "ratio-billboard-large", 5 },
   { "ratio-billboard-xl", 5 },
+  { "ratio-wagon-reader", 10 },
   { "constant-combinator", 5 },
+  { "arithmetic-combinator", 10 },
+  { "decider-combinator", 10 },
+  { "selector-combinator", 10 },
   { "blueprint", 1 },
+  { "deconstruction-planner", 1 },
+  { "upgrade-planner", 1 },
+  { "radar", 5, KIT_QUALITY },
+  -- Building supplies, so a test can be extended without fetching anything.
+  { "substation", 20 },
+  { "medium-electric-pole", 50 },
+  { "turbo-transport-belt", 200 },
+  { "turbo-underground-belt", 20 },
+  { "turbo-splitter", 20 },
+  { "fast-inserter", 50 },
+  { "bulk-inserter", 20 },
+  { "steel-chest", 20 },
+  { "pipe", 50 },
+  { "landfill", 200 },
+  { "rail", 200 },
+  { "rail-signal", 20 },
+  { "rail-chain-signal", 20 },
+  { "train-stop", 5 },
+  { "locomotive", 2 },
+  { "cargo-wagon", 4 },
+  { "fluid-wagon", 2 },
+  { "nuclear-fuel", 5 },
 }
 
 commands.add_command("ratio-loadtest", "Performance test (milestone 7): /ratio-loadtest run measures 100, 500 and 2000 combinators and each program kind; /ratio-loadtest <count> [mixed|idle|small|medium|temporal|heavy|every|pass] measures one grid; /ratio-loadtest clear removes it. Results: script-output/ratio-loadtest.txt.", function(cmd)
@@ -301,9 +340,31 @@ function give_kit(player)
   force.worker_robots_speed_modifier = math.max(force.worker_robots_speed_modifier, 50)
   force.worker_robots_battery_modifier = math.max(force.worker_robots_battery_modifier, 50)
 
-  player.print(string.format("[Ratio] Kit given: legendary mech armor (%d of %d legendary equipment fitted)%s, 100 legendary construction robots, 10 Ratio combinators, 5 billboards of each size, 5 constant combinators, a blueprint. Robots are 51x faster.",
+  player.print(string.format("[Ratio] Kit given: legendary mech armor (%d of %d legendary equipment fitted)%s, 100 legendary construction robots, Ratio combinators and billboards, vanilla combinators, planners, radars, belts, inserters, chests, power, rails and trains. Robots are 51x faster.",
     placed, wanted, worn and ", worn" or " in your inventory"))
   if #missing > 0 then player.print("[Ratio] No room for: " .. table.concat(missing, ", ")) end
+end
+
+-- Before every test that builds: the kit once per player per save, then
+-- daylight, peace with the enemy and the map charted around the player each time.
+function ensure_kit(player)
+  storage.ratio_kit_given = storage.ratio_kit_given or {}
+  if not storage.ratio_kit_given[player.index] and player.character then
+    give_kit(player)
+    storage.ratio_kit_given[player.index] = true
+  end
+  local surface = player.surface
+  pcall(function() surface.always_day = true end)
+  pcall(function() surface.peaceful_mode = true end)
+  pcall(function()
+    local enemy = game.forces.enemy
+    player.force.set_cease_fire(enemy, true)
+    enemy.set_cease_fire(player.force, true)
+  end)
+  pcall(function()
+    local p = player.position
+    player.force.chart(surface, { { p.x - 160, p.y - 160 }, { p.x + 160, p.y + 160 } })
+  end)
 end
 
 commands.add_command("ratio-kit", "Gives you a mech armor with fusion reactors, roboports, exoskeletons and batteries, plus robots and Ratio combinators for testing.", function(cmd)
@@ -325,6 +386,7 @@ commands.add_command("ratio-scene", "Builds the setup from a scenario guide to y
   local player = cmd.player_index and game.get_player(cmd.player_index)
   if not player then return end
   local param = cmd.parameter and cmd.parameter:gsub("^%s+", ""):gsub("%s+$", "") or ""
+  if wants_kit(param) then ensure_kit(player) end
   local ok, err
   if param == "clear" then ok, err = safe_call(scenes.clear, player)
   elseif param == "shots" then ok, err = safe_call(scenes.shots, player)
