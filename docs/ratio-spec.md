@@ -2209,3 +2209,262 @@ The search for a wagon runs at most once a second while none is found, as a `fin
 - The fields are `wagon.exists` and `wagon.contents`, with the others in 18.3 from the start.
 - One wagon per combinator.
 - The read goes through a building in the Ratio mod. The user asked whether it must take an inserter spot or can be wired from a distance; the answer is the wagon reader plate on the track (18.2), wired to a combinator anywhere within reach.
+
+## 19. Functions and new built-ins
+
+Status: **draft for review (Dec 16, 2026).** Nothing here is built. The user agreed the list and the function rules (19.9); the details below are the proposal to review before any code.
+
+Six items, built in this order, each with tests, manual, AI reference and VS Code support before the next starts:
+
+| # | Item | Kind | Section |
+| --- | --- | --- | --- |
+| 1 | `fn`: functions written in the script | Language | 19.2 |
+| 2 | `integral(x)` | Time function | 19.3 |
+| 3 | A position per bundle entry | Bundle function (open, 19.4) | 19.4 |
+| 4 | `signal_of(prefix, n)` | Signal function | 19.5 |
+| 5 | `max_over`, `min_over`, `avg_over` | Time functions | 19.6 |
+| 6 | `daylight` | Game read (probe first) | 19.7 |
+
+Considered and left out, by the user's decision: libraries and imports (`use`), a shipped library of controllers, and the game reads `power`, `status(machines)`, `research`, `station("name")`, `fuel(e)` and `evolution`. They may come back later as separate proposals.
+
+### 19.1 Why
+
+- **`fn`** cuts repetition inside one script. A billboard that shows how full ten items are writes the same formula ten times; a controller writes its maths once per output. With `fn` the formula is written once and named. It is the only item that changes the language rather than adding a name.
+- **`integral`** is the missing piece of a PID controller and of "how much has passed through" counters. With `fn`, a player writes their own PID in one line (19.2.10).
+- **`signal_of`** lets one script give each copy of itself its own signal, from a number such as `wagon.place`. The Two-way cargo and even-unloading work needed a `places` table for this.
+- **Window statistics** give peaks and lows that `smooth` hides: the peak power demand of the last hour, the lowest a buffer fell.
+- **`daylight`** reads what the player sees on the screen and no wire carries: how dark it is and when night comes. It matters for solar bases and for anything that should wait for day or night.
+
+### 19.2 Functions: `fn`
+
+#### 19.2.1 Two forms
+
+One line, like `let`:
+
+```text
+fn full(chest, item) = 100 * chest[item] / (item.stack * 48)
+```
+
+A block, like `every` and `when`: a colon, indented `let` lines, then `return` with the value as the last line:
+
+```text
+fn owed(prev, inflow, outflow, share, slack):
+    let want = prev + inflow * share - outflow
+    return clamp(want, -slack, slack)
+```
+
+- A block holds only `let` lines and one `return` line, which must be the last. No other statement may appear in it.
+- `return` must be the last line, exactly once. There is no early return and no `return` inside `when`; a value that depends on a condition uses `if` in the expression: `return if low then #signal-red else #signal-green`. The checker says so plainly: "return must be the last line of the function".
+- A block's `let`s are local to the function: invisible outside it, and each call has its own.
+- Indentation follows the rules of `every` and `when` blocks.
+
+Grammar, added to section 6:
+
+```text
+fn_def    := "fn" NAME "(" params ")" ( "=" expr | ":" NEWLINE INDENT fn_body DEDENT )
+params    := NAME ( "," NAME )*
+fn_body   := ( let_stmt NEWLINE )* "return" expr NEWLINE
+call      := NAME "(" args ")"            -- unchanged: a call resolves to a built-in or a fn
+```
+
+#### 19.2.2 Strictly pure
+
+A function is a formula: the same arguments always give the same result, and calling it changes nothing.
+
+| In a function body | Allowed |
+| --- | --- |
+| Its parameters and its own block `let`s | yes |
+| `const`s, and other functions | yes |
+| Literals: numbers, durations, rates, signals, qualities, bundles | yes |
+| Built-in maths, bundle, signal and quality functions (`clamp`, `sum`, `top`, `stacks`, `with_quality`, `signal_of`…) | yes |
+| Game data that never changes during a run: `recipe()`, `machine()`, `machines()`, `inputs_for()`, `output_of()`, `recycle()`, `.stack`, `.spoil_time`… | yes |
+| Inputs and live reads: `red_in`, `green_in`, `input` names, `wagon`, `logistics`, `trains`, `platform`, `here`, `silo`, `best_quality`, `spoiling()`, `made()`, `used()`, `daylight` | no: pass them in as arguments |
+| `tick`, `now`, `random()` | no: pass them in |
+| Time functions: `prev`, `delta`, `rose`, `fell`, `changed`, `since`, `held`, `pulse`, `latch`, `rate`, `smooth`, `integral`, `max_over`… | no: compute outside, pass the result in |
+| The program's own top-level `let` and `mem` names | no: pass them in |
+| `out`, `show`, `alert`, `warn`, `mem`, `:=`, `+=`, `-=`, `every`, `when` blocks | no |
+
+The checker gives one message per kind: "a function can't read red_in: pass it in as an argument", "a function can't use held: compute it outside and pass the result in".
+
+`best_quality` and `here` count as live reads: they change when research completes or a platform moves.
+
+#### 19.2.3 Parameters
+
+- One or more, by position, separated by commas. A function with none is a `const` or `let`, so `fn f() = …` is refused.
+- A call passes exactly as many arguments, in the same order: "pid takes 6 arguments, got 5".
+- No default values and no named arguments in this version.
+- No type annotations. Each call is checked with the types it passes (19.2.5).
+- A parameter's name must be new: it may not be the name of a `const`, `let`, `mem`, `input`, another function, another parameter of the same function, or a built-in. A block `let` must also be new, including against the parameters.
+
+#### 19.2.4 Where functions go
+
+- Defined at the top level only, not inside `every` or `when`.
+- In any order: a function may call one defined further down. A loop of calls, direct or through other functions, is refused: "fn a calls itself through b".
+- A function's name must be new: not a built-in, `const`, `let`, `mem` or `input` name, and not defined twice. `fn max(…)` is refused.
+- Called anywhere an expression may go: `let`, `out`, `show` values, `when` conditions, `if`, `every` blocks, bundle literals, the bodies of `where`, `each` and `by` (a pure function holds no history, so the rule that keeps time functions out of clause bodies doesn't apply), and `const`. A `const` that calls a function is worked out once at compile time, like any constant expression.
+
+#### 19.2.5 How a call is compiled
+
+The compiler pastes the function's body in at each call, with the arguments in place of the parameters, before type checking:
+
+1. **Parse.** `fn` definitions are collected into a table by name.
+2. **Expand.** Each call to a user function is replaced by its body. A one-line function becomes its expression. A block becomes its local `let`s, renamed so that no two calls share a name, followed by the `return` expression. Arguments are bound once, so `full(heavy_expression, #iron-plate)` evaluates `heavy_expression` once per call even when the body uses `chest` twice.
+3. **Check and generate** as today, on the expanded program.
+
+Consequences:
+
+- **No run-time cost of its own.** A function costs exactly what its body costs, and the op count and estimate include it. Calling `full(…)` four times costs four times; nothing is cached between calls.
+- **Generic for free.** The body is checked with each call's argument types, so `fn twice(x) = x * 2` works on a Number, a Rate and a Bundle. A body that doesn't fit the arguments fails at that call.
+- **No interaction with temporal state.** A pure body holds no time functions, so expansion adds no history sites and doesn't count towards the 64-site limit.
+- **Program purity.** A program that only adds functions stays pure (skippable, milestone 7) exactly when its expanded form is.
+
+#### 19.2.6 Errors
+
+An error inside a function body names both places: "line 2 in full, called on line 9: chest[item] needs a Bundle, got a Number". An error in the definition itself (a forbidden name, a missing `return`) points at the definition. A function that is never called is still checked for the rules in 19.2.2 to 19.2.4, but its types are checked only through calls; the editor warns "fn full is never used".
+
+#### 19.2.7 Editor and display
+
+- **Reference panel:** a "This script" group lists each function with its parameters and the line it's defined on.
+- **Live values:** unchanged. A call's result shows where it's stored in a `let`; the `let`s inside a function body don't show.
+- **Billboards** take functions too; they share the editor and the compiler.
+- **Show templates** (section 15) may call functions like any expression.
+
+#### 19.2.8 Old scripts
+
+`fn` is a keyword only at the start of a top-level line followed by a name and `(`; `return` is a keyword only as the first word of a line inside a function block. Anywhere else both stay ordinary names, so a script that already has `let fn = …` or `let return = …` keeps compiling and behaving as before. No existing statement changes meaning.
+
+#### 19.2.9 VS Code
+
+The extension runs the compiler's own Lua, so checks come with it. The grammar adds `fn` and `return`; hover on a call shows the function's line and parameters; completion lists the script's functions; go to definition jumps to the `fn` line.
+
+#### 19.2.10 Examples
+
+```text
+-- How full each item's storage is, written once.
+fn full(chest, item) = 100 * chest[item] / (item.stack * 48)
+
+show "Iron %"   full(red_in, #iron-plate)
+show "Copper %" full(red_in, #copper-plate)
+warn "Iron nearly full" when full(red_in, #iron-plate) > 90
+```
+
+```text
+-- A PID controller: the time values are worked out outside and passed in.
+fn pid(err, total, change, kp, ki, kd) = kp * err + ki * total + kd * change
+
+let e = 80 - red_in[#signal-T]
+out #F = clamp(pid(e, integral(e, -500, 500), delta(e), 0.5, 0.01, 0.1), 0, 100)
+```
+
+```text
+-- The steered split's account (steered-belt-split.md), as a block.
+fn owed(prev, inflow, outflow, share, slack):
+    let want = prev + inflow * share - outflow
+    return clamp(want, -slack, slack)
+```
+
+### 19.3 `integral(x)`
+
+`integral(x)` is the running total of `x`: on every run it adds `x` to its total and gives the new total. `integral(x, lo, hi)` keeps the total between `lo` and `hi` after each addition, so a controller whose output is stuck at its limit doesn't build up a total it then takes minutes to unwind ("windup").
+
+- **Types:** a Number gives a Number. A Rate gives the amount that has passed at that rate, as a Number, so a rate of 10/s over a minute gives 600. A Bundle gives a Bundle, entry by entry. (To check when building: how Rates are stored, so the amount is right inside and outside `every`.)
+- **Limits** are Numbers (or for a Bundle, Numbers applied to every entry), constant or live.
+- **Inside `every`**, it adds once per sample, as `mem +=` does there. For a Rate it adds the amount over the sample's period.
+- **State:** a time function like the others. Each place it's written keeps its own total, it counts towards the 64-site limit, it may not go in a function body or a clause body, and it starts again at 0 when the script is edited (section 9 rules).
+- **Cost:** 1 op per run, plus 1 per Bundle entry.
+- **No reset argument** in this version. To start again, edit the script or use `mem` with `:=`. **Open (19.9):** a `reset:` named argument.
+
+### 19.4 A position for each bundle entry (open)
+
+`top(b, k)` and `bottom(b, k)` already exist (since 1.0, manual section 7) and give the k largest or smallest entries. `rank` is taken: `rank(q)` gives a quality's position. What the original list asked for is the position of every entry. One entry's position is already one line:
+
+```text
+let place = 1 + count(load where it > mine)
+```
+
+**Proposal:** don't add a function. If the user wants one anyway, it is `order(b)`: a Bundle of positions, 1 for the largest, ties in the game's signal order as for `top`, costing n log n ops for n entries. **Decision (19.9).**
+
+### 19.5 `signal_of(prefix, n)`
+
+`signal_of("signal-", 3)` gives `#signal-3`; `signal_of("speed-module-", 2)` gives `#speed-module-2`. It joins the text and the whole number `n` and looks up the signal of that name, the same way `#name` is looked up. If there is no such signal, or `n` isn't a whole number from 0 up, it gives `none`.
+
+- **Why:** a script copied to several combinators can give each copy its own signal from a number it reads, such as `wagon.place`:
+
+  ```text
+  out green {signal_of("signal-", wagon.place): mine} when wagon.exists
+  ```
+
+- **Quotes:** today text in quotes may only be a label or a train group; the prefix becomes a third allowed place. It must be text in quotes written in the call, not computed.
+- **Kinds:** the lookup follows the order `#name` uses (item, fluid, virtual, then the rest). Prefixes with a kind, `"fluid:"` or `"virtual:"`, work as they do in `#fluid:water`.
+- **Quality:** the result is normal; use `with_quality` for another.
+- **Cost:** 1 op. Names are looked up once and kept, per prefix and number.
+- **Pure:** allowed in function bodies.
+- **Letters:** `signal-A` to `signal-Z` aren't reached by a number. **Open (19.9):** `signal_of("signal-", n)` with n from 10 meaning A, B, …, or a separate `letter_signal(n)`, or leave letters out.
+
+### 19.6 Window statistics: `max_over`, `min_over`, `avg_over`
+
+`max_over(x, w)`, `min_over(x, w)` and `avg_over(x, w)` give the largest, smallest and average value of `x` over the last `w`.
+
+- **x:** a Number, Duration or Rate; the result has the same type. Not a Bundle (memory, below).
+- **w:** a constant Duration from 1s to 1h.
+- **How it's kept:** the window is split into 60 buckets of `w/60` each. Each bucket keeps the largest, the smallest, the sum and the count of the values that fell in it. The answer covers the last 60 full buckets and the current one, so it is exact to within one bucket: a 1-hour window slides in 1-minute steps.
+- **Before a full window** has passed since the script started, it answers from what it has.
+- **Inside `every`**, it takes one value per sample.
+- **State:** a time function like the others (64-site limit, not in function or clause bodies, starts again when the script is edited). Each place it's written keeps 60 buckets of 4 numbers: about 2 KB of save data.
+- **Cost:** 1 op per run; when a bucket closes, 60 more for the new answer, which is then kept.
+
+### 19.7 `daylight`
+
+A record for the combinator's surface:
+
+| Field | Type | Gives |
+| --- | --- | --- |
+| `daylight.darkness` | Number | 0 in full day to 1 in full night, as the game draws it |
+| `daylight.night` | Boolean | true while it's dark enough that lamps turn on (probe: the exact threshold) |
+| `daylight.solar` | Number | what a solar panel gives now, as a fraction of its rated output on Nauvis at noon: about 1 at noon on Nauvis, more on Vulcanus, less on Fulgora and Aquilo, 0 at night (probe) |
+| `daylight.until_dusk` | Duration | time until it starts getting dark; 0 while it is getting dark or night |
+| `daylight.until_dawn` | Duration | time until it starts getting light; 0 in the day |
+| `daylight.day_length` | Duration | a whole day and night on this surface |
+
+- **Where from:** `LuaSurface` gives `daytime`, `darkness`, `ticks_per_day`, the `dusk`, `evening`, `morning` and `dawn` fractions, `always_day`, `freeze_daytime` and the `solar-power` surface property. All are cheap reads; the record is read once a second and kept.
+- **Space platforms:** no day and night; `solar` follows the platform's solar power where it is, which changes as it travels. `darkness` is 0 and `night` false (probe).
+- **`always_day` or frozen time:** the fields follow what the game does; `until_dusk` and `until_dawn` are 0 when the time never moves.
+- **Not pure** (a live read), not allowed in function bodies; a program that uses it is never skipped.
+- **Old scripts:** `daylight` joins SHADOWABLE.
+
+Things the probe (`/ratio-probe daylight`, dev only) answers before the code:
+
+1. `daytime` against `darkness` through a whole Nauvis day: where dusk, evening, morning and dawn fall, and whether `darkness` is smooth.
+2. The `darkness` at which lamps turn on, for `night`.
+3. A real solar panel's output against `darkness` and the `solar-power` property on Nauvis, Vulcanus, Fulgora, Gleba and Aquilo, so that `solar` matches what panels give. Whether Fulgora's lightning storms or Aquilo's sky change it.
+4. Each planet's `ticks_per_day`.
+5. A platform at rest and in transit: `darkness`, `solar-power`, and a panel's output.
+6. `always_day` and `freeze_daytime`.
+
+### 19.8 Plan
+
+1. **Spec review.** This section, reviewed and its open decisions settled.
+2. **`fn`.** Lexer and parser (contextual `fn` and `return`), the expansion pass, purity and name checks, cycle detection, two-place errors, the Reference panel's "This script" group, the unused-function warning. Tests: every rule in 19.2, including old scripts with `fn` and `return` as names, generic calls, block locals in two calls, a `const` calling a function, and a function in a `where` body. Manual section, AI reference, VS Code grammar, hover, completion and go to definition.
+3. **`integral`.** Catalogue, checker, runtime state, tests (Numbers, Rates, Bundles, limits, inside `every`), manual.
+4. **`signal_of`.** Catalogue, the third place for quoted text, a cached lookup, tests (found, not found, negative and fractional n, kind prefixes), manual. The Two-way cargo guide can then drop its `places` table; the old script keeps working.
+5. **Window statistics.** Catalogue, bucket state, tests (window edges, before a full window, inside `every`, the three types), manual.
+6. **`daylight`.** The probe, its answers recorded here, then the record, tests with a mock surface, manual, and a scenario guide if one earns it (solar day and night).
+7. **Release.** After the current queue (spoiling, belt balancing, the wagon reader) is released. Everything stays local until then.
+
+### 19.9 Decisions
+
+Agreed by the user (Dec 16, 2026):
+
+- **Functions are strictly pure** (19.2.2): no inputs, live reads or time functions inside; pass them in.
+- **Two forms:** one line with `=`, and a block whose last line is `return expr` (the user chose `return` over `=`).
+- **Parameters:** one or more, positional, counted; no annotations, defaults or named arguments; names must be new.
+- **No libraries or imports**, and no shipped controller library. Functions are for cutting repetition within one script.
+- **Left out for now:** `power`, `status(machines)`, `research`, `station("name")`, `fuel(e)`, `evolution`.
+
+Open, for the review:
+
+1. **Position per entry (19.4):** no new function (proposed), or `order(b)`.
+2. **`signal_of` and letters (19.5):** numbers only (proposed), or a way to reach `signal-A` to `signal-Z`.
+3. **`integral` reset (19.3):** none in this version (proposed), or a `reset:` named argument.
+4. **Window statistics on Bundles (19.6):** Numbers only (proposed); Bundles would keep 60 buckets per entry.
+5. **Release order:** release the current queue first (proposed).
