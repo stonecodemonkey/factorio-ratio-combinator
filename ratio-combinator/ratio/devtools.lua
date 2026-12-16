@@ -21,6 +21,7 @@ local probe_alerts = require("ratio/probe_alerts")
 local probe_spoil = require("ratio/probe_spoil")
 local probe_eggburn = require("ratio/probe_eggburn")
 local probe_splitter = require("ratio/probe_splitter")
+local probe_wagon = require("ratio/probe_wagon")
 local undo = require("ratio/undo")
 
 -- The undo module reports to the board probe's log while a board probe is on.
@@ -67,6 +68,7 @@ function M.after_tick(timing, total, writes, over, skipped)
   if storage.spoil_probe then safe_call(probe_spoil.tick) end
   if storage.eggburn_probe then safe_call(probe_eggburn.tick) end
   if storage.splitter_probe then safe_call(probe_splitter.tick) end
+  if storage.wagon_probe then safe_call(probe_wagon.tick) end
   if storage.scenario_probe then safe_call(probe_scenarios.tick) end
   if storage.scene and storage.scene.start then safe_call(scenes.tick) end
   if storage.balance_scene and not storage.balance_scene.done then safe_call(scene_balance.tick) end
@@ -108,7 +110,7 @@ commands.add_command("ratio-selftest", "Builds a test rig to your right and meas
   selftest.start(player, cmd.parameter == "keep")
 end)
 
-commands.add_command("ratio-probe", "Writes the game data Ratio reads (quality rolls, machines, recipes, statistics) to script-output/ratio-probe.txt. Stand in a logistic network for the full report. /ratio-probe space builds a platform and a silo and tests the hub, the silo and platform travel (script-output/ratio-probe-space.txt). /ratio-probe logistics checks and times logistics.contents reads on this surface, read-only (script-output/ratio-probe-logistics.txt). /ratio-probe library compiles every library script against the game's prototypes (script-output/ratio-probe-library.txt). /ratio-probe trains builds test tracks and records train states and events (script-output/ratio-probe-trains.txt); /ratio-probe trains clear removes them. /ratio-probe scenarios answers the open questions of the planned scenario guides on its own surfaces (script-output/ratio-probe-scenarios.txt); /ratio-probe scenarios clear removes it. /ratio-probe board builds Ratio billboards and checks their prototypes, wires, editor and blueprints (script-output/ratio-probe-board.txt); /ratio-probe board clear removes them; /ratio-probe board b1 researches Ratio, gives the kit and builds the B1 check scene (TEST SAVES); /ratio-probe board report lists every board the mod knows. /ratio-probe gamealerts raises custom alerts on Nauvis and moves you to a platform and Fulgora to see whether they follow, one step per /ratio-probe gamealerts next (script-output/ratio-probe-gamealerts.txt; TEST SAVES); /ratio-probe gamealerts clear removes it. /ratio-probe spoil puts pentapod eggs set to spoil in 10 s into three chests and logs how they hatch and merge (script-output/ratio-probe-spoil.txt; TEST SAVES); /ratio-probe spoil clear removes the chests. /ratio-probe eggburn moves you to Gleba if needed (TEST SAVES), builds three chest-inserter-heating tower lanes and logs which eggs the inserters take and when the towers stop (script-output/ratio-probe-eggburn.txt; TEST SAVES); /ratio-probe eggburn clear removes it. /ratio-probe splitter builds twelve splitters with script-fed belts and logs where items go under each circuit setting (script-output/ratio-probe-splitter.txt; TEST SAVES); /ratio-probe splitter clear removes them. /ratio-probe export writes the prototype data the VS Code extension needs (script-output/ratio-vscode-data.json).", function(cmd)
+commands.add_command("ratio-probe", "Writes the game data Ratio reads (quality rolls, machines, recipes, statistics) to script-output/ratio-probe.txt. Stand in a logistic network for the full report. /ratio-probe space builds a platform and a silo and tests the hub, the silo and platform travel (script-output/ratio-probe-space.txt). /ratio-probe logistics checks and times logistics.contents reads on this surface, read-only (script-output/ratio-probe-logistics.txt). /ratio-probe library compiles every library script against the game's prototypes (script-output/ratio-probe-library.txt). /ratio-probe trains builds test tracks and records train states and events (script-output/ratio-probe-trains.txt); /ratio-probe trains clear removes them. /ratio-probe scenarios answers the open questions of the planned scenario guides on its own surfaces (script-output/ratio-probe-scenarios.txt); /ratio-probe scenarios clear removes it. /ratio-probe board builds Ratio billboards and checks their prototypes, wires, editor and blueprints (script-output/ratio-probe-board.txt); /ratio-probe board clear removes them; /ratio-probe board b1 researches Ratio, gives the kit and builds the B1 check scene (TEST SAVES); /ratio-probe board report lists every board the mod knows. /ratio-probe gamealerts raises custom alerts on Nauvis and moves you to a platform and Fulgora to see whether they follow, one step per /ratio-probe gamealerts next (script-output/ratio-probe-gamealerts.txt; TEST SAVES); /ratio-probe gamealerts clear removes it. /ratio-probe spoil puts pentapod eggs set to spoil in 10 s into three chests and logs how they hatch and merge (script-output/ratio-probe-spoil.txt; TEST SAVES); /ratio-probe spoil clear removes the chests. /ratio-probe eggburn moves you to Gleba if needed (TEST SAVES), builds three chest-inserter-heating tower lanes and logs which eggs the inserters take and when the towers stop (script-output/ratio-probe-eggburn.txt; TEST SAVES); /ratio-probe eggburn clear removes it. /ratio-probe splitter builds twelve splitters with script-fed belts and logs where items go under each circuit setting (script-output/ratio-probe-splitter.txt; TEST SAVES); /ratio-probe splitter clear removes them. /ratio-probe wagon builds a station and a train of four wagons and logs where wagons stop, what a search at each point of the track finds, and each wagon's reads and their cost (script-output/ratio-probe-wagon.txt; TEST SAVES); /ratio-probe wagon clear removes it. /ratio-probe export writes the prototype data the VS Code extension needs (script-output/ratio-vscode-data.json).", function(cmd)
   local player = cmd.player_index and game.get_player(cmd.player_index)
   if not player then return end
   if cmd.parameter == "space" then
@@ -147,6 +149,12 @@ commands.add_command("ratio-probe", "Writes the game data Ratio reads (quality r
     local f = cmd.parameter == "eggburn" and probe_eggburn.start or probe_eggburn.clear
     local ok, err = safe_call(f, player)
     if not ok then player.print("[Ratio] Egg burner probe failed: " .. tostring(err)) end
+    return
+  end
+  if cmd.parameter == "wagon" or cmd.parameter == "wagon clear" then
+    local f = cmd.parameter == "wagon" and probe_wagon.start or probe_wagon.clear
+    local ok, err = safe_call(f, player)
+    if not ok then player.print("[Ratio] Wagon probe failed: " .. tostring(err)) end
     return
   end
   if cmd.parameter == "splitter" or cmd.parameter == "splitter clear" then

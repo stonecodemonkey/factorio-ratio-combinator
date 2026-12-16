@@ -2106,3 +2106,94 @@ One op per slot read (a steel chest is 48, a buffer chest 30), charged on the ru
 - No `spoils_in(item)` readout in the first version; add it later if a script needs it.
 - Containers only: chests and logistic chests wired directly to the input. Machines' slots belong to their recipes.
 - After the probes, the build is settled: a heating tower as the sink (it burns even when hot), an inserter set to spoiled-first (it takes the stalest stack), and Ratio switching the inserter on while `spoiling(d)` sees an egg. Next: plan steps 2 to 6.
+
+## 18. Wagon reader: one wagon's contents
+
+Proposed Dec 16, 2026, at the user's request; **draft, nothing probed or built**. A train stop's **Read train contents** sends the whole train's contents, and a wagon can't be wired, so no circuit can tell one wagon from another. That is why the even train unloading guide was dropped (see the to-do list): balancing a station means knowing which wagon is fullest. This section adds a read of the single wagon standing beside a Ratio combinator.
+
+### 18.1 What already exists
+
+The mod portal was searched on Dec 16, 2026 ("wagon reader", "wagon contents", "wagon sensor", "cargo reader", "inventory sensor", all Factorio versions).
+
+- **Improved Inventory Sensor** (`inventory-sensor-improved`, hgschmie, MIT, Factorio 2.0 to 2.1, version 3.2.0, 1.28K downloads). A sensor building that reads the entity in front of it, including one cargo wagon or fluid wagon, and checks every 30 ticks whether a moving entity has gone. It sends item and fluid counts plus status signals (slots used, total items, fluid capacity). Its page doesn't say whether quality is kept.
+- **Inventory Sensor** (Optera, 36.6K downloads), the original, stops at Factorio 2.0; the improved one replaces it.
+
+So a standalone wagon-reader building would repeat a mod that exists. What Ratio can add is the read inside a program: no extra building, quality kept, and the wagon's contents usable in maths with everything else Ratio reads. Players who want plain wires can use the sensor; this section is for the built-in only.
+
+### 18.2 The wagon reader plate
+
+A Ratio combinator standing beside a wagon would take a spot an inserter could use: a wagon side has six. So the read goes through a small new building in the Ratio mod, the **wagon reader**, which lies on the track itself:
+
+- **On the track, under the wagon.** A 1 × 1 plate placed on a straight rail, between the rails, where a wagon stops. Trains run over it. It has a collision layer of its own, which rails and rolling stock don't use, so it can sit on a rail and nothing else can sit on it. It can't go on curved rails or anywhere off the track.
+- **Wired to a Ratio combinator.** It has red and green wire connectors. A wire from the plate to a Ratio combinator's input, within wire reach, tells the combinator which wagon to read, as a silo or chest wired to the input does for `silo` and `spoiling`. The combinator stands wherever there's room, away from the inserters.
+- **It sends no signals itself** in this version, so a plate on a shared network adds nothing to it. Sending its wagon's contents for vanilla circuits is a later option, and Improved Inventory Sensor already does that.
+- **Look.** A flat steel plate with a small lamp, drawn under trains (as rails are), so it stays visible between wagons. The lamp is green while a wagon stands over it, dark otherwise. It needs no power, like the Ratio combinator.
+- **Built and researched with Ratio.** Its recipe and unlock go with the Ratio combinator's technology. It travels in blueprints, can be mined, rotated (it doesn't matter) and copied like any building.
+
+### 18.3 The rule
+
+| Built-in | Type | Meaning |
+| --- | --- | --- |
+| `wagon.exists` | Boolean | true while a cargo wagon or fluid wagon stands still over the wagon reader wired to this combinator's input |
+| `wagon.contents` | Bundle | that wagon's items, by quality, and its fluid |
+| `wagon.free` | Number | its empty slots, or for a fluid wagon its unused capacity |
+| `wagon.size` | Number | its slots, or for a fluid wagon its capacity |
+| `wagon.fluid` | Boolean | true for a fluid wagon |
+| `wagon.place` | Number | its place in the train, counted from the front |
+| `wagon.cars` | Number | the carriages in its train, locomotives included |
+| `wagon.at_station` | Boolean | true while its train waits at a station, false when it stands at a signal or is stopped by hand |
+
+All fields are 0, false or empty while `wagon.exists` is false.
+
+```text
+-- Unload evenly: each wagon's combinator shares its wagon's load on the
+-- green wire as its own signal, and runs its inserters only while its wagon
+-- is the fullest or close to it.
+let mine = sum(wagon.contents)
+out green {#signal-1: mine}              -- signal-1 to signal-N, one per wagon
+let fullest = max(green_in)
+out red #U = 1 when wagon.exists and mine >= fullest - 200
+```
+
+- **One wagon.** A combinator reads one wagon reader: the one wired directly to its input, in either colour. With none, `wagon.exists` is false. With more than one, it reads none and warns "More than one wagon reader is wired". The reader finds the wagon whose body lies over its centre; at the gap between two wagons, or under a locomotive, there is none.
+- **Standing still only.** A wagon counts only while its train's speed is 0, at a station or a signal. A passing train is never read, so a moving train costs nothing.
+- **Fluids** come through under their fluid signal, as on wires (`#water`), so one Bundle serves both kinds of wagon.
+- **Quality** is kept: a wagon's `#iron-plate@rare` is its own entry.
+- **Not pure.** Like `logistics`, a program that uses `wagon` is a live read and is never skipped.
+- **Old scripts.** `wagon` becomes a built-in global; a script that already names something `wagon` must still compile, as with `trains` and `spoiling` (the SHADOWABLE list).
+
+### 18.4 Cost
+
+The search for a wagon runs at most once a second while none is found, as a `find_entities_filtered` over a small area by type. Once a wagon is found, it is kept: each tick costs a validity and speed check, and the contents are read from its inventory (`get_contents()`, a cargo wagon has 40 slots) and fluid box. The probe measures both. If a read every tick is too dear for a whole station, the contents are cached and refreshed every few ticks, which still follows an unloading wagon closely.
+
+### 18.5 Things to check in the game
+
+1. **Where wagons stop.** At a station, are wagons at fixed offsets from the stop (7 tiles apart, centred on the same spots every time)? Where along the track does a plate lie under one wagon and no other?
+2. **Finding the wagon.** Does a search by type at the plate's centre find exactly the wagon over it? What does it find at the gap between two wagons, and under a locomotive (which must not count)?
+3. **Standing still.** `wagon.train.speed == 0` at a station and at a red signal; what does a train in manual mode or waiting for a path report?
+4. **The read.** `get_inventory(defines.inventory.cargo_wagon).get_contents()` gives name, quality and count; a fluid wagon's `get_fluid_contents()` (or `fluidbox[1]`) gives its fluid, and `fluidbox.get_capacity(1)` its capacity. Does the red bar change `count_empty_stacks()`, and so `wagon.free` and `wagon.size`? Is `carriages[1]` the front?
+5. **Cost.** Microseconds for the search, the check and the read, for a full 40-slot wagon.
+6. **The plate** (with its prototype, after the probe): does a building with a collision layer of its own go on a straight rail, let trains pass over it, and refuse curved rails?
+
+**Answered by `/ratio-probe wagon` (Dec 16, 2026),** a station with a locomotive and four wagons on straight track:
+
+1. **Wagons stop on fixed tiles.** The locomotive's centre stopped exactly 3 tiles behind the stop and each wagon 7 tiles further back (-10, -17, -24, -31), the same as they were placed. A plate belongs at -10, -17, -24 and so on behind the stop, the same spot for every train of the same make-up.
+2. **A search by area at the plate's centre finds exactly the wagon over it.** On the track's centre line, a wagon was found for 4 tiles around its centre (from 2 tiles ahead to 2 tiles behind; its body is 4.8 long). Between two wagons, nothing; under the locomotive, nothing (it isn't searched for). A plate anywhere within 2 tiles of the wagon's stopping spot reads that wagon and no other. A search by position and radius doesn't work: it matches the wagon's centre point, not its body.
+3. **Standing still.** The train's state was `wait_station` with speed 0 at the station; while moving, the search still finds the wagon, so the speed check is needed. Signal stops and manual mode were not tried; they report speed 0 the same way.
+4. **The reads.** `get_contents()` gives each item by name and quality (`iron-plate@rare=50`). `get_bar()` is the index of the first locked slot: 41 when no bar is set, 21 for a bar after 20 slots. `count_empty_stacks(false, false)` respects the bar (20 free of 20 usable), `count_empty_stacks()` and `(false, true)` don't (40). So `wagon.size` = `get_bar() - 1` and `wagon.free` = `count_empty_stacks(false, false)`. A fluid wagon's `get_fluid_contents()` gives `{water = 25000}`; `fluidbox[1]` and `fluidbox.get_capacity(1)` failed on the fluid wagon, so the capacity comes from the prototype (`fluid_capacity`). `carriages[1]` is the front: the locomotive, wagon A second.
+5. **Costs, per call:** the area search 1.6 µs, the stand-still check 0.6 µs, `get_contents()` 0.8 µs for a wagon of one or two kinds and 12 µs for a full wagon of 40 kinds, `get_fluid_contents()` 0.3 µs, the empty-slot count 0.2 µs. A wagon of one item read every tick costs about 2 µs per combinator.
+
+### 18.6 Plan
+
+1. **Probe (`/ratio-probe wagon`, dev only).** A station, a locomotive and four wagons (cargo with some rare plates, cargo part full, fluid, empty cargo with its bar set). Logs where each carriage stops relative to the stop, what a search by type finds at every half tile along and beside the track, each wagon's reads and the costs. Answers 18.5 except the plate's placement.
+2. **The plate.** The `ratio-wagon-reader` prototype, its collision layer, sprites, recipe, unlock and locale; a game restart, then a check that it goes on straight rails only, under trains, and in blueprints.
+3. **Built-in.** `builtins.lua` (catalogue, fields, reference text), the global in check and codegen as for `silo`, a reader in `program.lua` with the cached wagon, `uses_wagon` in the purity check, `wagon` in SHADOWABLE.
+4. **Tests.** Mock reader: a wagon present and standing, moving, absent; two readers; fluids; quality.
+5. **Scene and guide.** The even train unloading guide comes back: four wagons, a plate and a Ratio combinator for each, inserters onto a belt, against the same station without them; a test scene measures how evenly the wagons empty.
+6. **Docs and release.** Manual, AI reference, README, changelog; queued with the other features for the next release.
+
+### 18.7 Decisions (user, Dec 16, 2026)
+
+- The fields are `wagon.exists` and `wagon.contents`, with the others in 18.3 from the start.
+- One wagon per combinator.
+- The read goes through a building in the Ratio mod. The user asked whether it must take an inserter spot or can be wired from a distance; the answer is the wagon reader plate on the track (18.2), wired to a combinator anywhere within reach.
