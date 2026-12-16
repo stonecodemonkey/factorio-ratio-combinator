@@ -325,6 +325,7 @@ Records and their fields:
 | `logistics` | `.exists`, `.contents`, `.robots`, `.idle_robots` |
 | `trains`, `trains("Group")` | `.count .moving .at_signal .no_path .full .no_schedule .manual .stuck` (Numbers), `.longest_stuck` (Duration), `.arrivals` (Rate) |
 | `silo` | `.exists`, `.ready` (a silo wired straight to the input) |
+| `wagon` | `.exists .fluid .at_station` (Booleans), `.contents` (bundle: items by quality, or the fluid), `.free .size .place .cars` (Numbers). The cargo or fluid wagon standing still over the **wagon reader** (a Ratio-mod building on the track) wired straight to the input; one reader per combinator |
 | `platform` | `.exists .at .destination .moving .progress .speed` (`.speed in /s` is km/s) |
 | `here` | this surface's location signal, such as `#location:fulgora` |
 

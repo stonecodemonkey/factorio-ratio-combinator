@@ -2201,6 +2201,7 @@ The search for a wagon runs at most once a second while none is found, as a `fin
    | Also always run the two fullest (ranked, ties to the front) | 322 s | 216 s |
 
    The belt gives the rear wagons priority, so the front wagon only gets their gaps; switching inserters on and off to favour it loses time, and ranking rules fail because an inserter finishes its swing after it is switched off. With equal loads vanilla already keeps the belt full. Even unloading pays only for unevenly loaded trains, and vanilla's chest-average trick already balances unloading into chests. The reader's guide is mixed-cargo loading instead (step 5a).
+5a. **Two-way cargo guide (done Dec 16, 2026).** The user's Fulgora case: one wagon takes supplies from a landing pad to an outpost and brings products back. One script for every station, with its own `send` list: unload `cargo - send` (anything off the list, or over it), then load `send - cargo`, one item at a time with the hand capped, and send `D` to the stop when both are empty. `/ratio-scene cargo` passed: 5 of 5 departures left with exactly their list, and 5 stray stone came off at the first stop. Guide `docs/scenarios/two-way-cargo.md`; the Biter farm guide gained a wagon reader section; the manual's Wagons section has the wrong-item alarm.
 6. **Docs and release.** Manual, AI reference, README, changelog; queued with the other features for the next release.
 
 ### 18.7 Decisions (user, Dec 16, 2026)

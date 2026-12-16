@@ -1044,6 +1044,38 @@ The values update once a second. Stuck times are measured from when a train last
 
 If your program already has its own name `trains`, it keeps working: your name wins, and the built-in isn't available in that program.
 
+### Wagons
+
+A **wagon reader** is a small cap that lies on a straight track, under where a wagon stops. Wire it directly to the combinator's input, in either colour, and `wagon` reads the cargo or fluid wagon standing still over it. The train stop can only report the whole train; the wagon reader gives you one wagon. It's made from 5 steel plates and 2 advanced circuits and unlocked with the Ratio combinator. Opening it shows the wagon it sees.
+
+| Field | Gives |
+| --- | --- |
+| `.exists` | true while a cargo or fluid wagon stands still over the reader |
+| `.contents` | its items, by quality, or its fluid, as a Bundle |
+| `.free` | its empty slots, or a fluid wagon's unused capacity |
+| `.size` | its slots (up to its red bar), or a fluid wagon's capacity |
+| `.fluid` | true for a fluid wagon |
+| `.place` | its place in the train, counted from the front, locomotives included |
+| `.cars` | the carriages in its train |
+| `.at_station` | true while its train waits at a station, not at a signal |
+
+With no wagon standing there, every field is 0, false or empty. A moving train is never read.
+
+**Wrong-item alarm.** A train that should carry only ore warns when its wagon holds anything else, such as a stray hand an inserter put in:
+
+```ratio
+const allowed = {#iron-ore: 1, #copper-ore: 1}   -- what this train may carry
+
+let wrong = wagon.contents where allowed[sig] == 0
+warn "Wrong item in the wagon" when count(wrong) > 0
+show "Wrong item" argmax(wrong)
+show "How many" sum(wrong)
+```
+
+A combinator reads one wagon reader. Wired to two, it reads neither and warns "More than one wagon reader is wired". For several wagons, give each wagon its own reader and combinator. The [two-way cargo](scenarios/two-way-cargo.md) guide loads and unloads one wagon to exact amounts this way.
+
+If your program already has its own name `wagon`, it keeps working: your name wins, and the built-in isn't available in that program.
+
 ### Rocket silo
 
 Wire a rocket silo directly to the combinator's input, in either colour, and `silo` reads it:
@@ -1253,7 +1285,7 @@ x in /min           convert a rate or duration to a number
 | Signals and quality | `with_quality` `level` `rank` `next` `quality` `stacks` |
 | Time | `prev` `delta` `rose` `fell` `changed` `since` `held` `pulse` `latch` `rate` `smooth` |
 | Game data | `recipe` `machine` `machines` `inputs_for` `output_of` `recycle` `self_recycles` `rockets_for` `quality_odds` `made` `used` `spoiling` |
-| Globals | `now` `tick` `here` `best_quality` `platform` `logistics` `silo` `trains` |
+| Globals | `now` `tick` `here` `best_quality` `platform` `logistics` `silo` `trains` `wagon` |
 
 The editor's **Reference** button lists all of them, with a description and an example for each:
 

@@ -17,6 +17,7 @@ For the language itself, see the [manual](../manual.md). For general-purpose scr
 | Scenario | What it does |
 | --- | --- |
 | [Biter farm delivery](biter-farm-delivery.md) | Loads exact amounts of three items from a chest, one item at a time, and sends the train on once the load and 500 Bioflux are aboard. |
+| [Two-way cargo](two-way-cargo.md) | Sends one wagon out with supplies and back with products, exact amounts both ways: at each station a wagon reader tells the combinator what the wagon holds, and it unloads whatever isn't on the station's list, then loads the list. |
 | [Station priority by need](station-priority-by-need.md) | Raises each unloading station's priority as its chests empty, so delivery trains go to the neediest station rather than the nearest. |
 | [Outpost resupply](outpost-resupply.md) | Opens an outpost's stop only when its ammo, repair packs or walls run low, unloads exactly what is missing and sends the supply train back to its depot. |
 | [Stuck train alarm](stuck-train-alarm.md) | Sounds an alarm when a train has been stuck at a signal or without a path for too long, and lists the stuck trains in the editor with a button to go to each. |

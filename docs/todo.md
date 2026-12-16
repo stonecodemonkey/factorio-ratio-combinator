@@ -8,7 +8,7 @@ Fixes already made in the code, waiting for the next release. When a release is 
 
 ## Features
 
-- **Queued for the next release (not pushed; releases are batched, the user's decision Dec 16, 2026):** the `spoiling(d)` built-in (spec 17) and the Egg burner guide, `/ratio-scene eggs`. Changelog entry to write at release.
+- **Queued for the next release (not pushed; releases are batched, the user's decision Dec 16, 2026):** the `spoiling(d)` built-in (spec 17) and the Egg burner guide, `/ratio-scene eggs`; the steered belt split and merge guides; the **wagon reader** building and the `wagon` built-in (spec 18), with the Two-way cargo guide (`/ratio-scene cargo`), the Biter farm guide's wagon reader section, the manual's Wagons section and its wrong-item alarm. Changelog entry to write at release.
 
 ## Guides
 

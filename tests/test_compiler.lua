@@ -1897,7 +1897,8 @@ test("scene scripts match their guides", function()
   for key, doc in pairs({ backup_steam = "backup-steam.md", nuclear = "nuclear-fuel-saver.md", aquilo = "aquilo-heating.md",
       belt = "belt-throughput-meter.md", ore = "ore-depletion-forecast.md", priority = "station-priority-by-need.md",
       outpost = "outpost-resupply.md", sorter = "quality-sorter.md", scrap = "fulgora-scrap-overflow.md",
-      mall = "one-assembler-mall.md", eggs = "egg-burner.md", balance = "steered-belt-split.md", drain = "steered-belt-merge.md" }) do
+      mall = "one-assembler-mall.md", eggs = "egg-burner.md", balance = "steered-belt-split.md", drain = "steered-belt-merge.md",
+      cargo = "two-way-cargo.md" }) do
     eq(scene_scripts[key], guide_script(doc), key .. " against " .. doc)
   end
   eq(scene_scripts.crusher, guide_script("asteroid-crusher-control.md", 2), "crusher against its guide")

@@ -69,9 +69,54 @@ The combinator shows which item it is loading, how many are still needed, how ma
 - **Another destination:** that lives in the train schedule, not the script.
 - **Wait after arrival:** `settle` is 30 ticks. There's no need to shorten it; loading takes far longer.
 
+## With a wagon reader
+
+**Read train contents** counts both wagons, so anything that strays into wagon 2 counts toward wagon 1's load, and the combinator can't tell what wagon 1 itself holds. A **wagon reader** fixes that: a small cap that lies on the track under where wagon 1 stops and tells the combinator what that one wagon holds. It's made from 5 steel plates and 2 advanced circuits and unlocked with the Ratio combinator.
+
+1. Place the wagon reader on the track's centre line, under the middle of wagon 1.
+2. Wire it to the combinator's input. The red wire from the train stop can carry it too: the reader sends no signals.
+3. Use this script. The changes are `cargo`, which reads wagon 1 alone, and the surplus, which now also counts anything in wagon 1 that isn't one of the three items:
+
+```ratio
+-- Supply train: load exact amounts into wagon 1, then send the train on.
+-- Red input:    the train stop (Read train contents, Read stopped train T)
+--               and the wagon reader under wagon 1.
+-- Red output:   #D = 1 when loaded, wired back to the train stop.
+--               Schedule at this stop: wait until "D > 0", then Biter-Production.
+-- Green output: the inserter from the chest to wagon 1.
+--               Inserter: Set filters, Set stack size (S), enable when S > 0.
+input train = red_in
+
+const target  = {#processing-unit: 500, #steel-plate: 500, #flying-robot-frame: 500}
+const bioflux = 500                           -- loaded elsewhere; the train waits for it
+
+const settle = 30t                             -- wait after arrival so the contents are read first
+let docked  = held(train[#T] > 0 and wagon.exists, settle)
+let cargo   = wagon.contents                   -- wagon 1 alone
+let missing = target - cargo where it > 0      -- what wagon 1 still needs
+let surplus = cargo - target where it > 0      -- over target, or not one of the three
+let item    = if docked then argmax(missing) else none
+let loaded  = docked and count(missing) == 0 and train[#bioflux] >= bioflux
+
+out green {item: 1} when item != none         -- the filter
+out green #S = missing[item] when item != none  -- hand size: never more than needed
+out red   #D = 1 when loaded                    -- loaded: depart
+
+show "Loading" item
+show "Still needed" missing[item]
+show "Kinds short" count(missing)
+show "Bioflux" train[#bioflux]
+show "Surplus in wagon 1" sum(surplus)
+warn "Wagon 1 holds extras" when sum(surplus) > 0
+```
+
+Bioflux is still read from the whole train, since only wagon 2 carries it.
+
+To take extras out instead of warning about them, give wagon 1 an unloading inserter as well: the [two-way cargo](two-way-cargo.md) guide unloads whatever isn't on the list, then loads the list.
+
 ## Things to know
 
-- **Read train contents counts both wagons.** If wagon 2 ever carries any of the three items, they count toward the 500 and wagon 1 ends up short by that much.
+- **Read train contents counts both wagons.** If wagon 2 ever carries any of the three items, they count toward the 500 and wagon 1 ends up short by that much. The [wagon reader](#with-a-wagon-reader) version counts wagon 1 alone.
 - **Why it waits for a stopped train.** An earlier version of this script loaded whenever something was missing. With no train at the stop, everything is missing, so the inserter picked up a hand and held it until the next train arrived, then dropped it in whatever the filter said. That was one uncounted hand per trip. When the destination doesn't unload everything, those extras stay aboard and build up until the wagon can't take a full load. If you used that version, empty the inserter's hand and take the extras out of the wagon once.
 - **An empty chest pauses loading.** If the chest runs out of the item being loaded, the inserter waits for it rather than moving to the next item.
 - **Bioflux is "at least 500".** This script doesn't load it. Whatever fills wagon 2 decides whether it goes over.
