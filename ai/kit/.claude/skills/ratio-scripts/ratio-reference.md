@@ -221,6 +221,7 @@ out #P = if c[#iron-ore] < 10k then 80 else 50    -- always sent: 80 or 50
 - `show "label" value` adds a line to the editor's live values; the first four also float above the combinator. `show "label"` alone is a heading.
 - **Templates:** a label with `{}` holes takes several values, separated by commas, and shows the label with them filled in: `show "{}  {}" best, c[best]`. A signal value shows as its icon. `{1}`, `{2}` pick a value by position; `{{` and `}}` are literal braces. Every hole needs a value and every value a hole. A label without `{}` takes one value, as before. This is still only display text: Ratio has no text values.
 - `alert "text"` (red) and `warn "text"` (yellow) add a message and set the status to Warning. Give them a `when`.
+- **Game alerts** is a checkbox in the editor (a setting of the building, not code). When the player ticks it, active `alert` and `warn` lines also go to every player's alert bar on any planet or platform, joined into one alert per building; an `alert` line beeps once when it turns on, a `warn` line is silent. For an alarm the player should notice while away, write `alert`/`warn` lines with clear labels (an item tag such as `[item=coal]` draws as an icon) and tell them to tick it.
 - Text in quotes is only a label. **Ratio has no text values**, string operations or formatting.
 
 ### On a billboard

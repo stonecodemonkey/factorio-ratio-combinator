@@ -65,6 +65,15 @@ Tested tick by tick with iron hovering around its 5,000 mark: the alarm sounded 
 - **Your items:** edit `low` and `high`.
 - **Fewer, later all-clears:** raise `margin`. 0.2 clears 20% past the mark.
 - **Faster or slower alarms:** change `settle`.
+- **Game alerts instead of speakers:** tick **Game alerts** in the combinator's editor and replace the two `out` lines with alert lines. No speakers and no wires are needed, the alert shows on every planet and platform, and an `alert` line can name its item:
+
+  ```text
+  alert "[item=iron-plate] Iron plates low" when held(low_on[#iron-plate] > 0, settle)
+  alert "[item=copper-plate] Copper plates low" when held(low_on[#copper-plate] > 0, settle)
+  warn "Stock high" when held(count(high_on) > 0, settle)
+  ```
+
+  Items in alarm together share one alert, "Iron plates low · Copper plates low". The `alert` lines beep once when they turn on; the `warn` line is silent.
 - **One alarm per item:** replace the two `out` lines with `out red low_on` (or `high_on`). That puts a 1 on each item in alarm. Then give each item its own speaker, for example condition `iron-plate > 0` with the message "Iron low" and the iron icon. The alert then names the item, at the cost of one speaker per item.
 
 ## Things to know
@@ -72,4 +81,4 @@ Tested tick by tick with iron hovering around its 5,000 mark: the alarm sounded 
 - **It reads storage and provider chests.** Items in requester chests, in assemblers or on belts don't count.
 - **It sees only the network it stands in.** A combinator outside every roboport's area shows "No logistic network here", and with no network it would report every listed item as low.
 - **Cost grows with the network.** Reading `logistics.contents` costs one op per kind of item in the network, every tick. A few hundred kinds is well within the default budget of 2,500 ops, and one combinator per network is enough.
-- **Speakers can't name the item** in the two-speaker setup. Their message is fixed text. The combinator's alt-mode text shows which item it is.
+- **Speakers can't name the item** in the two-speaker setup. Their message is fixed text. The combinator's alt-mode text shows which item it is, and so do game alerts (see "Changing it").

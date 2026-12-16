@@ -245,3 +245,12 @@ for _, size in ipairs(BOARD_SIZES) do
   })
   table.insert(data.raw.technology["ratio-combinator"].effects, { type = "unlock-recipe", recipe = name })
 end
+-- The game alert sound (spec 16.1): the programmable speaker's alarm-2, as a
+-- sound prototype so script can play it, in the alert category so the
+-- game's alert volume applies. Picked by the user by ear, Dec 16, 2026.
+data:extend({ {
+  type = "sound",
+  name = "ratio-alert",
+  filename = "__base__/sound/programmable-speaker/alarm-2.ogg",
+  category = "alert",
+} })

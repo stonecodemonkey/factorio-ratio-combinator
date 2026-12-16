@@ -588,6 +588,21 @@ A billboard has no output wires, so a program with `out` gets an error: "A billb
 
 The [billboard tutorial](billboards.md) walks through building and programming one. The screen fits 5, 7 or 12 rows, depending on the size. A label that doesn't fit is cut with "…" and its value stays whole. When there are more lines than rows, the last row says "+N more"; warnings and alerts come first, so they are the last to be cut.
 
+### As game alerts
+
+Tick **Game alerts** at the end of the editor's toolbar, and the program's active `alert` and `warn` lines also go to every player's alert bar, on any planet or platform, with a marker on the map. Clicking the alert opens the map at the combinator. It's an alarm you notice wherever you are, with no speakers to set up:
+
+```ratio
+input c = red_in
+alert "[item=coal] Nauvis: out of coal" when c[#coal] == 0
+warn "[item=coal] Nauvis: coal low" when c[#coal] < 1k
+```
+
+- **One alert per building.** The game keeps one alert for each building, so the active lines are joined into one message, `alert` lines first: "Nauvis: out of coal · Nauvis: coal low". Its icon is the red alert sign while any `alert` line is active, and the info sign for `warn` lines alone. Item tags such as `[item=coal]` are drawn as icons.
+- **Alerts beep, warnings don't.** An `alert` line plays an alarm sound once when it turns on. A line that turns off and back on within 10 seconds doesn't beep again, but a level hovering around its mark is still best handled with hysteresis: see `latch`, or the [logistics stock alarms](scenarios/logistics-stock-alarms.md) guide.
+- **It clears by itself.** The alert stays while its lines are active and goes within 10 seconds after they clear.
+- **It's a setting of the building, not part of the script.** It takes effect at once, without Apply, and it travels with blueprints, copy and paste, and undo. A billboard's editor has the same checkbox. Off by default, so existing combinators don't change.
+
 ---
 
 ## 11. State

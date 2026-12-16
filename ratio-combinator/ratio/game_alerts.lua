@@ -11,7 +11,7 @@
 local M = {}
 
 M.TAG = "ratio_game_alerts"           -- blueprint, ghost and undo tag (spec 16.3)
-M.SOUND = "utility/alert_destroyed"   -- once when an alert line turns on
+M.SOUND = "ratio-alert"             -- once when an alert line turns on (data.lua: speaker alarm-2)
 M.ICON_ALERT = { type = "virtual", name = "signal-alert" }
 M.ICON_WARN = { type = "virtual", name = "signal-info" }
 M.REFRESH = 300                       -- ticks; an alert lasts 600

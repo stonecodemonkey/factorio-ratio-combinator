@@ -27,6 +27,7 @@ A Ratio combinator has the same footprint, the same connectors and exactly the s
 - **Whole wires at once.** A wire's contents are a *bundle*, so `target - chest where it > 0` is the shortfall of every item in one expression.
 - **Time without clock circuits.** `pulse(10s)`, `held(x, 5s)`, `since(x)`, `rose(x)`, `latch(on: ..., off: ...)`, `smooth(x, 30s)` and `rate(x, 1min)`, with no off-by-one ticks.
 - **The game's own data.** Recipes, stack sizes, machine speeds, quality odds, spoil times, rocket capacity, production statistics, and the platform's location and travel.
+- **Alarms you notice anywhere.** Tick **Game alerts** and a combinator's `alert` and `warn` lines go to the alert bar on every planet and platform, with a beep for alerts. No speakers to set up.
 - **Your train network.** How many trains are moving, waiting at signals or without a path, and the longest any has been stuck. The editor lists stuck trains with a button that takes you to each one.
 - **Safe by design.** Every line reads the same snapshot of the inputs, and everything updates at once, so line order never matters. Programs are deterministic in multiplayer, and each one has an op budget, so one heavy program can't stall the game.
 

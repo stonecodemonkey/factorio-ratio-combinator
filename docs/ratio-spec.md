@@ -1959,7 +1959,7 @@ Tests: `tests/test_compiler.lua` "show templates" (values, icons for every signa
 
 ## 16. Game alerts
 
-Proposed Dec 15, 2026, at the user's request; **in design, not built**. To be tried locally and rolled back if the user doesn't like it. A player who rarely visits a planet wants to hear when something there runs low. Today that takes one programmable speaker per message, each set up by hand (see the logistics stock alarms guide). Three ways were compared (Dec 15, 2026): a Ratio statement that drives a wired speaker's settings (a new power: a program would configure another building), a new `announce` statement (new syntax), and a checkbox on the combinator. The checkbox was chosen: it needs no new language, keeps Ratio's "a program reads and writes signals" basis, and puts the feature in the GUI, where player features belong.
+Proposed Dec 15, 2026, at the user's request; **built Dec 16, 2026 on branch `game-alerts`** and checked in game with `/ratio-scene gamealerts` (joined lines with icons, beeps and hold-off, switch off, paste, blueprint). Not released yet. A player who rarely visits a planet wants to hear when something there runs low. Today that takes one programmable speaker per message, each set up by hand (see the logistics stock alarms guide). Three ways were compared (Dec 15, 2026): a Ratio statement that drives a wired speaker's settings (a new power: a program would configure another building), a new `announce` statement (new syntax), and a checkbox on the combinator. The checkbox was chosen: it needs no new language, keeps Ratio's "a program reads and writes signals" basis, and puts the feature in the GUI, where player features belong.
 
 This reverses the decision in 13.7 (Dec 1, 2026) not to make `alert` and `warn` raise game alerts. That decision rested on changing what released scripts do. Here nothing changes unless a player turns the checkbox on, so released scripts and existing combinators behave exactly as before.
 
@@ -1970,7 +1970,7 @@ Revised Dec 16, 2026, after the probe (16.5) and the user's two decisions (sound
 - The combinator's editor gets a checkbox, **Game alerts**, at the end of its toolbar, off by default. It takes effect at once, like a building setting, with no Apply.
 - While it is on and any of the program's `alert` or `warn` lines is active, the combinator raises **one custom game alert** for every connected player on its force: an entry in the alert bar and a map marker, seen on every planet and platform. Clicking it opens the map at the combinator.
 - One alert per combinator, because the game keeps one custom alert per entity. Its **message** joins the texts of all active lines, `alert` lines first, then `warn` lines, each group in script order, separated by ` · `. Its **icon** is `#signal-alert` if any `alert` line is active, else `#signal-info`.
-- **Sound:** when an `alert` line becomes active, the force hears the game's alert beep (`utility/alert_destroyed`) once. `warn` lines are silent. Refreshes are silent.
+- **Sound:** when an `alert` line becomes active, the force hears an alarm once: the programmable speaker's **alarm-2**, as the mod's own sound `ratio-alert` in the alert category. `warn` lines are silent. Refreshes are silent.
 - The setting changes nothing else: the status, the editor, the alt-mode text and the billboard screen show `alert` and `warn` lines as before, and the script is untouched.
 - The same checkbox appears in a Ratio billboard's editor, with the same meaning.
 
@@ -1999,7 +1999,7 @@ A blueprint without the tag (every blueprint made before this) builds with the c
 ### 16.4 Storage and cost
 
 - `storage.combinators[unit].game_alerts = true` when on; absent when off, so existing saves need no migration.
-- `rec.game_alert = { message, icon, raised = tick }` holds the alert currently kept up; `rec.alert_heard = { [text] = tick }` the last time each `alert` line was active, for the sound hold-off.
+- `rec.game_alert = { message, icon, raised = tick }` holds the alert currently kept up; `rec.alert_cleared = { [text] = tick }` when each `alert` line last went off, for the sound hold-off (entries older than 10 s are dropped).
 - `storage.game_alert_hosts[unit] = true` lists the combinators keeping an alert up, so a refresh every 5 s (`on_nth_tick(300)`) touches only those, including combinators whose runs are skipped because nothing changed.
 - Cost: nothing for a combinator with the checkbox off. With it on, building the joined message when the run's alert list changed, and one `add_custom_alert` per active combinator every 5 s.
 
@@ -2041,4 +2041,4 @@ Also found: **an entity holds one custom alert.** Five alerts raised from one co
 
 - `warn` uses `#signal-info` (seen in the probe). Both `alert` and `warn` lines raise alerts; only `alert` beeps (user, Dec 16, 2026).
 - Several active lines join into one alert (user, Dec 16, 2026).
-- Sound: the game's `utility/alert_destroyed`, to be confirmed by ear in the scene. The hold-off is 10 s.
+- Sound: the speaker's alarm-2, picked by the user by ear from ten candidates (Dec 16, 2026). The first choice, `utility/alert_destroyed`, is the game's attack and damage alert and was confusing. The hold-off is 10 s.

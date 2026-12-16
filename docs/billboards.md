@@ -145,6 +145,8 @@ alert "Out of coal" when chest[#coal] == 0
 
 A line with `when` appears only while its condition holds. While a warning or alert shows, the billboard's status is **Warning**, as a combinator's is.
 
+To be told about them when you're elsewhere, tick **Game alerts** in the billboard's editor. Its active warnings and alerts then also go to every player's alert bar, on any planet or platform, and an alert line beeps once when it turns on. See [the manual](manual.md#as-game-alerts).
+
 ![A medium billboard with a yellow warning and a red alert above an orange heading and two values, and a large one with "+4 more" on its last row](images/billboard-screen.png)
 
 ## 7. Numbers that move

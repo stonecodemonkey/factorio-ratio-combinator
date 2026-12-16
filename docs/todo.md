@@ -9,7 +9,12 @@ Fixes already made in the code, waiting for the next release. When a release is 
 ## Features
 
 
-- **Game alerts (first, from Dec 16, 2026):** a **Raise game alerts** checkbox, off by default, makes the program's `alert` and `warn` lines raise game alerts. Spec section 16, with the plan in 16.6; start with the probe (do alerts reach another planet?). Work on branch `game-alerts`; roll back if the user doesn't like it.
+- **Game alerts (built Dec 16, 2026, branch `game-alerts`, not merged or released):** a **Game alerts** checkbox makes the program's `alert` and `warn` lines raise game alerts (spec 16). Checked in game. Sound: the speaker's alarm-2 (user's pick). Left to do: merge into `main` when the user says. Changelog text for the release:
+
+  ```text
+  Features:
+    - Game alerts: a checkbox in the editor of a combinator or billboard. While it is on, the program's active alert and warn lines also go to every player's alert bar, on any planet or platform, as one alert for the building. An alert line plays an alarm sound once when it turns on. Off by default; the setting travels with blueprints, copy and paste, and undo.
+  ```
 
 ## Guides
 

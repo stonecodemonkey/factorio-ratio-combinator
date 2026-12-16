@@ -51,7 +51,7 @@ If `ratio-check` isn't found, tell the player once: in the Ratio repository's `v
 
 Keep it short:
 1. What the script does, in one or two sentences.
-2. **Wiring:** each input (colour, building, the setting to turn on) and the output (what to connect it to and the condition to set there).
+2. **Wiring:** each input (colour, building, the setting to turn on) and the output (what to connect it to and the condition to set there). If the script's `alert` or `warn` lines are meant as an alarm while the player is away, tell them to tick **Game alerts** in the editor.
 3. **To change:** each `const` and what it means.
 4. **Shows:** what each `show` line tells them, if it isn't obvious.
 
