@@ -1,5 +1,6 @@
 -- Storing program source in blueprint entity tags (spec 3.3).
 local entity = require("ratio/entity")
+local game_alerts = require("ratio/game_alerts")
 
 local M = {}
 
@@ -53,6 +54,7 @@ function M.on_setup_blueprint(e)
         end
       end
       bp.set_blueprint_entity_tag(index, M.TAG, rec.source or "")
+      if rec.game_alerts then bp.set_blueprint_entity_tag(index, game_alerts.TAG, true) end
       tagged = tagged + 1
     end
   end

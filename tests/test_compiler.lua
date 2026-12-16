@@ -1883,5 +1883,104 @@ test("scene scripts match their guides", function()
   eq(scene_scripts.crusher, guide_script("asteroid-crusher-control.md", 2), "crusher against its guide")
 end)
 
+---------------------------------------------------------------------------
+-- Game alerts (spec 16): one alert per combinator, kept up, beeps
+---------------------------------------------------------------------------
+local game_alerts = require("ratio/game_alerts")
+
+-- A combinator record with a mock entity, and the calls game_alerts makes.
+local function alert_rig(on)
+  local calls = {}
+  game_alerts.api = {
+    raise = function(host, icon, message) calls[#calls + 1] = { "raise", icon.name, message } end,
+    beep = function() calls[#calls + 1] = { "beep" } end,
+  }
+  storage = { combinators = {} }
+  local rec = { entity = { valid = true }, game_alerts = on or nil }
+  storage.combinators[7] = rec
+  return rec, calls
+end
+
+local DOT = game_alerts.SEPARATOR
+
+test("game alerts: one message, alert lines first, duplicates once", function()
+  local m, icon, loud = game_alerts.build({ { "warn", "W1" }, { "alert", "A1" }, { "warn", "W1" }, { "alert", "A2" } })
+  eq(m, "A1" .. DOT .. "A2" .. DOT .. "W1")
+  eq(icon.name, "signal-alert")
+  eq(loud, { A1 = true, A2 = true })
+  m, icon = game_alerts.build({ { "warn", "low" } })
+  eq(m, "low")
+  eq(icon.name, "signal-info")
+  eq(game_alerts.build({}), nil)
+end)
+
+test("game alerts: off costs nothing and raises nothing", function()
+  local rec, calls = alert_rig(false)
+  game_alerts.update(rec, 7, 100, { { "alert", "A" } })
+  eq(#calls, 0)
+  eq(rec.game_alert, nil)
+end)
+
+test("game alerts: raise and beep once, refresh, let go", function()
+  local rec, calls = alert_rig(true)
+  game_alerts.update(rec, 7, 100, { { "alert", "A" } })
+  eq(calls, { { "raise", "signal-alert", "A" }, { "beep" } })
+  game_alerts.update(rec, 7, 101, { { "alert", "A" } })
+  eq(#calls, 2, "same lines next run: nothing")
+  game_alerts.refresh(399)
+  eq(#calls, 2, "refresh before 300 ticks")
+  game_alerts.refresh(400)
+  eq(calls[3], { "raise", "signal-alert", "A" }, "refresh at 300 ticks")
+  game_alerts.update(rec, 7, 410, {})
+  eq(rec.game_alert, nil)
+  eq(storage.game_alert_hosts[7], nil)
+  game_alerts.refresh(800)
+  eq(#calls, 3, "no refresh once cleared")
+end)
+
+test("game alerts: a warn is silent; a new line changes the message at once", function()
+  local rec, calls = alert_rig(true)
+  game_alerts.update(rec, 7, 0, { { "warn", "W" } })
+  eq(calls, { { "raise", "signal-info", "W" } })
+  game_alerts.update(rec, 7, 5, { { "warn", "W" }, { "alert", "A" } })
+  eq(calls[2], { "raise", "signal-alert", "A" .. DOT .. "W" })
+  eq(calls[3], { "beep" })
+  eq(#calls, 3)
+end)
+
+test("game alerts: a line back within 10 s does not beep again", function()
+  local rec, calls = alert_rig(true)
+  game_alerts.update(rec, 7, 0, { { "alert", "A" } })
+  game_alerts.update(rec, 7, 60, {})
+  game_alerts.update(rec, 7, 120, { { "alert", "A" } })
+  eq(calls, { { "raise", "signal-alert", "A" }, { "beep" }, { "raise", "signal-alert", "A" } }, "back after 1 s: raised, silent")
+  game_alerts.update(rec, 7, 180, {})
+  game_alerts.update(rec, 7, 780, { { "alert", "A" } })
+  eq(calls[#calls], { "beep" }, "back after 10 s: beeps")
+end)
+
+test("game alerts: switching off stops the refresh", function()
+  local rec, calls = alert_rig(true)
+  game_alerts.update(rec, 7, 0, { { "alert", "A" } })
+  game_alerts.set(rec, 7, false)
+  eq(rec.game_alert, nil)
+  game_alerts.refresh(1000)
+  eq(#calls, 2)
+  game_alerts.set(rec, 7, true)
+  eq(rec.last_run, nil, "switching on forces a run")
+end)
+
+test("game alerts: lines from a real program", function()
+  local rec, calls = alert_rig(true)
+  local run = runner('alert "Iron low" when red_in[#iron-ore] < 100\nwarn "Copper low" when red_in[#copper-ore] < 100')
+  local _, _, ctx = run({ ["item/iron-ore/normal"] = 50, ["item/copper-ore/normal"] = 50 }, {}, 0)
+  game_alerts.update(rec, 7, 0, ctx.alerts)
+  eq(calls, { { "raise", "signal-alert", "Iron low" .. DOT .. "Copper low" }, { "beep" } })
+  _, _, ctx = run({ ["item/iron-ore/normal"] = 500, ["item/copper-ore/normal"] = 500 }, {}, 1)
+  game_alerts.update(rec, 7, 1, ctx.alerts)
+  eq(rec.game_alert, nil)
+  storage = nil
+end)
+
 print(string.format("%d passed, %d failed", passed, failed))
 return failed

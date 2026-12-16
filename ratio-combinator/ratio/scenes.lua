@@ -6,6 +6,7 @@
 local entity = require("ratio/entity")
 local scripts = require("ratio/scene_scripts")
 local crusher = require("ratio/scene_crusher")
+local game_alerts = require("ratio/game_alerts")
 
 local M = {}
 
@@ -147,6 +148,49 @@ SCENES.alarms = {
     end
     return "Roboport with 10 robots, 5 storage chests (3,000 iron: low; 2,500 processing units: high), " ..
       "the alarm combinator and two speakers. Both alarms sound after 30 seconds."
+  end,
+}
+
+-- Game alerts (spec 16): five Ratio combinators in a row, each with a sign
+-- of what it shows. 1: an alert the player switches with a constant
+-- combinator. 2: two alerts and a warn at once, with rich-text icons. 3: an
+-- alert on for 20 s of every 40 s. 4: an alert that flickers (1 s of every
+-- 3 s). 5: game alerts off, alert always on. Plus an empty combinator for
+-- the paste test.
+local GAME_ALERT_SCRIPTS = {
+  { on = true, label = "1 switch", source = 'alert "Switch: iron plates low" when red_in[#signal-A] > 0' },
+  { on = true, label = "2 joined", source = table.concat({
+    'alert "[item=iron-ore] Iron ore low" when true',
+    'alert "[item=coal] Coal low" when true',
+    'warn "[item=copper-ore] Copper ore getting low" when true',
+  }, "\n") },
+  { on = true, label = "3 timer", source = 'alert "Timer: on 20 s of every 40 s" when tick % 2400 < 1200\nshow "seconds into the cycle" (tick % 2400) / 60' },
+  { on = true, label = "4 flicker", source = 'alert "Flicker: on 1 s of every 3 s" when tick % 180 < 60' },
+  { on = false, label = "5 off", source = 'alert "Game alerts off: you should not see this one" when true' },
+}
+
+SCENES.gamealerts = {
+  w = 34, h = 12,
+  title = "Game alerts",
+  build = function(b)
+    for i, s in ipairs(GAME_ALERT_SCRIPTS) do
+      local x = 2.5 + i * 5
+      local r = place(b, entity.HOST, x, 6)
+      local rec = entity.register(r, s.source)
+      if s.on then game_alerts.set(rec, r.unit_number, true) end
+      if i == 1 then
+        local cc = place(b, "constant-combinator", x, 9.5)
+        local cb = cc.get_or_create_control_behavior()
+        cb.get_section(1).set_slot(1, { value = { type = "virtual", name = "signal-A", quality = "normal" }, min = 1 })
+        cb.enabled = false
+        wire(b, cc, W.circuit_red, r, W.combinator_input_red, "the switch to combinator 1")
+      end
+      b.ents[#b.ents + 1] = rendering.draw_text({ text = s.label, surface = b.surface, target = { b.o.x + x - 1.5, b.o.y + 3 }, color = { 1, 1, 1 }, scale = 1.5 })
+    end
+    -- Built by script, so no build event registers it: do it here.
+    entity.register(place(b, entity.HOST, 32.5, 6), "")
+    return "Combinators 1-4 have game alerts on, 5 has them off, the last one is empty (for the paste test). " ..
+      "Combinator 1's constant combinator is the switch: turn it on for an alert."
   end,
 }
 

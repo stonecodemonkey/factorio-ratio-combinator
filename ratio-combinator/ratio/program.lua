@@ -5,6 +5,7 @@ local runtime = require("ratio/runtime")
 local resolver = require("ratio/resolver")
 local space = require("ratio/space")
 local trains = require("ratio/trains")
+local game_alerts = require("ratio/game_alerts")
 
 local M = {}
 
@@ -372,6 +373,7 @@ function M.run(rec, unit, budget, tick)
   if not c.prog then
     rec.status = "error"
     rec.error = c.err
+    if rec.game_alert then game_alerts.stop(rec, unit) end
     return 0
   end
   rec.error = nil
@@ -447,6 +449,7 @@ function M.run(rec, unit, budget, tick)
   rec.status = (ctx.warn or #ctx.alerts > 0) and "warn" or "ok"
   rec.shows = ctx.shows
   rec.alerts = ctx.alerts
+  if rec.game_alerts or rec.game_alert then game_alerts.update(rec, unit, tick, ctx.alerts) end
 
   -- A billboard has no output wires (spec 14.3).
   if rec.kind == "board" then return ctx.ops end

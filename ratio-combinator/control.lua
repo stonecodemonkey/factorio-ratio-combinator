@@ -11,6 +11,7 @@ local display = require("ratio/display")
 local board = require("ratio/board")
 local trains = require("ratio/trains")
 local undo = require("ratio/undo")
+local game_alerts = require("ratio/game_alerts")
 -- Development tools: the test commands and their tick hooks. A release zip
 -- replaces ratio/devtools.lua with a stub that returns an empty table
 -- (tools/package.py), so the hooks are missing and devtools becomes nil.
@@ -65,7 +66,8 @@ local function on_built(e)
   local ent = e.entity
   if not (ent and ent.valid and entity.is_ratio(ent.name)) then return end
   local source = e.tags and e.tags[blueprint.TAG]
-  entity.register(ent, source)
+  local rec = entity.register(ent, source)
+  if e.tags and e.tags[game_alerts.TAG] then game_alerts.set(rec, ent.unit_number, true) end
   if devtools and devtools.on_ratio_event then devtools.on_ratio_event("built", e) end
 end
 
@@ -84,7 +86,8 @@ script.on_event(defines.events.on_entity_cloned, function(e)
   if not (dst and dst.valid) then return end
   if entity.is_ratio(dst.name) then
     local srec = entity.get(src)
-    entity.register(dst, srec and srec.source)
+    local rec = entity.register(dst, srec and srec.source)
+    if srec and srec.game_alerts then game_alerts.set(rec, dst.unit_number, true) end
   elseif entity.is_helper(dst.name) then
     dst.destroy() -- the cloned host gets fresh helpers of its own
   end
@@ -95,6 +98,7 @@ local function remove(unit)
   if rec then
     display.forget(rec)
     board.forget(rec)
+    game_alerts.stop(rec, unit)
   end
   gui.forget(unit)
   entity.unregister(unit)
@@ -167,11 +171,13 @@ script.on_event(defines.events.on_tick, function(e)
   end
 end)
 
--- Re-create a missing helper or wire once a second (spec 3.1).
-script.on_nth_tick(60, function()
+-- Re-create a missing helper or wire once a second (spec 3.1), and keep game
+-- alerts up (spec 16.2).
+script.on_nth_tick(60, function(e)
   for unit, rec in pairs(storage.combinators) do
     if not entity.ensure(rec) then remove(unit) end
   end
+  if storage.game_alert_hosts then safe_call(game_alerts.refresh, e.tick) end
 end)
 
 -- Status, icons, alt-mode text and open editors (spec 3.3 on_nth_tick(10)).
@@ -200,6 +206,7 @@ script.on_event(defines.events.on_gui_closed, gui.on_closed)
 script.on_event(defines.events.on_gui_click, gui.on_click)
 script.on_event(defines.events.on_gui_elem_changed, gui.on_elem_changed)
 script.on_event(defines.events.on_gui_selection_state_changed, gui.on_selection_changed)
+script.on_event(defines.events.on_gui_checked_state_changed, gui.on_checked)
 
 script.on_event(defines.events.on_player_removed, function(e)
   storage.editors[e.player_index] = nil
@@ -214,25 +221,31 @@ end)
 
 script.on_event(defines.events.on_player_setup_blueprint, blueprint.on_setup_blueprint)
 
--- The program of a Ratio combinator, or of its ghost (from its tags).
+-- The program of a Ratio combinator, or of its ghost (from its tags), and
+-- whether it raises game alerts.
 local function source_of(ent)
   local rec = entity.get(ent)
-  if rec then return rec.source or "" end
-  if entity.is_ghost(ent) then return (ent.tags or {})[blueprint.TAG] or "" end
+  if rec then return rec.source or "", rec.game_alerts == true end
+  if entity.is_ghost(ent) then
+    local tags = ent.tags or {}
+    return tags[blueprint.TAG] or "", tags[game_alerts.TAG] == true
+  end
 end
 
 local function on_pasted(e)
-  local source = source_of(e.source)
+  local source, alerts = source_of(e.source)
   if entity.is_ghost(e.destination) then
     if source then
       local tags = e.destination.tags or {}
       tags[blueprint.TAG] = source
+      tags[game_alerts.TAG] = alerts or nil
       e.destination.tags = tags
     end
     return
   end
   local drec = entity.get(e.destination)
   if not drec then return end
+  if source then game_alerts.set(drec, e.destination.unit_number, alerts) end
   if drec.kind == "board" then
     -- Lamp settings may have come with the paste; a board's lamp stays on (spec 14.2).
     entity.keep_board_on(e.destination)

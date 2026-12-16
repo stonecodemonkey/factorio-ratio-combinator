@@ -1967,7 +1967,7 @@ This reverses the decision in 13.7 (Dec 1, 2026) not to make `alert` and `warn` 
 
 Revised Dec 16, 2026, after the probe (16.5) and the user's two decisions (sound on `alert` only; join the lines).
 
-- The combinator's editor gets a checkbox, **Raise game alerts**, off by default.
+- The combinator's editor gets a checkbox, **Game alerts**, at the end of its toolbar, off by default. It takes effect at once, like a building setting, with no Apply.
 - While it is on and any of the program's `alert` or `warn` lines is active, the combinator raises **one custom game alert** for every connected player on its force: an entry in the alert bar and a map marker, seen on every planet and platform. Clicking it opens the map at the combinator.
 - One alert per combinator, because the game keeps one custom alert per entity. Its **message** joins the texts of all active lines, `alert` lines first, then `warn` lines, each group in script order, separated by ` · `. Its **icon** is `#signal-alert` if any `alert` line is active, else `#signal-info`.
 - **Sound:** when an `alert` line becomes active, the force hears the game's alert beep (`utility/alert_destroyed`) once. `warn` lines are silent. Refreshes are silent.

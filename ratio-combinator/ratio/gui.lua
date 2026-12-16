@@ -9,6 +9,7 @@ local library = require("ratio/library")
 local builtins = require("ratio/builtins")
 local blueprint = require("ratio/blueprint")
 local trains = require("ratio/trains")
+local game_alerts = require("ratio/game_alerts")
 
 local M = {}
 
@@ -121,7 +122,7 @@ local function titlebar(frame, unit, board)
   })
 end
 
-local function toolbar(parent)
+local function toolbar(parent, rec)
   local bar = parent.add({ type = "flow", direction = "horizontal" })
   bar.style.vertical_align = "center"
   bar.style.horizontal_spacing = 8
@@ -132,6 +133,9 @@ local function toolbar(parent)
   for i, e in ipairs(library) do items[i + 1] = e.title end
   bar.add({ type = "drop-down", name = PREFIX .. "example", items = items, selected_index = 1, tooltip = { "ratio-gui.examples-tooltip" } })
   bar.add({ type = "button", name = PREFIX .. "reference", caption = { "ratio-gui.reference" }, tooltip = { "ratio-gui.reference-tooltip" } })
+  -- Takes effect at once, like a building setting; not part of the program (spec 16.1).
+  return bar.add({ type = "checkbox", name = PREFIX .. "game_alerts", state = rec.game_alerts == true,
+    caption = { "ratio-gui.game-alerts" }, tooltip = { "ratio-gui.game-alerts-tooltip" } })
 end
 
 -- The reference panel (spec 5.5), drawn from the built-in catalogue.
@@ -192,7 +196,7 @@ function M.open(player, rec)
   body.style.horizontal_spacing = 12
 
   local left = body.add({ type = "frame", style = "inside_shallow_frame_with_padding", direction = "vertical" })
-  toolbar(left)
+  local alerts_box = toolbar(left, rec)
   local draft = rec.drafts and rec.drafts[player.index]
   local box = left.add({ type = "text-box", name = PREFIX .. "source", text = draft or rec.source or "" })
   box.word_wrap = false
@@ -230,7 +234,7 @@ function M.open(player, rec)
 
   storage.editors[player.index] = {
     unit = unit, frame = frame, source = box, error = err, values = values, footer = footer, stuck = stuck,
-    side_title = side_title, values_pane = pane, ref_pane = ref,
+    side_title = side_title, values_pane = pane, ref_pane = ref, alerts_box = alerts_box,
     note = draft and { "ratio-gui.draft-note" } or (rec.ghost and { "ratio-gui.ghost-note" }) or nil,
   }
   recount()
@@ -250,6 +254,7 @@ function M.open_ghost(player, ghost)
       entity = ghost, ghost = true, status = "ghost",
       kind = entity.BOARDS[ghost.ghost_name] and "board" or nil,
       source = (ghost.tags or {})[blueprint.TAG] or "",
+      game_alerts = (ghost.tags or {})[game_alerts.TAG] == true or nil,
       last_out = { red = {}, green = {} },
     }
     storage.ghost_records[unit] = rec
@@ -425,6 +430,8 @@ function M.refresh(player_index)
     return
   end
 
+  -- Another player, a paste or an undo may have changed the setting.
+  if ed.alerts_box and ed.alerts_box.valid then ed.alerts_box.state = rec.game_alerts == true end
   local prog = not rec.ghost and program.program(ed.unit) or nil
   local r = rows(ed, rec, prog)
   if prog then
@@ -587,6 +594,24 @@ function M.on_selection_changed(e)
   if not entry then return end
   ed.source.text = entry.source
   ed.note = { "ratio-gui.example-loaded", entry.title }
+  M.refresh(e.player_index)
+end
+
+function M.on_checked(e)
+  if not (e.element.valid and e.element.name == PREFIX .. "game_alerts") then return end
+  local ed, rec = editor_of(e)
+  if not ed then return end
+  local on = e.element.state
+  if rec.ghost then
+    -- Saved in the ghost's tags, like its program.
+    rec.game_alerts = on or nil
+    local tags = rec.entity.tags or {}
+    tags[game_alerts.TAG] = on or nil
+    rec.entity.tags = tags
+  else
+    game_alerts.set(rec, ed.unit, on)
+  end
+  ed.note = { on and "ratio-gui.game-alerts-on" or "ratio-gui.game-alerts-off" }
   M.refresh(e.player_index)
 end
 

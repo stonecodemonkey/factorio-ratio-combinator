@@ -12,6 +12,7 @@
 -- isn't found at once is tried again on the next ticks (storage.undo_pending).
 local entity = require("ratio/entity")
 local blueprint = require("ratio/blueprint")
+local game_alerts = require("ratio/game_alerts")
 
 local M = {}
 
@@ -38,6 +39,7 @@ local function tag_action(p)
       if action.type == "removed-entity" and t and t.name == p.name and t.position and near(t.position, p.position)
         and (not action.surface_index or action.surface_index == p.surface) then
         stack.set_undo_tag(i, a, TAG, p.source)
+        if p.game_alerts then stack.set_undo_tag(i, a, game_alerts.TAG, true) end
         return true
       end
     end
@@ -51,7 +53,7 @@ function M.on_removed(player_index, ent)
   local rec = entity.get(ent)
   local source = rec and rec.source or ""
   if source == "" then return end
-  local p = { player = player_index, name = ent.name, position = ent.position, surface = ent.surface.index, source = source, tries = 0 }
+  local p = { player = player_index, name = ent.name, position = ent.position, surface = ent.surface.index, source = source, game_alerts = rec.game_alerts, tries = 0 }
   if tag_action(p) then
     if M.log then M.log("undo tag set during the event for " .. ent.name) end
     return
@@ -79,6 +81,7 @@ end
 function M.on_undo_applied(e)
   for _, action in ipairs(e.actions or {}) do
     local source = action.tags and action.tags[TAG]
+    local alerts = action.tags and action.tags[game_alerts.TAG] == true
     local t = action.target
     if action.type == "removed-entity" and source and t and t.position then
       local surface = game.surfaces[action.surface_index or 1]
@@ -87,6 +90,7 @@ function M.on_undo_applied(e)
         for _, g in pairs(surface.find_entities_filtered({ position = t.position, ghost_name = t.name })) do
           local tags = g.tags or {}
           tags[TAG] = source
+          tags[game_alerts.TAG] = alerts or nil
           g.tags = tags
           restored = "ghost"
         end
@@ -94,6 +98,7 @@ function M.on_undo_applied(e)
           local rec = entity.get(b)
           if rec and (rec.source or "") == "" then
             rec.source = source
+            if alerts then game_alerts.set(rec, b.unit_number, true) end
             restored = "building"
           end
         end
