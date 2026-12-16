@@ -2,6 +2,35 @@
 -- Kept apart from scenes.lua, which needs the game, so tests can compile them.
 -- Each must match the script in its guide under docs/scenarios/.
 return {
+  drain = [==[
+-- Steered merge: takes a set share of the merged belt from the splitter's
+-- left input, by switching its input priority between left and right.
+-- One Ratio combinator per splitter.
+-- Red input: the belt piece just before the splitter's left input.
+-- Green input: the belt piece just after the splitter's output.
+--   Both belt pieces: Read belt contents, Pulse.
+-- Red output: #L = 1 or #R = 1, to the splitter.
+--   Splitter: Set input side, left condition L > 0, right condition R > 0.
+
+const share = 1/2        -- of the items going out, this share comes from the left
+const slack = 8          -- items the left side may run ahead or behind
+
+mem owed = 0             -- items the left input is behind its share
+let behind = clamp(owed + sum(green_in) * share - sum(red_in), -slack, slack)
+owed := behind
+
+out red #L = 1 when behind > 0
+out red #R = 1 when behind <= 0
+
+mem went = 0             -- counted since the start, to check the split
+mem took = 0
+went += sum(green_in)
+took += sum(red_in)
+
+show "Target share from the left, %" 100 * share
+show "Measured share from the left, %" if went > 0 then 100 * took / went else 0
+]==],
+
   balance = [==[
 -- Steered splitter: sends a set share of the items coming in to the left
 -- output, by switching the splitter's output priority between left and right.

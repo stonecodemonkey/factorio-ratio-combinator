@@ -43,6 +43,7 @@ For the language itself, see the [manual](../manual.md). For general-purpose scr
 
 | Scenario | What it does |
 | --- | --- |
+| [Steered belt merge](steered-belt-merge.md) | Merges three full belts onto one and takes a third from each, or any shares, so mining fields or smelter columns are drained evenly instead of 25/25/50. |
 | [Steered belt split](steered-belt-split.md) | Splits one belt evenly three ways, or in any shares such as 40/30/20/10, with a plain staircase of splitters steered by Ratio instead of a balancer. |
 | [Remote alarms](remote-alarms.md) | Uses game alerts to reach you on any planet: an alert when a biochamber runs out of eggs, and a Nauvis billboard that lists nine raw materials and names any that run low. |
 | [Logistics stock alarms](logistics-stock-alarms.md) | Watches chosen items in the logistic network and sounds a game alert through programmable speakers when one runs low or high, with hysteresis so a hovering level doesn't keep re-alarming. |

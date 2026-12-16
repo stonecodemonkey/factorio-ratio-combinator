@@ -572,20 +572,23 @@ local function pulse_reader(b, belt)
   if not ok then note(b, "belt reader: " .. tostring(err)) end
 end
 
-local function steered(b, splitter, out_belt, in_belt, share, x, y, what)
+-- merge: steer the input side with the merge script (Steered belt merge).
+local function steered(b, splitter, red_belt, green_belt, share, x, y, what, merge)
+  local side = merge and "input" or "output"
   local ok, err = pcall(function()
     local cb = splitter.get_or_create_control_behavior()
-    cb.set_output_side = true
-    cb.output_left_condition = { first_signal = virtual("L"), comparator = ">", constant = 0 }
-    cb.output_right_condition = { first_signal = virtual("R"), comparator = ">", constant = 0 }
+    cb["set_" .. side .. "_side"] = true
+    cb[side .. "_left_condition"] = { first_signal = virtual("L"), comparator = ">", constant = 0 }
+    cb[side .. "_right_condition"] = { first_signal = virtual("R"), comparator = ">", constant = 0 }
   end)
   if not ok then note(b, what .. " splitter: " .. tostring(err)) end
-  pulse_reader(b, out_belt)
-  pulse_reader(b, in_belt)
+  pulse_reader(b, red_belt)
+  pulse_reader(b, green_belt)
   local r = place(b, entity.HOST, x, y)
-  entity.register(r, (scripts.balance:gsub("const share = [%d/%.]+", "const share = " .. share, 1)))
-  wire(b, out_belt, W.circuit_red, r, W.combinator_input_red, what .. ": left output belt to the combinator")
-  wire(b, in_belt, W.circuit_green, r, W.combinator_input_green, what .. ": input belt to the combinator")
+  local src = merge and scripts.drain or scripts.balance
+  entity.register(r, (src:gsub("const share = [%d/%.]+", "const share = " .. share, 1)))
+  wire(b, red_belt, W.circuit_red, r, W.combinator_input_red, what .. ": red belt to the combinator")
+  wire(b, green_belt, W.circuit_green, r, W.combinator_input_green, what .. ": green belt to the combinator")
   wire(b, r, W.combinator_output_red, splitter, W.circuit_red, what .. ": the combinator to the splitter")
 end
 
@@ -626,6 +629,50 @@ SCENES.split = {
     steered(b, s2, o2[10], mid[12], "1/2", X + 5.5, 12, "second splitter")
     b.center = { 6, 11 }
     return "A full turbo belt split three ways. After a minute both combinators should show a measured share close to their target: 33.3% and 50%."
+  end,
+}
+
+-- Steered belt merge: three full turbo belts (iron, copper, stone) merged onto
+-- one by two splitters in a staircase, each steering its input side with its
+-- own Ratio combinator, so each source gives a third. Loaders from infinity
+-- chests feed them; a loader into a deleting infinity chest empties the
+-- output. No power needed.
+SCENES.merge = {
+  w = 13, h = 22, own_power = true,
+  title = "Steered belt merge",
+  build = function(b)
+    local X = 3
+    local function belts(x, from, to)
+      local list = {}
+      for y = from, to, -1 do list[y] = place(b, "turbo-transport-belt", x + 0.5, y + 0.5) end
+      return list
+    end
+    local function loader(x, y, kind)
+      local ok, err = pcall(function()
+        b.ents[#b.ents + 1] = b.surface.create_entity({ name = "turbo-loader", position = { b.o.x + x + 0.5, b.o.y + y },
+          direction = D.north, type = kind, force = b.force, create_build_effect_smoke = false })
+      end)
+      if not ok then note(b, kind .. " loader: " .. tostring(err)) end
+    end
+    local feeds = {}
+    for k, item in ipairs({ "iron-plate", "copper-plate", "stone" }) do
+      local x = X + k - 1
+      local chest = place(b, "infinity-chest", x + 0.5, 19.5)
+      pcall(function() chest.set_infinity_container_filter(1, { name = item, count = 100, mode = "exactly" }) end)
+      loader(x, 18, "output")
+      feeds[k] = belts(x, 16, k == 3 and 11 or 14)
+    end
+    local m1 = place(b, "turbo-splitter", X + 1, 13.5)
+    local mid = belts(X + 1, 12, 11)
+    local m2 = place(b, "turbo-splitter", X + 2, 10.5)
+    local out = belts(X + 2, 9, 4)
+    loader(X + 2, 3, "input")
+    local sink = place(b, "infinity-chest", X + 2.5, 1.5)
+    pcall(function() sink.remove_unfiltered_items = true end)
+    steered(b, m1, feeds[1][14], mid[12], "1/2", X + 4.5, 14, "first splitter", true)
+    steered(b, m2, mid[11], out[9], "2/3", X + 5.5, 11, "second splitter", true)
+    b.center = { 6, 11 }
+    return "Three full turbo belts merged onto one. After a minute the combinators should show measured shares close to 50% and 66.7%, so each source gives a third."
   end,
 }
 
@@ -1144,13 +1191,14 @@ function M.names()
   for name in pairs(SCENES) do list[#list + 1] = name end
   list[#list + 1] = "crusher"
   list[#list + 1] = "balance"
+  list[#list + 1] = "drain"
   table.sort(list)
   return list
 end
 
 function M.build(player, name)
   if name == "crusher" then return crusher.build(player) end
-  if name == "balance" then return balance.build(player) end
+  if name == "balance" or name == "drain" then return balance.build(player, name) end
   local scene = SCENES[name]
   if not scene then
     player.print("[Ratio] Unknown scene '" .. tostring(name) .. "'. Scenes: " .. table.concat(M.names(), ", ") .. ".")

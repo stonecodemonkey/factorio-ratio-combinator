@@ -23,7 +23,7 @@ Fixes already made in the code, waiting for the next release. When a release is 
   | N → M, throughput unlimited | Full TU balancers | Still needs a splitter network that connects every input to every output; Ratio could make it shallower, not simple | No |
   | Lane balancing | Lane balancers | Splitters don't move items between lanes; lane balancers work by sideloading | No |
 
-  Status (Dec 16, 2026): `/ratio-probe splitter` answered the circuit semantics; `/ratio-scene balance` showed the steered chain matching the vanilla tree on all four tiers (within 0.1 points, no throughput loss). The even/weighted split guide is written (`steered-belt-split.md`, scene `/ratio-scene split`), waiting for screenshots. Next: even drain and even train unloading.
+  Status (Dec 16, 2026): `/ratio-probe splitter` answered the circuit semantics; `/ratio-scene balance` showed the steered chain matching the vanilla tree on all four tiers (within 0.1 points, no throughput loss). The even/weighted split guide is written (`steered-belt-split.md`, scene `/ratio-scene split`), done with screenshots (commit 8a2cb96). `/ratio-scene drain` showed steered merges even on all tiers (vanilla staircase 25/25/50); the merge guide is written (`steered-belt-merge.md`, scene `/ratio-scene merge`), with screenshots. Next: even train unloading.
 
   Before writing: read the `SplitterPriority` page of the API docs for the exact conditions; then a test scene (`/ratio-scene balance`) with a steered 1 → 4 row beside a vanilla 1 → 4 balancer, both fed the same partial belt, reporting each output's share over a few minutes, plus one weighted case and one blocked output. Write the guides from the scene only if the steered row matches the balancer.
 
