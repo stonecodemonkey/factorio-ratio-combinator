@@ -996,6 +996,17 @@ function R.flow(ctx, b, category)
   return out
 end
 
+-- Items in the stacks of the chests wired to the input that spoil within d
+-- ticks (spec 17). ctx.spoiling returns the counts and the ops it used: the
+-- slots walked when it refreshed (once a second), plus the stacks it checked.
+function R.spoiling(ctx, d)
+  ctx.ops = ctx.ops + 1
+  if not ctx.spoiling then return {} end
+  local out, n = ctx.spoiling(d)
+  ctx.ops = ctx.ops + (n or 0)
+  return out
+end
+
 -- Expected recycler output for one item, at the item's quality (spec 7.6).
 local EMPTY_RECYCLING = { products = {}, self = false }
 local function recycling(k) return (k ~= "" and res.recycling(k)) or EMPTY_RECYCLING end

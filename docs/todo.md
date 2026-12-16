@@ -8,7 +8,7 @@ Fixes already made in the code, waiting for the next release. When a release is 
 
 ## Features
 
-None in progress.
+- **Queued for the next release (not pushed; releases are batched, the user's decision Dec 16, 2026):** the `spoiling(d)` built-in (spec 17) and the Egg burner guide, `/ratio-scene eggs`. Changelog entry to write at release.
 
 ## Guides
 

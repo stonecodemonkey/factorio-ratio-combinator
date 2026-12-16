@@ -36,6 +36,7 @@ For the language itself, see the [manual](../manual.md). For general-purpose scr
 | [Fulgora scrap overflow](fulgora-scrap-overflow.md) | Takes the surplus of any scrap product whose storage is full out to a void recycler loop, so one full chest never stalls the line. |
 | [One-assembler mall](one-assembler-mall.md) | Makes whichever mall item is furthest below its target in the logistic network and requests its ingredients. |
 | [Productivity module 3](productivity-module-3.md) | Keeps an electromagnetic plant's requester chest stocked, and requests a biter egg only when the plant needs one and the module chest has room, so no eggs hatch. |
+| [Egg burner](egg-burner.md) | Burns pentapod eggs in a heating tower before they hatch: an inserter set to Spoiled first runs only while some stack in the chest hatches within 2 minutes, so fresh eggs stay. |
 | [Minimum stock](minimum-stock.md) | Runs the machines that make an item only while the logistic network is short of it, between a low and a high mark. The example keeps nutrients on Gleba. |
 
 ## Logistics

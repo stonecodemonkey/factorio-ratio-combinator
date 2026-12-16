@@ -180,6 +180,61 @@ local function silo_reader(rec, host)
   end
 end
 
+-- Spec 17: the chests wired directly to the input, and the spoil tick of
+-- every stack in them. The slots are walked at most once a second (a 48-slot
+-- steel chest costs about 12 us) and kept in rec.spoil_snap; each query then
+-- counts the stacks due within its window.
+local SPOIL_RECHECK = 60
+local SPOIL_TYPES = { container = true, ["logistic-container"] = true }
+
+local function find_containers(host, ids)
+  local found, seen = {}, {}
+  for _, id in ipairs({ ids.red, ids.green }) do
+    local conn = host.get_wire_connector(id, false)
+    if conn then
+      for _, c in pairs(conn.real_connections) do
+        local owner = c.target and c.target.owner
+        if owner and owner.valid and SPOIL_TYPES[owner.type] and not seen[owner.unit_number] then
+          seen[owner.unit_number] = true
+          found[#found + 1] = owner
+        end
+      end
+    end
+  end
+  return found
+end
+
+local function spoiling_reader(rec, host)
+  return function(within)
+    local tick = game.tick
+    local snap, walked = rec.spoil_snap, 0
+    if not snap or tick - snap.tick >= SPOIL_RECHECK then
+      snap = { tick = tick, stacks = {} }
+      for _, chest in ipairs(find_containers(host, inputs(rec))) do
+        local inv = chest.get_inventory(defines.inventory.chest)
+        if inv then
+          for i = 1, #inv do
+            local st = inv[i]
+            if st.valid_for_read then
+              local due = st.spoil_tick
+              if due > 0 then
+                snap.stacks[#snap.stacks + 1] = { "item/" .. st.name .. "/" .. st.quality.name, due, st.count }
+              end
+            end
+          end
+          walked = walked + #inv
+        end
+      end
+      rec.spoil_snap = snap
+    end
+    local out = {}
+    for _, s in ipairs(snap.stacks) do
+      if s[2] - tick <= within then out[s[1]] = (out[s[1]] or 0) + s[3] end
+    end
+    return out, walked + #snap.stacks
+  end
+end
+
 -- The logistic network covering the combinator, looked up once a second (spec 7.2).
 local NETWORK_RECHECK = 60
 local function network(rec, host)
@@ -400,6 +455,7 @@ function M.run(rec, unit, budget, tick)
       best_quality = p.uses_best_quality and best_quality_reader(rec, host) or nil,
       space = p.uses_space and space_reader(host) or nil,
       trains = p.uses_trains and trains_reader(host) or nil,
+      spoiling = p.uses_spoiling and spoiling_reader(rec, host) or nil,
     }
     c.fns = fns
   end
@@ -408,7 +464,7 @@ function M.run(rec, unit, budget, tick)
     shows = {}, alerts = {}, warn = false,
     watch = (storage.watched and storage.watched[unit]) and {} or nil,
     rand = fns.rand, silo = fns.silo, logistics = fns.logistics, flow = fns.flow,
-    best_quality = fns.best_quality, space = fns.space, trains = fns.trains,
+    best_quality = fns.best_quality, space = fns.space, trains = fns.trains, spoiling = fns.spoiling,
   }
   -- Temporal and every-block state belongs to one version of the source: an
   -- edit starts it afresh (spec 2.5). The compile cache is rebuilt after every

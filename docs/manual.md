@@ -1124,6 +1124,13 @@ let lasts    = #yumako.spoil_time
 warn "Buffer will spoil before it is used" when buffer[#yumako] > use_rate * lasts
 ```
 
+`spoiling(d)` looks inside the chests wired straight to the combinator's input and gives, per item and quality, how many are in stacks that spoil within `d`. A wire carries only counts, so this is the one way to see freshness. It reads wooden, iron and steel chests and logistic chests, once a second at most; a chest reached through a pole isn't found. Every item in a stack shares one timer, so a stack counts whole or not at all. The [egg burner](scenarios/egg-burner.md) guide uses it to burn pentapod eggs before they hatch:
+
+```ratio
+let soon = spoiling(2min)[#pentapod-egg]
+out red #E = 1 when soon > 0          -- enables an inserter set to Spoiled first
+```
+
 ---
 
 ## 18. Cost, errors and limits
@@ -1245,7 +1252,7 @@ x in /min           convert a rate or duration to a number
 | Bundles | `sum` `count` `avg` `argmin` `argmax` `top` `bottom` `any` `all` |
 | Signals and quality | `with_quality` `level` `rank` `next` `quality` `stacks` |
 | Time | `prev` `delta` `rose` `fell` `changed` `since` `held` `pulse` `latch` `rate` `smooth` |
-| Game data | `recipe` `machine` `machines` `inputs_for` `output_of` `recycle` `self_recycles` `rockets_for` `quality_odds` `made` `used` |
+| Game data | `recipe` `machine` `machines` `inputs_for` `output_of` `recycle` `self_recycles` `rockets_for` `quality_odds` `made` `used` `spoiling` |
 | Globals | `now` `tick` `here` `best_quality` `platform` `logistics` `silo` `trains` |
 
 The editor's **Reference** button lists all of them, with a description and an example for each:

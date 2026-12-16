@@ -56,6 +56,14 @@ local function runner(src, budget)
       best_quality = function() return env.best_quality or "normal" end,
       -- env.space: the fields of here and platform, as space.read returns them
       space = function(field) if env.space then return env.space[field] end end,
+      -- env.spoiling = { { key, spoil tick, count } }: the wired chests' stacks
+      spoiling = function(d)
+        local out = {}
+        for _, s in ipairs(env.spoiling or {}) do
+          if s[2] - env.tick <= d then out[s[1]] = (out[s[1]] or 0) + s[3] end
+        end
+        return out, #(env.spoiling or {})
+      end,
     }
     runtime.prepare_state(ctx, hidden, held)
     if not prog.run(ctx) then return nil, nil, ctx end
@@ -663,7 +671,7 @@ test("built-in catalogue matches the checker", function()
     if e.m > builtins.CURRENT and done then error(e.name .. " is implemented but listed for milestone " .. e.m) end
     if not (e.sig and e.desc and e.example and e.group) then error(e.name .. " is missing reference text") end
   end
-  eq(fns, 51, "functions (spec 13.3)")
+  eq(fns, 52, "functions (spec 13.3)")
   eq(globals, 8, "globals (spec 13.3)")
   for _, name in ipairs(check.function_names()) do
     if not builtins.by_kind.fn[name] then error("the checker has '" .. name .. "' but the catalogue does not") end
@@ -1877,7 +1885,7 @@ test("scene scripts match their guides", function()
   for key, doc in pairs({ backup_steam = "backup-steam.md", nuclear = "nuclear-fuel-saver.md", aquilo = "aquilo-heating.md",
       belt = "belt-throughput-meter.md", ore = "ore-depletion-forecast.md", priority = "station-priority-by-need.md",
       outpost = "outpost-resupply.md", sorter = "quality-sorter.md", scrap = "fulgora-scrap-overflow.md",
-      mall = "one-assembler-mall.md" }) do
+      mall = "one-assembler-mall.md", eggs = "egg-burner.md" }) do
     eq(scene_scripts[key], guide_script(doc), key .. " against " .. doc)
   end
   eq(scene_scripts.crusher, guide_script("asteroid-crusher-control.md", 2), "crusher against its guide")
@@ -1980,6 +1988,46 @@ test("game alerts: lines from a real program", function()
   game_alerts.update(rec, 7, 1, ctx.alerts)
   eq(rec.game_alert, nil)
   storage = nil
+end)
+
+---------------------------------------------------------------------------
+-- spoiling(d) (spec 17): stacks in the wired chests due within d
+---------------------------------------------------------------------------
+test("spoiling: counts the stacks due within the window", function()
+  local run, env = runner('let soon = spoiling(2min)\nout red soon\nshow "eggs" soon[#pentapod-egg]')
+  -- env.spoiling: { key, tick the stack spoils, count }
+  env.spoiling = {
+    { I("pentapod-egg"), 1000, 20 },            -- due in 1000 ticks: inside 2 min (7200)
+    { I("pentapod-egg"), 9000, 20 },            -- due in 9000 ticks: outside
+    { I("pentapod-egg", "rare"), 500, 3 },      -- rare eggs are a separate signal
+    { I("pentapod-egg"), 7200, 5 },             -- exactly 2 min: inside
+  }
+  local r = run({}, {}, 0)
+  eq(r, { [I("pentapod-egg")] = 25, [I("pentapod-egg", "rare")] = 3 })
+  r = run({}, {}, 1900)                         -- later, the 9000 stack is inside too
+  eq(r, { [I("pentapod-egg")] = 45, [I("pentapod-egg", "rare")] = 3 })
+end)
+
+test("spoiling: no chest wired gives nothing", function()
+  local run = runner('out red #E = 1 when spoiling(2min)[#pentapod-egg] > 0')
+  local r = run({}, {}, 0)
+  eq(r, {})
+end)
+
+test("spoiling: needs one Duration", function()
+  has(compiler.format_error(compile_error("let s = spoiling(5)")), "needs a Duration")
+  has(compiler.format_error(compile_error("let s = spoiling(2min, 1s)")), "takes 1 argument")
+end)
+
+test("spoiling: a live read, so the program is not pure", function()
+  eq(compile('out red #E = 1 when spoiling(1min)[#pentapod-egg] > 0').pure, false)
+end)
+
+test("spoiling: a script that already names something spoiling keeps compiling", function()
+  local run = runner('let spoiling = red_in[#spoilage]\nout #A = spoiling')
+  local r = run({ [I("spoilage")] = 7 }, {}, 0)
+  eq(r, { [V("A")] = 7 })
+  has(compiler.format_error(compile_error('let spoiling = 1\nlet x = spoiling(1min)')), "not a function")
 end)
 
 print(string.format("%d passed, %d failed", passed, failed))

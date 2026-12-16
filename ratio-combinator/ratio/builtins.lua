@@ -80,6 +80,7 @@ add(G, "fn", "self_recycles", "self_recycles(s)", 6, "True if recycling the item
 add(G, "fn", "rockets_for", "rockets_for(b)", 5, "Launches needed to send a Bundle of items.", "rockets_for(requests)")
 add(G, "fn", "quality_odds", "quality_odds(chance, from: q)", 5, "Expected share of output at each tier.", "quality_odds(0.248, from: rare)")
 add(G, "fn", "made", "made(b)", 5, "This surface's production rate of each signal in b, over the last minute.", "made(buffers)")
+add(G, "fn", "spoiling", "spoiling(d)", 6, "For the chests wired directly to this combinator's input: how many of each item are in stacks that spoil within d. Read once a second.", "spoiling(2min)[#pentapod-egg] > 0")
 add(G, "fn", "used", "used(b)", 5, "This surface's consumption rate of each signal in b, over the last minute.", "used(buffers)")
 
 G = "Globals"

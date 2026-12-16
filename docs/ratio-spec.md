@@ -1455,12 +1455,12 @@ Ratio trades general-purpose power for guaranteed safety and a factory-shaped vo
 | Aggregates (9) | `sum` `count` `avg` `argmin` `argmax` `top` `bottom` `any` `all` |
 | Signals and quality (6) | `with_quality` `level` `rank` `next` `quality` `stacks` |
 | Signal properties | `.quality` `.base` `.stack` `.per_rocket` `.spoil_time` `.kind` |
-| Game data (11) | `recipe` `machine` `machines` `inputs_for` `output_of` `recycle` `self_recycles` `rockets_for` `quality_odds` `made` `used` |
+| Game data (12) | `recipe` `machine` `machines` `inputs_for` `output_of` `recycle` `self_recycles` `rockets_for` `quality_odds` `made` `used` `spoiling` |
 | Temporal (11) | `prev` `delta` `rose` `fell` `changed` `since` `held` `pulse` `latch` `rate` `smooth` |
 | Globals (8) | `now` `tick` `here` `best_quality` `platform` `logistics` `silo` `trains` |
 | Statements | `out` `show` `alert` `warn` |
 
-That is 51 functions and 7 globals. Functions with Bundle arguments apply element-wise unless they are aggregates.
+That is 52 functions and 8 globals. Functions with Bundle arguments apply element-wise unless they are aggregates.
 
 ### 13.4 Limits
 

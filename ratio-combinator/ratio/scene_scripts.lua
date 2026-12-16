@@ -2,6 +2,26 @@
 -- Kept apart from scenes.lua, which needs the game, so tests can compile them.
 -- Each must match the script in its guide under docs/scenarios/.
 return {
+  eggs = [==[
+-- Egg burner: burns pentapod eggs before they hatch. An inserter set to take
+-- the most spoiled eggs first moves them into a heating tower, but only while
+-- some stack in the chest hatches within the margin, so fresh eggs stay.
+-- Red input: the egg chest, wired straight to this combinator.
+-- Red output: #E = 1 while eggs are close to hatching.
+--   Burner inserter (chest -> heating tower): spoil priority "Spoiled first",
+--   Enable/disable with condition E > 0.
+
+const margin = 2min                    -- burn eggs that hatch within this
+
+let soon = spoiling(margin)[#pentapod-egg]
+
+out red #E = 1 when soon > 0
+
+show "Eggs in chest" red_in[#pentapod-egg]
+show "Hatching within 2 min" soon
+show "Burning" soon > 0
+]==],
+
   alarms = [==[
 -- Stock alarms with hysteresis: an alarm sets when an item crosses its mark
 -- and clears only once it is back past the mark by the margin.

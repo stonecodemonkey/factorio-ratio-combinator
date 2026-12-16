@@ -489,6 +489,7 @@ Generated from the catalogue the in-game Reference panel uses.
 | `rockets_for(b)` | Launches needed to send a Bundle of items. | `rockets_for(requests)` |
 | `quality_odds(chance, from: q)` | Expected share of output at each tier. | `quality_odds(0.248, from: rare)` |
 | `made(b)` | This surface's production rate of each signal in b, over the last minute. | `made(buffers)` |
+| `spoiling(d)` | For the chests wired directly to this combinator's input: how many of each item are in stacks that spoil within d. Read once a second. | `spoiling(2min)[#pentapod-egg] > 0` |
 | `used(b)` | This surface's consumption rate of each signal in b, over the last minute. | `used(buffers)` |
 
 ### Globals

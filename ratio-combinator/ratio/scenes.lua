@@ -7,12 +7,13 @@ local entity = require("ratio/entity")
 local scripts = require("ratio/scene_scripts")
 local crusher = require("ratio/scene_crusher")
 local game_alerts = require("ratio/game_alerts")
+local probe_eggburn = require("ratio/probe_eggburn")
 
 local M = {}
 
 local W = defines.wire_connector_id
 local D = defines.direction
-local NATURAL = { cliff = true, tree = true, ["simple-entity"] = true, fish = true, corpse = true, ["item-entity"] = true }
+local NATURAL = { cliff = true, tree = true, ["simple-entity"] = true, fish = true, corpse = true, ["item-entity"] = true, plant = true }
 local KEEP = { character = true, resource = true }
 
 ---------------------------------------------------------------------------
@@ -360,6 +361,38 @@ local function enable_on(b, e, letter, what)
   end)
   if not ok then note(b, what .. ": could not set the enable condition: " .. tostring(err)) end
 end
+
+-- Egg burner (spec 17), on Gleba: a steel chest with three full stacks of
+-- pentapod eggs (hatching in 60 s, 200 s and 900 s), a fast inserter set to
+-- spoiled-first and enabled on E > 0, a heating tower, and the Ratio
+-- combinator reading the chest. The 60 s stack is inside the 2 min window at
+-- once and the 200 s stack enters it after 80 s: two short burns, then the
+-- inserter stops with the fresh stack still in the chest.
+SCENES.eggs = {
+  w = 18, h = 10,
+  title = "Egg burner",
+  planet = "gleba",
+  build = function(b)
+    local chest = place(b, "steel-chest", 5.5, 5.5)
+    local inv = chest.get_inventory(defines.inventory.chest)
+    for slot, secs in ipairs({ 900, 60, 200 }) do
+      inv[slot].set_stack({ name = "pentapod-egg", count = 20 })
+      inv[slot].spoil_tick = game.tick + secs * 60
+    end
+    local tower = place(b, "heating-tower", 8.5, 5.5)
+    local ins = inserter_into(b, "fast-inserter", 6.5, 5.5, tower)
+    local ok, err = pcall(function() ins.inserter_spoil_priority = "spoiled-first" end)
+    if not ok then note(b, "inserter: could not set spoiled-first: " .. tostring(err)) end
+    enable_on(b, ins, "E", "burner inserter")
+    local r = place(b, entity.HOST, 5.5, 8)
+    entity.register(r, scripts.eggs)
+    wire(b, chest, W.circuit_red, r, W.combinator_input_red, "the chest to the combinator")
+    wire(b, r, W.combinator_output_red, ins, W.circuit_red, "the combinator to the inserter")
+    b.center = { 7, 6 }
+    return "A chest with three stacks of 20 eggs, hatching in 60 s, 200 s and 900 s. The inserter should burn the 60 s stack at once, " ..
+      "the 200 s stack after about 80 s, and leave the fresh stack."
+  end,
+}
 
 -- Backup steam: solar panels and accumulators, a boiler with two steam engines
 -- on water from an infinity pipe, a fuel chest and inserter, two radars as the
@@ -1053,6 +1086,15 @@ function M.build(player, name)
   if storage.scene and #storage.scene.ents > 0 then
     player.print("[Ratio] A scene already exists. Run /ratio-scene clear first.")
     return
+  end
+  if scene.planet and player.surface.name ~= scene.planet then
+    -- Test saves: move the player there (only Gleba so far).
+    local ok, why = probe_eggburn.go_to_gleba(player)
+    if not ok then
+      player.print("[Ratio] This scene is built on " .. scene.planet .. ", and moving you there failed: " .. why .. ".")
+      return
+    end
+    player.print("[Ratio] Moved you to " .. scene.planet .. ".")
   end
   if player.surface.platform then
     player.print("[Ratio] Build scenes on a planet, not on a space platform.")

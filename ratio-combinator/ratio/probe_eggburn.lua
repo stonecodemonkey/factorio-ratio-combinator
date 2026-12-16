@@ -73,7 +73,7 @@ end
 
 -- Puts the player's character on Gleba, creating the surface if needed (test
 -- saves: it unlocks Gleba for the force). Returns false if it can't.
-local function go_to_gleba(player)
+function M.go_to_gleba(player)
   local planet = game.planets["gleba"]
   if not planet then return false, "there is no planet called gleba" end
   local s = planet.surface or planet.create_surface()
@@ -98,7 +98,7 @@ function M.start(player)
   end
   if player.surface.name ~= "gleba" then
     -- Pentapods die anywhere else, so the probe runs on Gleba.
-    local ok, why = go_to_gleba(player)
+    local ok, why = M.go_to_gleba(player)
     if not ok then
       player.print("[Ratio] The egg burner probe runs on Gleba, and moving you there failed: " .. why .. ".")
       return

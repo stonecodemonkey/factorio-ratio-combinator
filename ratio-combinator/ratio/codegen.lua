@@ -27,6 +27,7 @@ local TEMPORAL = {
 local GAME = {
   recipe = true, machine = true, machines = true, inputs_for = true, output_of = true, rockets_for = true,
   stacks = true, made = true, used = true, quality_odds = true, recycle = true, self_recycles = true,
+  spoiling = true,
 }
 local SIGNAL_PROP = { quality = "R.squal", base = "R.sbase", stack = "R.sstack", per_rocket = "R.sper_rocket", spoil_time = "R.sspoil", kind = "R.skind" }
 
@@ -124,6 +125,7 @@ function M.generate(ast, info)
     if name == "rockets_for" or name == "stacks" then return fmt("R.%s(ctx, %s)", name, g(a[1])) end
     if name == "made" then return fmt("R.flow(ctx, %s, \"input\")", g(a[1])) end
     if name == "used" then return fmt("R.flow(ctx, %s, \"output\")", g(a[1])) end
+    if name == "spoiling" then return fmt("R.spoiling(ctx, %s)", num_of(a[1])) end
     if name == "quality_odds" then
       return fmt("R.quality_odds(ctx, %s, %s)", num_of(a[1]), named.from and g(named.from) or '"normal"')
     end

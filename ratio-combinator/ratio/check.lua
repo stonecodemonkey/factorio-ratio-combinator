@@ -349,6 +349,13 @@ local function flow(node, tys, env)
   return bundle(num("r"))
 end
 B.made, B.used = flow, flow
+-- Spec 17: items in the wired chests' stacks that spoil within d.
+B.spoiling = function(node, tys, env)
+  nargs(node, tys, 1)
+  want_scalar(node, tys, 1, "t")
+  env.info.uses_spoiling = true
+  return bundle(N)
+end
 -- Recycling (spec 7.6): the item's <name>-recycling recipe.
 local function recyclable(node, tys, env)
   nargs(node, tys, 1)
@@ -429,7 +436,7 @@ M.MAX_SITES = 64
 -- Built-ins added after 1.0 that a program may still use as its own name, so
 -- scripts written before them keep compiling. The program's name wins, and
 -- the built-in is unavailable in that program.
-local SHADOWABLE = { trains = true }
+local SHADOWABLE = { trains = true, spoiling = true }
 
 local function is_builtin_name(name)
   return B[name] or RAW[name] or T[name] or GLOBALS[name] or RECORDS[name]
@@ -465,7 +472,7 @@ function M.check(ast, res, opts)
   opts = opts or {}
   local info = {
     lets = {}, consts = {}, mems = {}, mem_sigs = {}, ports = {}, updates = {}, uses_random = false, est = 0,
-    sites = 0, everys = {}, warnings = {}, uses_silo = false, uses_logistics = false, uses_trains = false,
+    sites = 0, everys = {}, warnings = {}, uses_silo = false, uses_logistics = false, uses_trains = false, uses_spoiling = false,
     trains_all = false, train_groups = {},
     -- How each wire is read (milestone 7): port_keys[port] = { key = true } for
     -- uses of the form port[#literal], port_full[port] for any other use.
