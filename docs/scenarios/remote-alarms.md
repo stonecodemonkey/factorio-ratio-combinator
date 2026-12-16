@@ -86,11 +86,13 @@ show "[item=steel-plate] Steel" s[#steel-plate]
 3. **Paste the script** and press **Apply**.
 4. **Tick Game alerts** at the end of the editor's toolbar. It takes effect at once.
 
+![The Ratio combinator's editor with the Game alerts checkbox ticked at the end of the toolbar, marked with a red arrow. The program is an earlier one-line version of the egg alarm; the live values show eggs 0 and the alert line in red, with the egg icon in its text](images/remote-alarms-tick.png)
+
 ### Raw materials board
 
 1. **Place an extra-large Ratio billboard inside Nauvis's main roboport network.** It needs no wire: it reads the logistic network it stands in. The screen needs power; the program and its alerts don't.
 2. **Paste the script**, set the items and marks in `low`, and press **Apply**.
-3. **Tick Game alerts** in the billboard's editor.
+3. **Tick Game alerts** in the billboard's editor, at the end of its toolbar, as on the combinator.
 
 ## How it works
 
