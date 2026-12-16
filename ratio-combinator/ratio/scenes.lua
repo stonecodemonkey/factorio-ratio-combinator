@@ -6,6 +6,7 @@
 local entity = require("ratio/entity")
 local scripts = require("ratio/scene_scripts")
 local crusher = require("ratio/scene_crusher")
+local balance = require("ratio/scene_balance")
 local game_alerts = require("ratio/game_alerts")
 local probe_eggburn = require("ratio/probe_eggburn")
 
@@ -558,6 +559,76 @@ SCENES.belt = {
   end,
 }
 
+-- Steered belt split: a turbo belt split three ways by two splitters in a
+-- staircase, each steered by its own Ratio combinator. A loader from an
+-- infinity chest feeds it; loaders into deleting infinity chests empty the
+-- three outputs. No power needed.
+local function pulse_reader(b, belt)
+  local ok, err = pcall(function()
+    local cb = belt.get_or_create_control_behavior()
+    cb.read_contents = true
+    cb.read_contents_mode = defines.control_behavior.transport_belt.content_read_mode.pulse
+  end)
+  if not ok then note(b, "belt reader: " .. tostring(err)) end
+end
+
+local function steered(b, splitter, out_belt, in_belt, share, x, y, what)
+  local ok, err = pcall(function()
+    local cb = splitter.get_or_create_control_behavior()
+    cb.set_output_side = true
+    cb.output_left_condition = { first_signal = virtual("L"), comparator = ">", constant = 0 }
+    cb.output_right_condition = { first_signal = virtual("R"), comparator = ">", constant = 0 }
+  end)
+  if not ok then note(b, what .. " splitter: " .. tostring(err)) end
+  pulse_reader(b, out_belt)
+  pulse_reader(b, in_belt)
+  local r = place(b, entity.HOST, x, y)
+  entity.register(r, (scripts.balance:gsub("const share = [%d/%.]+", "const share = " .. share, 1)))
+  wire(b, out_belt, W.circuit_red, r, W.combinator_input_red, what .. ": left output belt to the combinator")
+  wire(b, in_belt, W.circuit_green, r, W.combinator_input_green, what .. ": input belt to the combinator")
+  wire(b, r, W.combinator_output_red, splitter, W.circuit_red, what .. ": the combinator to the splitter")
+end
+
+SCENES.split = {
+  w = 13, h = 22, own_power = true,
+  title = "Steered belt split",
+  build = function(b)
+    local X = 3
+    local function belts(x, from, to)
+      local list = {}
+      for y = from, to, -1 do list[y] = place(b, "turbo-transport-belt", x + 0.5, y + 0.5) end
+      return list
+    end
+    local src = place(b, "infinity-chest", X + 0.5, 19.5)
+    pcall(function() src.set_infinity_container_filter(1, { name = "iron-plate", count = 100, mode = "exactly" }) end)
+    local ok, err = pcall(function()
+      b.ents[#b.ents + 1] = b.surface.create_entity({ name = "turbo-loader", position = { b.o.x + X + 0.5, b.o.y + 18 },
+        direction = D.north, type = "output", force = b.force, create_build_effect_smoke = false })
+    end)
+    if not ok then note(b, "source loader: " .. tostring(err)) end
+    local input = belts(X, 16, 14)
+    local s1 = place(b, "turbo-splitter", X + 1, 13.5)
+    local o1 = belts(X, 12, 4)
+    local mid = belts(X + 1, 12, 12)
+    local s2 = place(b, "turbo-splitter", X + 2, 11.5)
+    local o2 = belts(X + 1, 10, 4)
+    local o3 = belts(X + 2, 10, 4)
+    for k = 0, 2 do
+      local ok2, err2 = pcall(function()
+        b.ents[#b.ents + 1] = b.surface.create_entity({ name = "turbo-loader", position = { b.o.x + X + k + 0.5, b.o.y + 3 },
+          direction = D.north, type = "input", force = b.force, create_build_effect_smoke = false })
+      end)
+      if not ok2 then note(b, "sink loader: " .. tostring(err2)) end
+      local sink = place(b, "infinity-chest", X + k + 0.5, 1.5)
+      pcall(function() sink.remove_unfiltered_items = true end)
+    end
+    steered(b, s1, o1[12], input[14], "1/3", X + 4.5, 14, "first splitter")
+    steered(b, s2, o2[10], mid[12], "1/2", X + 5.5, 12, "second splitter")
+    b.center = { 6, 11 }
+    return "A full turbo belt split three ways. After a minute both combinators should show a measured share close to their target: 33.3% and 50%."
+  end,
+}
+
 -- Ore depletion forecast: a small iron patch, two electric drills into chests,
 -- one drill reading the entire patch, the Ratio combinator and a speaker.
 SCENES.ore = {
@@ -1072,12 +1143,14 @@ function M.names()
   local list = {}
   for name in pairs(SCENES) do list[#list + 1] = name end
   list[#list + 1] = "crusher"
+  list[#list + 1] = "balance"
   table.sort(list)
   return list
 end
 
 function M.build(player, name)
   if name == "crusher" then return crusher.build(player) end
+  if name == "balance" then return balance.build(player) end
   local scene = SCENES[name]
   if not scene then
     player.print("[Ratio] Unknown scene '" .. tostring(name) .. "'. Scenes: " .. table.concat(M.names(), ", ") .. ".")
@@ -1192,9 +1265,11 @@ end
 function M.clear(player)
   local had_crusher = crusher.exists()
   if had_crusher then crusher.clear(player) end
+  local had_balance = balance.exists()
+  if had_balance then balance.clear(player) end
   local t = storage.scene
   if not t then
-    if had_crusher then return end
+    if had_crusher or had_balance then return end
     player.print("[Ratio] There is no scene to remove.")
     return
   end

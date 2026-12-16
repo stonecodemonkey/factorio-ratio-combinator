@@ -2,6 +2,35 @@
 -- Kept apart from scenes.lua, which needs the game, so tests can compile them.
 -- Each must match the script in its guide under docs/scenarios/.
 return {
+  balance = [==[
+-- Steered splitter: sends a set share of the items coming in to the left
+-- output, by switching the splitter's output priority between left and right.
+-- One Ratio combinator per splitter.
+-- Red input: the belt piece just after the splitter's left output.
+-- Green input: the belt piece just before the splitter.
+--   Both belt pieces: Read belt contents, Pulse.
+-- Red output: #L = 1 or #R = 1, to the splitter.
+--   Splitter: Set output side, left condition L > 0, right condition R > 0.
+
+const share = 1/3        -- of the items coming in, this share goes left
+const slack = 8          -- items the left side may run ahead or behind
+
+mem owed = 0             -- items the left output is behind its share
+let behind = clamp(owed + sum(green_in) * share - sum(red_in), -slack, slack)
+owed := behind
+
+out red #L = 1 when behind > 0
+out red #R = 1 when behind <= 0
+
+mem came = 0             -- counted since the start, to check the split
+mem went = 0
+came += sum(green_in)
+went += sum(red_in)
+
+show "Target share left, %" 100 * share
+show "Measured share left, %" if came > 0 then 100 * went / came else 0
+]==],
+
   eggs = [==[
 -- Egg burner: burns pentapod eggs before they hatch. An inserter set to take
 -- the most spoiled eggs first moves them into a heating tower, but only while
