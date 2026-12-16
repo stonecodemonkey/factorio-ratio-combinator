@@ -89,6 +89,8 @@ assert.ok(labels(complete(4, undefined, "show \"[item=iron")).includes("iron-pla
 assert.ok(labels(complete(4, undefined, "show \"[item=iron-plate,")).includes("quality=legendary"), "tag quality completion"); n++;
 assert.ok(labels(complete(4, undefined, "show \"[")).includes("virtual-signal="), "tag kind completion"); n++;
 assert.deepStrictEqual(labels(complete(4, undefined, "show \"z\" logistics.")), ["exists", "contents", "robots", "idle_robots"]); n++;
+assert.deepStrictEqual(labels(complete(4, undefined, "show \"z\" wagon.")), ["exists", "contents", "free", "size", "fluid", "place", "cars", "at_station"]); n++;
+assert.ok(labels(complete(4, undefined, "show \"z\" spoi")).includes("spoiling"), "spoiling completion"); n++;
 assert.ok(labels(complete(4, undefined, "show \"z\" c[#A].")).includes("stack"), "property completion"); n++;
 const plain = labels(complete(4, undefined, "show \"z\" la"));
 assert.ok(plain.includes("latch") && plain.includes("low") && plain.includes("every"), "plain completion"); n++;
