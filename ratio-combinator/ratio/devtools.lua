@@ -18,6 +18,8 @@ local probe_board = require("ratio/probe_board")
 local probe_export = require("ratio/probe_export")
 local probe_logistics = require("ratio/probe_logistics")
 local probe_alerts = require("ratio/probe_alerts")
+local probe_spoil = require("ratio/probe_spoil")
+local probe_eggburn = require("ratio/probe_eggburn")
 local undo = require("ratio/undo")
 
 -- The undo module reports to the board probe's log while a board probe is on.
@@ -60,6 +62,8 @@ function M.after_tick(timing, total, writes, over, skipped)
   if storage.space_probe then safe_call(probe_space.tick) end
   if storage.train_probe then safe_call(probe_trains.tick) end
   if storage.alerts_probe then safe_call(probe_alerts.tick) end
+  if storage.spoil_probe then safe_call(probe_spoil.tick) end
+  if storage.eggburn_probe then safe_call(probe_eggburn.tick) end
   if storage.scenario_probe then safe_call(probe_scenarios.tick) end
   if storage.scene and storage.scene.start then safe_call(scenes.tick) end
   if storage.board_probe then safe_call(probe_board.tick) end
@@ -100,7 +104,7 @@ commands.add_command("ratio-selftest", "Builds a test rig to your right and meas
   selftest.start(player, cmd.parameter == "keep")
 end)
 
-commands.add_command("ratio-probe", "Writes the game data Ratio reads (quality rolls, machines, recipes, statistics) to script-output/ratio-probe.txt. Stand in a logistic network for the full report. /ratio-probe space builds a platform and a silo and tests the hub, the silo and platform travel (script-output/ratio-probe-space.txt). /ratio-probe logistics checks and times logistics.contents reads on this surface, read-only (script-output/ratio-probe-logistics.txt). /ratio-probe library compiles every library script against the game's prototypes (script-output/ratio-probe-library.txt). /ratio-probe trains builds test tracks and records train states and events (script-output/ratio-probe-trains.txt); /ratio-probe trains clear removes them. /ratio-probe scenarios answers the open questions of the planned scenario guides on its own surfaces (script-output/ratio-probe-scenarios.txt); /ratio-probe scenarios clear removes it. /ratio-probe board builds Ratio billboards and checks their prototypes, wires, editor and blueprints (script-output/ratio-probe-board.txt); /ratio-probe board clear removes them; /ratio-probe board b1 researches Ratio, gives the kit and builds the B1 check scene (TEST SAVES); /ratio-probe board report lists every board the mod knows. /ratio-probe gamealerts raises custom alerts on Nauvis and moves you to a platform and Fulgora to see whether they follow, one step per /ratio-probe gamealerts next (script-output/ratio-probe-gamealerts.txt; TEST SAVES); /ratio-probe gamealerts clear removes it. /ratio-probe export writes the prototype data the VS Code extension needs (script-output/ratio-vscode-data.json).", function(cmd)
+commands.add_command("ratio-probe", "Writes the game data Ratio reads (quality rolls, machines, recipes, statistics) to script-output/ratio-probe.txt. Stand in a logistic network for the full report. /ratio-probe space builds a platform and a silo and tests the hub, the silo and platform travel (script-output/ratio-probe-space.txt). /ratio-probe logistics checks and times logistics.contents reads on this surface, read-only (script-output/ratio-probe-logistics.txt). /ratio-probe library compiles every library script against the game's prototypes (script-output/ratio-probe-library.txt). /ratio-probe trains builds test tracks and records train states and events (script-output/ratio-probe-trains.txt); /ratio-probe trains clear removes them. /ratio-probe scenarios answers the open questions of the planned scenario guides on its own surfaces (script-output/ratio-probe-scenarios.txt); /ratio-probe scenarios clear removes it. /ratio-probe board builds Ratio billboards and checks their prototypes, wires, editor and blueprints (script-output/ratio-probe-board.txt); /ratio-probe board clear removes them; /ratio-probe board b1 researches Ratio, gives the kit and builds the B1 check scene (TEST SAVES); /ratio-probe board report lists every board the mod knows. /ratio-probe gamealerts raises custom alerts on Nauvis and moves you to a platform and Fulgora to see whether they follow, one step per /ratio-probe gamealerts next (script-output/ratio-probe-gamealerts.txt; TEST SAVES); /ratio-probe gamealerts clear removes it. /ratio-probe spoil puts pentapod eggs set to spoil in 10 s into three chests and logs how they hatch and merge (script-output/ratio-probe-spoil.txt; TEST SAVES); /ratio-probe spoil clear removes the chests. /ratio-probe eggburn moves you to Gleba if needed (TEST SAVES), builds three chest-inserter-heating tower lanes and logs which eggs the inserters take and when the towers stop (script-output/ratio-probe-eggburn.txt; TEST SAVES); /ratio-probe eggburn clear removes it. /ratio-probe export writes the prototype data the VS Code extension needs (script-output/ratio-vscode-data.json).", function(cmd)
   local player = cmd.player_index and game.get_player(cmd.player_index)
   if not player then return end
   if cmd.parameter == "space" then
@@ -133,6 +137,18 @@ commands.add_command("ratio-probe", "Writes the game data Ratio reads (quality r
     local f = ({ gamealerts = probe_alerts.start, ["gamealerts next"] = probe_alerts.next, ["gamealerts clear"] = probe_alerts.clear })[cmd.parameter]
     local ok, err = safe_call(f, player)
     if not ok then player.print("[Ratio] Alerts probe failed: " .. tostring(err)) end
+    return
+  end
+  if cmd.parameter == "eggburn" or cmd.parameter == "eggburn clear" then
+    local f = cmd.parameter == "eggburn" and probe_eggburn.start or probe_eggburn.clear
+    local ok, err = safe_call(f, player)
+    if not ok then player.print("[Ratio] Egg burner probe failed: " .. tostring(err)) end
+    return
+  end
+  if cmd.parameter == "spoil" or cmd.parameter == "spoil clear" then
+    local f = cmd.parameter == "spoil" and probe_spoil.start or probe_spoil.clear
+    local ok, err = safe_call(f, player)
+    if not ok then player.print("[Ratio] Spoil probe failed: " .. tostring(err)) end
     return
   end
   if cmd.parameter == "logistics" then

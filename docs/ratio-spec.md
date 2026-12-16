@@ -2042,3 +2042,67 @@ Also found: **an entity holds one custom alert.** Five alerts raised from one co
 - `warn` uses `#signal-info` (seen in the probe). Both `alert` and `warn` lines raise alerts; only `alert` beeps (user, Dec 16, 2026).
 - Several active lines join into one alert (user, Dec 16, 2026).
 - Sound: the speaker's alarm-2, picked by the user by ear from ten candidates (Dec 16, 2026). The first choice, `utility/alert_destroyed`, is the game's attack and damage alert and was confusing. The hold-off is 10 s.
+
+## 17. Freshness: items about to spoil
+
+Proposed Dec 16, 2026, at the user's request; **designed and probed, not built**. On Gleba, pentapod eggs left in a chest hatch into enemies when they spoil. The user's build: an inserter set to take the most spoiled items first (the game's own **spoil priority**, `LuaEntity.inserter_spoil_priority = "spoiled-first"`) moves eggs from the chest into a heating tower, which burns them (5 MJ each). The inserter should run only while some eggs are close to hatching, so fresh eggs stay for the biochambers. The game can't do that alone: a chest's **Read contents** sends counts, with no freshness. Ratio needs one new read.
+
+### 17.1 What the game does (probe, Dec 16, 2026)
+
+`/ratio-probe spoil`, run on Gleba (Gleba's creatures die on Nauvis), with eggs set to spoil 10 s after the start:
+
+1. **A stack spoils on one tick.** 20 eggs in one slot hatched together, 20 pentapods on the same tick.
+2. **Merging averages the spoil time, weighted by count.** 10 eggs 10 s from hatching, plus 10 fresh eggs (900 s), became one stack of 20 that spoils in 455 s, exactly (10 × 10 + 10 × 900) / 20. The old eggs were carried along and did not hatch at 10 s.
+3. **A full stack keeps its own timer.** 20 fresh eggs added to a chest with a full stale stack went to a second slot; only the stale stack hatched.
+
+So each slot has one exact spoil tick (`LuaItemStack.spoil_tick`), and nothing in a stack spoils before it. Eggs arriving in a chest top up partial stacks and push their time back; full stacks age untouched, and those are the ones to burn. The API (2.1.28) has `spoil_tick` and `spoil_percent` on `LuaItemStack`, none on `LuaInventory`, and `get_contents()` carries no freshness.
+
+### 17.2 The rule
+
+| Built-in | Type | Meaning |
+| --- | --- | --- |
+| `spoiling(d)` | Bundle | For the containers wired directly to this combinator's input (either colour), the number of each item, by quality, in stacks that spoil within duration `d`. Items that don't spoil never appear. Empty when no container is wired. |
+
+```text
+-- Eggs: run the burner inserter while any stack hatches within 2 minutes.
+let soon = spoiling(2min)
+out red #E = 1 when soon[#pentapod-egg] > 0
+show "Eggs about to hatch" soon[#pentapod-egg]
+```
+
+- **Which buildings.** Containers and logistic containers (`type` `container` or `logistic-container`) whose wire connector is joined directly to the combinator's input connectors, found as the silo is (spec 7.6: `real_connections`, then `target.owner`). Several such containers add up. A container reached only through other buildings on the network is not read, as with the silo. The list is looked up once a second and cached.
+- **`d`** is a Duration (`2min`, `90s`); a plain number is a compile error, as for `held`. `spoiling(0t)` counts stacks already due, which the game spoils at once, so it is normally empty.
+- **Fresh reads once a second.** The read walks every slot, so it is refreshed at most once every 60 ticks per combinator and cached in between; scripts should use a margin of seconds, not ticks. Like `logistics`, it is a live read, so a program that uses it is not pure and is never skipped.
+- **Quality** is kept: `#pentapod-egg` and `#pentapod-egg@rare` are separate entries, as on wires.
+
+### 17.3 Cost
+
+One op per slot read (a steel chest is 48, a buffer chest 30), charged on the runs that refresh, and the mod's own time: measured at 12 µs for a 48-slot steel chest (17.4), so about 0.2 µs a tick when read once a second.
+
+### 17.4 Things to check in the game
+
+1. Does an inserter with spoil priority `spoiled-first` take the stalest stack in a chest, wherever its slot is? How many eggs does one swing take (hand size, stack bonus)? And with `none`, which slot does it take from?
+2. Does a heating tower keep taking eggs as fuel when its heat isn't used? It stores heat up to 1000 °C; at the top it should stop burning, its fuel slot fill, and the inserter stall. Do eggs in a tower's fuel slot still spoil and hatch?
+3. The cost of walking a chest's slots and reading `spoil_tick` (17.3).
+
+**Answered by `/ratio-probe eggburn` (Dec 16, 2026, on Gleba).** Three lanes of steel chest → fast inserter → heating tower, each chest with full stacks of 20 eggs spoiling in 900 s (slot 1), 120 s (slot 2) and 400 s (slot 3):
+
+1. **Spoiled-first takes the stalest stack, wherever it is.** Both spoiled-first inserters emptied slot 2 (120 s) first, then slot 3 (400 s), then slot 1 (fresh). With `none`, the inserter took from the last slot first: 3, 2, 1. A fast inserter without stack bonus moves one egg a swing, a stack of 20 every 8 s.
+2. **A heating tower burns eggs even at its maximum temperature.** The tower set to 999 °C, with no heat drawn, reached 1000 °C and took and burned all 60 eggs at the same pace as the cold towers; the extra heat is lost. A tower burns 40 MW, 8 eggs a second, so the inserter is the bottleneck, and the fuel slot never filled. Whether eggs waiting in a full fuel slot hatch was not reached.
+3. **A walk of a 48-slot steel chest reading `spoil_tick` costs 12 µs** (average of 100), much less than the estimate in 17.3. Once a second it is negligible.
+
+### 17.5 Plan
+
+1. **Probe (`/ratio-probe eggburn`, dev only, on Gleba).** Answers 17.4.
+2. **Built-in.** `builtins.lua` (catalogue, signature, reference text), resolver/codegen hook as for `silo`, a reader in `program.lua` with the once-a-second cache, `uses_spoiling` in the purity check.
+3. **Tests.** Mock reader: counts within `d`, several containers, qualities, no container, the cache.
+4. **Scene (`/ratio-scene eggs`, on Gleba).** A chest of eggs with stacks of different ages, a spoiled-first inserter, a heating tower with a heat pipe load, and the combinator.
+5. **Guide.** An egg-burner scenario guide, with the user's screenshots.
+6. **Docs and release.** Manual (built-in and an example), the AI reference, the README, the changelog.
+
+### 17.6 Decisions (user, Dec 16, 2026)
+
+- The name is `spoiling(d)`.
+- No `spoils_in(item)` readout in the first version; add it later if a script needs it.
+- Containers only: chests and logistic chests wired directly to the input. Machines' slots belong to their recipes.
+- After the probes, the build is settled: a heating tower as the sink (it burns even when hot), an inserter set to spoiled-first (it takes the stalest stack), and Ratio switching the inserter on while `spoiling(d)` sees an egg. Next: plan steps 2 to 6.
