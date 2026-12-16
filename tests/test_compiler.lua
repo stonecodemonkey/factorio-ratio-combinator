@@ -64,6 +64,18 @@ local function runner(src, budget)
         end
         return out, #(env.spoiling or {})
       end,
+      -- env.wagon = { field = value }: the wagon over the wired reader;
+      -- env.wagon_many = true: two readers wired
+      wagon = function(field)
+        if env.wagon_many then return nil, 0, true end
+        if not env.wagon then return nil, 0 end
+        if field == "contents" then
+          local n = 0
+          for _ in pairs(env.wagon.contents or {}) do n = n + 1 end
+          return env.wagon.contents or {}, n
+        end
+        return env.wagon[field]
+      end,
     }
     runtime.prepare_state(ctx, hidden, held)
     if not prog.run(ctx) then return nil, nil, ctx end
@@ -672,7 +684,7 @@ test("built-in catalogue matches the checker", function()
     if not (e.sig and e.desc and e.example and e.group) then error(e.name .. " is missing reference text") end
   end
   eq(fns, 52, "functions (spec 13.3)")
-  eq(globals, 8, "globals (spec 13.3)")
+  eq(globals, 9, "globals (spec 13.3)")
   for _, name in ipairs(check.function_names()) do
     if not builtins.by_kind.fn[name] then error("the checker has '" .. name .. "' but the catalogue does not") end
   end
@@ -2028,6 +2040,78 @@ test("spoiling: a script that already names something spoiling keeps compiling",
   local r = run({ [I("spoilage")] = 7 }, {}, 0)
   eq(r, { [V("A")] = 7 })
   has(compiler.format_error(compile_error('let spoiling = 1\nlet x = spoiling(1min)')), "not a function")
+end)
+
+test("wagon: reads the wagon standing over the wired reader", function()
+  local run, env = runner([[
+out red wagon.contents
+out green #E = wagon.exists
+out green #F = wagon.free
+out green #S = wagon.size
+out green #P = wagon.place
+out green #C = wagon.cars
+out green #T = wagon.at_station
+out green #L = wagon.fluid
+]])
+  local r, g = run()
+  eq(r, {}, "no reader: empty contents")
+  eq(g, {}, "no reader: every field 0 or false")
+  env.wagon = {
+    exists = true, contents = { [I("iron-plate")] = 1000, [I("iron-plate", "rare")] = 50 },
+    free = 29, size = 40, fluid = false, place = 2, cars = 5, at_station = true,
+  }
+  r, g = run()
+  eq(r, { [I("iron-plate")] = 1000, [I("iron-plate", "rare")] = 50 }, "contents keep quality")
+  eq(g, { [V("E")] = 1, [V("F")] = 29, [V("S")] = 40, [V("P")] = 2, [V("C")] = 5, [V("T")] = 1 })
+  env.wagon = nil
+  r, g = run()
+  eq(r, {}, "the wagon left")
+  eq(g, {}, "the wagon left")
+end)
+
+test("wagon: a fluid wagon's fluid under its fluid signal", function()
+  local run, env = runner("out red wagon.contents\nout green #L = wagon.fluid\nout green #F = wagon.free")
+  env.wagon = { exists = true, contents = { ["fluid/water/normal"] = 25000 }, free = 25000, size = 50000, fluid = true, place = 4, cars = 5 }
+  local r, g = run()
+  eq(r, { ["fluid/water/normal"] = 25000 })
+  eq(g, { [V("L")] = 1, [V("F")] = 25000 })
+end)
+
+test("wagon: indexing its contents, and the unloading example", function()
+  local run, env = runner([[
+let mine = sum(wagon.contents)
+out green {#signal-1: mine}
+let fullest = max(green_in)
+out red #U = 1 when wagon.exists and mine >= fullest - 200
+show "plates" wagon.contents[#iron-plate]
+]])
+  env.wagon = { exists = true, contents = { [I("iron-plate")] = 900 } }
+  local r, g, ctx = run({}, { [V("1")] = 900, [V("2")] = 1000 })
+  eq(g, { [V("1")] = 900 })
+  eq(r, { [V("U")] = 1 }, "within 200 of the fullest")
+  eq(ctx.shows[1][2], "900")
+  r = run({}, { [V("1")] = 900, [V("2")] = 1200 })
+  eq(r, {}, "more than 200 below the fullest")
+end)
+
+test("wagon: two readers wired read none and warn", function()
+  local run, env = runner("out #E = wagon.exists\nout #F = wagon.free")
+  env.wagon = { exists = true, free = 3 }
+  env.wagon_many = true
+  local r, _, ctx = run()
+  eq(r, {})
+  eq(#ctx.alerts, 1, "warned once, though read twice")
+  eq(ctx.alerts[1][1], "warn")
+  eq(ctx.alerts[1][2], "More than one wagon reader is wired")
+end)
+
+test("wagon: errors, purity and old scripts", function()
+  has(compile_error("let x = wagon").msg, "is a record")
+  has(compile_error("let x = wagon.foo").msg, "has no field")
+  has(compile_error("const x = wagon.free").msg, "cannot use 'wagon'")
+  eq(compile("out #E = wagon.exists").pure, false)
+  local run = runner('let wagon = red_in[#iron-plate]\nout #A = wagon')
+  eq(run({ [I("iron-plate")] = 3 }, {}, 0), { [V("A")] = 3 })
 end)
 
 print(string.format("%d passed, %d failed", passed, failed))

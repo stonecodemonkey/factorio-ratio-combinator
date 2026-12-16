@@ -1457,7 +1457,7 @@ Ratio trades general-purpose power for guaranteed safety and a factory-shaped vo
 | Signal properties | `.quality` `.base` `.stack` `.per_rocket` `.spoil_time` `.kind` |
 | Game data (12) | `recipe` `machine` `machines` `inputs_for` `output_of` `recycle` `self_recycles` `rockets_for` `quality_odds` `made` `used` `spoiling` |
 | Temporal (11) | `prev` `delta` `rose` `fell` `changed` `since` `held` `pulse` `latch` `rate` `smooth` |
-| Globals (8) | `now` `tick` `here` `best_quality` `platform` `logistics` `silo` `trains` |
+| Globals (9) | `now` `tick` `here` `best_quality` `platform` `logistics` `silo` `trains` `wagon` |
 | Statements | `out` `show` `alert` `warn` |
 
 That is 52 functions and 8 globals. Functions with Bundle arguments apply element-wise unless they are aggregates.
@@ -2189,8 +2189,8 @@ The search for a wagon runs at most once a second while none is found, as a `fin
 
 1. **Probe (`/ratio-probe wagon`, dev only).** A station, a locomotive and four wagons (cargo with some rare plates, cargo part full, fluid, empty cargo with its bar set). Logs where each carriage stops relative to the stop, what a search by type finds at every half tile along and beside the track, each wagon's reads and the costs. Answers 18.5 except the plate's placement.
 2. **The plate.** The `ratio-wagon-reader` prototype, its collision layer, sprites, recipe, unlock and locale; a game restart, then a check that it goes on straight rails only, under trains, and in blueprints. **Done Dec 16, 2026:** placed and refused as planned, drawn under trains, wires connect, the window and alt marker checked in game; blueprints not yet tried.
-3. **Built-in.** `builtins.lua` (catalogue, fields, reference text), the global in check and codegen as for `silo`, a reader in `program.lua` with the cached wagon, `uses_wagon` in the purity check, `wagon` in SHADOWABLE.
-4. **Tests.** Mock reader: a wagon present and standing, moving, absent; two readers; fluids; quality.
+3. **Built-in.** `builtins.lua` (catalogue, fields, reference text), the global in check and codegen as for `silo`, a reader in `program.lua` with the cached wagon, `uses_wagon` in the purity check, `wagon` in SHADOWABLE. **Done Dec 16, 2026**; the probe's section 6 checks it in game.
+4. **Tests.** Mock reader: a wagon present and standing, moving, absent; two readers; fluids; quality. **Done Dec 16, 2026:** five tests in `tests/test_compiler.lua`.
 5. **Scene and guide.** The even train unloading guide comes back: four wagons, a plate and a Ratio combinator for each, inserters onto a belt, against the same station without them; a test scene measures how evenly the wagons empty.
 6. **Docs and release.** Manual, AI reference, README, changelog; queued with the other features for the next release.
 

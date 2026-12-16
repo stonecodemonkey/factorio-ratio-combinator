@@ -15,8 +15,14 @@
 --      one under each wagon, one in the gap behind the locomotive, one under
 --      the locomotive, one 3 tiles off the track and one 1 tile off its centre
 --      line (the last two should be refused and spilled); what each reads.
+--   6. the `wagon` built-in (spec 18.3): a Ratio combinator beside the plates
+--      under wagons A, C (fluid) and D, and the gap plate, each wired to its
+--      plate, and one wired to the plates under B and in the gap (two
+--      readers: reads none and warns). Two seconds later it logs each one's
+--      shows, alerts and red output.
 -- Writes script-output/ratio-probe-wagon.txt. TEST SAVES ONLY.
 local wagon_reader = require("ratio/wagon_reader")
+local entity = require("ratio/entity")
 
 local M = {}
 
@@ -218,8 +224,77 @@ local function plates(t)
         tostring(registered), w and (t.label[w.unit_number] or w.name) or "nothing"))
     end
   end
+  t.plate_at = t.plate_at or {}
+  for _, e in ipairs(t.ents) do
+    if e.valid and e.name == wagon_reader.NAME then t.plate_at[#t.plate_at + 1] = e end
+  end
   local spilled = t.surface.count_entities_filtered({ name = "item-on-ground", area = t.area })
   add(t, "items on the ground in the probe area (refused plates spill here): " .. spilled)
+end
+
+local BUILTIN_SCRIPT = table.concat({
+  'show "exists" wagon.exists',
+  'show "items" sum(wagon.contents)',
+  'show "iron" wagon.contents[#iron-plate]',
+  'show "rare iron" wagon.contents[#iron-plate@rare]',
+  'show "water" wagon.contents[#water]',
+  'show "free" wagon.free',
+  'show "size" wagon.size',
+  'show "fluid" wagon.fluid',
+  'show "place" wagon.place',
+  'show "cars" wagon.cars',
+  'show "at station" wagon.at_station',
+  'out red wagon.contents',
+}, "\n")
+
+-- Section 6: Ratio combinators reading the plates through `wagon`.
+local function combinators(t)
+  add(t, "=== The wagon built-in ===")
+  local W = defines.wire_connector_id
+  -- The plates placed by section 5, in order: A, B, C, D, gap, loco.
+  local P = t.plate_at
+  local setups = {
+    { "plate A", { P[1] } }, { "plate C (fluid)", { P[3] } }, { "plate D (40 kinds)", { P[4] } },
+    { "gap plate", { P[5] } }, { "plates B and gap (two readers)", { P[2], P[5] } },
+  }
+  t.combis = {}
+  for i, s in ipairs(setups) do
+    local plate = s[2][1]
+    local pos = { plate.position.x + (i == 5 and 3 or 0), plate.position.y - 5 }
+    local r = t.surface.create_entity({ name = entity.HOST, position = pos, force = t.force })
+    t.ents[#t.ents + 1] = r
+    entity.register(r, BUILTIN_SCRIPT)
+    local wired = 0
+    for _, pl in ipairs(s[2]) do
+      local ok = r.get_wire_connector(W.combinator_input_red, true).connect_to(pl.get_wire_connector(W.circuit_red, true), false)
+      if ok then wired = wired + 1 end
+    end
+    add(t, s[1] .. ": combinator at " .. r2(pos[1]) .. "," .. r2(pos[2]) .. ", wired to " .. wired .. " plate(s)")
+    t.combis[#t.combis + 1] = { s[1], r }
+  end
+  t.check_at = game.tick + 120
+end
+
+local function combinator_report(t)
+  for _, c in ipairs(t.combis) do
+    local rec = c[2].valid and entity.get(c[2])
+    if not rec then
+      add(t, c[1] .. ": combinator gone")
+    else
+      local shows = {}
+      for _, sh in ipairs(rec.shows or {}) do shows[#shows + 1] = sh[1] .. "=" .. tostring(sh[2]) end
+      local alerts = {}
+      for _, a in ipairs(rec.alerts or {}) do alerts[#alerts + 1] = a[1] .. ": " .. a[2] end
+      local out, n = {}, 0
+      for k, v in pairs(rec.last_out and rec.last_out.red or {}) do
+        n = n + 1
+        if n <= 4 then out[#out + 1] = k .. "=" .. v end
+      end
+      add(t, string.format("%s: status %s, error %s\n    shows %s\n    alerts %s\n    red out %d signals: %s%s",
+        c[1], tostring(rec.status), tostring(rec.error), table.concat(shows, ", "),
+        #alerts > 0 and table.concat(alerts, "; ") or "none", n, table.concat(out, ", "), n > 4 and ", ..." or ""))
+    end
+  end
 end
 
 local function finish(t)
@@ -339,6 +414,16 @@ local function tick_body(t)
     measure(t)
     local ok, err = pcall(plates, t)
     if not ok then add(t, "plates: ERROR " .. tostring(err)) end
+    ok, err = pcall(combinators, t)
+    if not ok then
+      add(t, "combinators: ERROR " .. tostring(err))
+      finish(t)
+    end
+    return
+  end
+  if t.check_at and game.tick >= t.check_at then
+    local ok, err = pcall(combinator_report, t)
+    if not ok then add(t, "combinator report: ERROR " .. tostring(err)) end
     finish(t)
     return
   end

@@ -890,6 +890,27 @@ function R.logistics(ctx, field)
   return v
 end
 
+-- The wagon over the wagon reader wired to the input (spec 18). ctx.wagon(field)
+-- returns the value, the entries a contents read walked, and true when more
+-- than one reader is wired, which reads none and warns.
+local WAGON_DEFAULT = { exists = false, free = 0, size = 0, fluid = false, place = 0, cars = 0, at_station = false }
+R.WAGON_MANY = "More than one wagon reader is wired"
+function R.wagon(ctx, field)
+  ctx.ops = ctx.ops + 1
+  local v, n, many
+  if ctx.wagon then v, n, many = ctx.wagon(field) end
+  if many and not ctx.wagon_warned then
+    ctx.wagon_warned = true
+    ctx.alerts[#ctx.alerts + 1] = { "warn", R.WAGON_MANY }
+  end
+  if field == "contents" then
+    ctx.ops = ctx.ops + (n or 0)
+    return v or {}
+  end
+  if v == nil then return WAGON_DEFAULT[field] end
+  return v
+end
+
 -- The space location and platform (spec 7.6). ctx.space(field) reads them;
 -- a combinator off a platform reads exists false, none, 0.
 local PLATFORM_DEFAULT = { exists = false, at = "", destination = "", moving = false, progress = 0, speed = 0 }

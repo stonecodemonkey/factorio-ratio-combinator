@@ -6,6 +6,7 @@ local resolver = require("ratio/resolver")
 local space = require("ratio/space")
 local trains = require("ratio/trains")
 local game_alerts = require("ratio/game_alerts")
+local wagon_reader = require("ratio/wagon_reader")
 
 local M = {}
 
@@ -235,6 +236,103 @@ local function spoiling_reader(rec, host)
   end
 end
 
+-- Spec 18: the wagon reader wired directly to the input, looked up once a
+-- second like the silo. Each tick the wagon over it is found once (about
+-- 2 us), and its contents are read once, the first time a run asks.
+local WAGON_RECHECK = 60
+
+local function find_readers(host, ids)
+  local found, seen = nil, {}
+  local n = 0
+  for _, id in ipairs({ ids.red, ids.green }) do
+    local conn = host.get_wire_connector(id, false)
+    if conn then
+      for _, c in pairs(conn.real_connections) do
+        local owner = c.target and c.target.owner
+        if owner and owner.valid and owner.name == wagon_reader.NAME and not seen[owner.unit_number] then
+          seen[owner.unit_number] = true
+          n = n + 1
+          found = owner
+        end
+      end
+    end
+  end
+  return found, n
+end
+
+local function wagon_contents(w)
+  local out, n = {}, 0
+  if w.type == "fluid-wagon" then
+    for name, amount in pairs(w.get_fluid_contents()) do
+      local v = math.floor(amount)
+      if v ~= 0 then
+        out["fluid/" .. name .. "/normal"] = v
+        n = n + 1
+      end
+    end
+    return out, n
+  end
+  local inv = w.get_inventory(defines.inventory.cargo_wagon)
+  if not inv then return out, 0 end
+  for _, it in ipairs(inv.get_contents()) do
+    local key = "item/" .. it.name .. "/" .. (it.quality or "normal")
+    out[key] = (out[key] or 0) + it.count
+    n = n + 1
+  end
+  return out, n
+end
+
+local function fluid_total(w)
+  local t = 0
+  for _, amount in pairs(w.get_fluid_contents()) do t = t + amount end
+  return t
+end
+
+local function wagon_reader_fn(rec, host)
+  local memo_tick, memo
+  return function(field)
+    local tick = game.tick
+    local r = rec.wagon_reader
+    if not rec.wagon_reader_tick or tick - rec.wagon_reader_tick >= WAGON_RECHECK or (r and not r.valid) then
+      local n
+      r, n = find_readers(host, inputs(rec))
+      rec.wagon_reader, rec.wagon_reader_many, rec.wagon_reader_tick = r, n > 1, tick
+    end
+    local many = rec.wagon_reader_many
+    if many or not (r and r.valid) then return nil, 0, many end
+    if memo_tick ~= tick then
+      memo_tick, memo = tick, { wagon = wagon_reader.wagon_over(r) }
+    end
+    local w = memo.wagon
+    if not (w and w.valid) then return nil, 0 end
+    if field == "exists" then return true end
+    if field == "contents" then
+      if not memo.contents then memo.contents, memo.n = wagon_contents(w) end
+      return memo.contents, memo.n
+    end
+    local fluid = w.type == "fluid-wagon"
+    if field == "fluid" then return fluid end
+    if field == "place" or field == "cars" then
+      local cars = w.train.carriages
+      if field == "cars" then return #cars end
+      for i, c in ipairs(cars) do
+        if c == w then return i end
+      end
+      return 0
+    end
+    if field == "at_station" then return w.train.state == defines.train_state.wait_station end
+    if fluid then
+      local cap = w.prototype.fluid_capacity or 0
+      if field == "size" then return cap end
+      return math.max(0, math.floor(cap - fluid_total(w)))
+    end
+    local inv = w.get_inventory(defines.inventory.cargo_wagon)
+    if not inv then return 0 end
+    if field == "size" then return inv.get_bar() - 1 end
+    return inv.count_empty_stacks(false, false)
+  end
+end
+
 -- The logistic network covering the combinator, looked up once a second (spec 7.2).
 local NETWORK_RECHECK = 60
 local function network(rec, host)
@@ -456,6 +554,7 @@ function M.run(rec, unit, budget, tick)
       space = p.uses_space and space_reader(host) or nil,
       trains = p.uses_trains and trains_reader(host) or nil,
       spoiling = p.uses_spoiling and spoiling_reader(rec, host) or nil,
+      wagon = p.uses_wagon and wagon_reader_fn(rec, host) or nil,
     }
     c.fns = fns
   end
@@ -465,6 +564,7 @@ function M.run(rec, unit, budget, tick)
     watch = (storage.watched and storage.watched[unit]) and {} or nil,
     rand = fns.rand, silo = fns.silo, logistics = fns.logistics, flow = fns.flow,
     best_quality = fns.best_quality, space = fns.space, trains = fns.trains, spoiling = fns.spoiling,
+    wagon = fns.wagon,
   }
   -- Temporal and every-block state belongs to one version of the source: an
   -- edit starts it afresh (spec 2.5). The compile cache is rebuilt after every

@@ -104,6 +104,9 @@ local RECORDS = {
   silo = { exists = BOOL, ready = BOOL },
   logistics = { exists = BOOL, contents = bundle(N), robots = N, idle_robots = N },
   platform = { exists = BOOL, at = SIGNAL, destination = SIGNAL, moving = BOOL, progress = N, speed = num("r") },
+  wagon = {
+    exists = BOOL, contents = bundle(N), free = N, size = N, fluid = BOOL, place = N, cars = N, at_station = BOOL,
+  },
   trains = {
     count = N, moving = N, at_signal = N, no_path = N, full = N, no_schedule = N, manual = N,
     stuck = N, longest_stuck = DUR, arrivals = num("r"),
@@ -436,7 +439,7 @@ M.MAX_SITES = 64
 -- Built-ins added after 1.0 that a program may still use as its own name, so
 -- scripts written before them keep compiling. The program's name wins, and
 -- the built-in is unavailable in that program.
-local SHADOWABLE = { trains = true, spoiling = true }
+local SHADOWABLE = { trains = true, spoiling = true, wagon = true }
 
 local function is_builtin_name(name)
   return B[name] or RAW[name] or T[name] or GLOBALS[name] or RECORDS[name]
@@ -472,7 +475,7 @@ function M.check(ast, res, opts)
   opts = opts or {}
   local info = {
     lets = {}, consts = {}, mems = {}, mem_sigs = {}, ports = {}, updates = {}, uses_random = false, est = 0,
-    sites = 0, everys = {}, warnings = {}, uses_silo = false, uses_logistics = false, uses_trains = false, uses_spoiling = false,
+    sites = 0, everys = {}, warnings = {}, uses_silo = false, uses_logistics = false, uses_trains = false, uses_spoiling = false, uses_wagon = false,
     trains_all = false, train_groups = {},
     -- How each wire is read (milestone 7): port_keys[port] = { key = true } for
     -- uses of the form port[#literal], port_full[port] for any other use.
@@ -854,6 +857,7 @@ function M.check(ast, res, opts)
         info.uses_space = info.uses_space or n.record == "platform"
         info.uses_trains = info.uses_trains or n.record == "trains"
         if n.record == "trains" then info.trains_all = true end
+        info.uses_wagon = info.uses_wagon or n.record == "wagon"
         return rec[n.name]
       end
       local ta = ex(n.a, scope)
