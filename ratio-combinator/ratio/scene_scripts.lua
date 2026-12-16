@@ -2,6 +2,86 @@
 -- Kept apart from scenes.lua, which needs the game, so tests can compile them.
 -- Each must match the script in its guide under docs/scenarios/.
 return {
+  cargo = [==[
+-- Two-way cargo: one wagon takes supplies out and brings products back.
+-- The same script at both stations; only the send list differs.
+-- Red input:    the wagon reader under the wagon.
+-- Green output: both inserters, each with Set filters and Set stack size (S).
+--               Unloader (wagon to chest): enable when U > 0.
+--               Loader (chest to wagon): enable when L > 0.
+-- Red output:   #D = 1 when the wagon is done, to the train stop.
+--               Schedule at this stop: wait until D > 0.
+
+const send = {#rail: 50, #big-electric-pole: 10, #repair-pack: 20}   -- what the wagon leaves with
+
+let cargo  = wagon.contents
+let docked = held(wagon.exists, 1s)        -- a wagon has stood here for a second
+let off    = cargo - send where it > 0     -- not on the list, or over it: unload
+let short  = send - cargo where it > 0     -- on the list and missing: load
+
+let unload = if docked then argmax(off) else none
+let load   = if docked and unload == none then argmax(short) else none
+let done   = held(docked and count(off) == 0 and count(short) == 0, 1s)
+
+out green {unload: 1} when unload != none  -- the unloader's filter
+out green #U = 1 when unload != none
+out green {load: 1} when load != none      -- the loader's filter
+out green #L = 1 when load != none
+out green #S = off[unload] + short[load]   -- hand size: never more than needed
+out red   #D = 1 when done
+
+show "Unloading" unload
+show "Loading" load
+show "Still to unload" sum(off)
+show "Still to load" sum(short)
+]==],
+  unload = [==[
+-- Even train unloading: one Ratio combinator per wagon, the same script on
+-- each. A wagon unloads only while it is the fullest at the station, or
+-- within a margin of it, so the wagons empty together.
+-- Red input: the wagon reader under this wagon.
+-- Green input and output: one wire joining every combinator of the station.
+-- Red output: #U = 1, to this wagon's inserters (enable condition U > 0).
+
+const margin = 200          -- items a wagon may be below the fullest and still unload
+const places = {#signal-1: 1, #signal-2: 2, #signal-3: 3, #signal-4: 4, #signal-5: 5,
+                #signal-6: 6, #signal-7: 7, #signal-8: 8, #signal-9: 9}
+
+let mine = sum(wagon.contents)
+let me = argmax(places where it == wagon.place)   -- this wagon's own signal
+out green {me: mine} when wagon.exists
+let fullest = max(green_in)
+
+out red #U = 1 when wagon.exists and mine >= fullest - margin
+
+show "This wagon" mine
+show "Fullest wagon" fullest
+show "Place in the train" wagon.place
+]==],
+  unload_staggered = [==[
+-- Even train unloading: one Ratio combinator per wagon, the same script on
+-- each. A wagon unloads only while it is the fullest at the station, or
+-- within a margin of it, so the wagons empty together.
+-- Red input: the wagon reader under this wagon.
+-- Green input and output: one wire joining every combinator of the station.
+-- Red output: #U = 1, to this wagon's inserters (enable condition U > 0).
+-- Wagons further back get a bigger margin, so they don't all stop and start together.
+
+const margin = 200          -- items per place in the train a wagon may be below the fullest
+const places = {#signal-1: 1, #signal-2: 2, #signal-3: 3, #signal-4: 4, #signal-5: 5,
+                #signal-6: 6, #signal-7: 7, #signal-8: 8, #signal-9: 9}
+
+let mine = sum(wagon.contents)
+let me = argmax(places where it == wagon.place)   -- this wagon's own signal
+out green {me: mine} when wagon.exists
+let fullest = max(green_in)
+
+out red #U = 1 when wagon.exists and mine >= fullest - margin * (wagon.place - 1)
+
+show "This wagon" mine
+show "Fullest wagon" fullest
+show "Place in the train" wagon.place
+]==],
   drain = [==[
 -- Steered merge: takes a set share of the merged belt from the splitter's
 -- left input, by switching its input priority between left and right.

@@ -2191,7 +2191,16 @@ The search for a wagon runs at most once a second while none is found, as a `fin
 2. **The plate.** The `ratio-wagon-reader` prototype, its collision layer, sprites, recipe, unlock and locale; a game restart, then a check that it goes on straight rails only, under trains, and in blueprints. **Done Dec 16, 2026:** placed and refused as planned, drawn under trains, wires connect, the window and alt marker checked in game; blueprints not yet tried.
 3. **Built-in.** `builtins.lua` (catalogue, fields, reference text), the global in check and codegen as for `silo`, a reader in `program.lua` with the cached wagon, `uses_wagon` in the purity check, `wagon` in SHADOWABLE. **Done Dec 16, 2026**; the probe's section 6 checks it in game.
 4. **Tests.** Mock reader: a wagon present and standing, moving, absent; two readers; fluids; quality. **Done Dec 16, 2026:** five tests in `tests/test_compiler.lua`.
-5. **Scene and guide.** The even train unloading guide comes back: four wagons, a plate and a Ratio combinator for each, inserters onto a belt, against the same station without them; a test scene measures how evenly the wagons empty.
+5. **Scene and guide.** The even train unloading guide comes back: four wagons, a plate and a Ratio combinator for each, inserters onto a belt, against the same station without them; a test scene measures how evenly the wagons empty. **Measured Dec 16, 2026 (`/ratio-scene unload`), then dropped as a guide.** Four wagons, six bulk inserters each onto the far lane of one turbo belt (30/s; one wagon gives 15/s), no research:
+
+   | Rule | Equal loads (4 x 2,000) | Uneven loads (2,000 / 1,000 / 2,000 / 500) |
+   | --- | --- | --- |
+   | Vanilla | 268 s, wagons empty 134 s apart | 233 s, last wagon alone 199 s |
+   | Run while within 200 of the fullest | 292 s (9% slower), all within 15 s | 197 s (15% faster), all within 14 s |
+   | Margin 200 per place in the train | 292 s | 201 s |
+   | Also always run the two fullest (ranked, ties to the front) | 322 s | 216 s |
+
+   The belt gives the rear wagons priority, so the front wagon only gets their gaps; switching inserters on and off to favour it loses time, and ranking rules fail because an inserter finishes its swing after it is switched off. With equal loads vanilla already keeps the belt full. Even unloading pays only for unevenly loaded trains, and vanilla's chest-average trick already balances unloading into chests. The reader's guide is mixed-cargo loading instead (step 5a).
 6. **Docs and release.** Manual, AI reference, README, changelog; queued with the other features for the next release.
 
 ### 18.7 Decisions (user, Dec 16, 2026)

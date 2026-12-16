@@ -2114,5 +2114,60 @@ test("wagon: errors, purity and old scripts", function()
   eq(run({ [I("iron-plate")] = 3 }, {}, 0), { [V("A")] = 3 })
 end)
 
+test("wagon: the unloading scene keeps four wagons level on a shared belt", function()
+  -- Four wagons, six inserters each at 4 items a tick, onto one belt that
+  -- takes 1 item a tick; upstream wagons (4, then 3...) get the belt first.
+  local runs, envs, load = {}, {}, { 2000, 1000, 2000, 500 }
+  for i = 1, 4 do
+    runs[i], envs[i] = runner(scene_scripts.unload)
+    envs[i].wagon = { exists = true, place = i + 1, contents = { [I("iron-plate")] = load[i] } }
+  end
+  local green, on, spread = {}, { false, false, false, false }, 0
+  for tick = 0, 20000 do
+    local g = {}
+    for i = 1, 4 do
+      envs[i].wagon.contents[I("iron-plate")] = load[i]
+      local r, out = runs[i]({}, green, tick)
+      on[i] = (r or {})[V("U")] == 1
+      for k, v in pairs(out or {}) do g[k] = (g[k] or 0) + v end
+    end
+    green = g
+    local room = 1
+    for i = 4, 1, -1 do
+      if on[i] and room > 0 and load[i] > 0 then
+        load[i], room = load[i] - 1, room - 1
+      end
+    end
+    if tick > 4000 then
+      spread = math.max(spread, math.max(load[1], load[2], load[3], load[4]) - math.min(load[1], load[2], load[3], load[4]))
+    end
+  end
+  eq(load, { 0, 0, 0, 0 }, "all empty")
+  if spread > 220 then error("wagons drifted apart by " .. spread) end
+end)
+
+test("wagon: two-way cargo unloads what is not on the list, then loads the list", function()
+  local run, env = runner(scene_scripts.cargo)
+  env.wagon = { exists = true, contents = { [I("holmium-plate")] = 100, [I("rail")] = 60, [I("stone")] = 5 } }
+  local _, g
+  for tick = 0, 70 do _, g = run({}, {}, tick) end
+  -- Unload first: the most to take off is the holmium plate, all 100 of it.
+  eq(g, { [I("holmium-plate")] = 1, [V("U")] = 1, [V("S")] = 100 }, "unload the holmium")
+  env.wagon.contents = { [I("rail")] = 60 }
+  _, g = run({}, {})
+  eq(g, { [I("rail")] = 1, [V("U")] = 1, [V("S")] = 10 }, "unload the 10 rails over the list")
+  env.wagon.contents = { [I("rail")] = 50 }
+  _, g = run({}, {})
+  eq(g, { [I("repair-pack")] = 1, [V("L")] = 1, [V("S")] = 20 }, "load the most short: 20 repair packs")
+  env.wagon.contents = { [I("rail")] = 50, [I("big-electric-pole")] = 10, [I("repair-pack")] = 20 }
+  local r
+  for _ = 1, 61 do r, g = run({}, {}) end
+  eq(g, {}, "nothing to move")
+  eq(r, { [V("D")] = 1 }, "done after a second")
+  env.wagon = nil
+  r, g = run({}, {})
+  eq(r, {}, "the train left")
+end)
+
 print(string.format("%d passed, %d failed", passed, failed))
 return failed

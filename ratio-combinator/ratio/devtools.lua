@@ -34,6 +34,8 @@ local buildtest_space = require("ratio/buildtest_space")
 local showcase = require("ratio/showcase")
 local scenes = require("ratio/scenes")
 local scene_balance = require("ratio/scene_balance")
+local scene_unload = require("ratio/scene_unload")
+local scene_cargo = require("ratio/scene_cargo")
 local railnet = require("ratio/railnet")
 local loadtest = require("ratio/loadtest")
 
@@ -72,6 +74,8 @@ function M.after_tick(timing, total, writes, over, skipped)
   if storage.scenario_probe then safe_call(probe_scenarios.tick) end
   if storage.scene and storage.scene.start then safe_call(scenes.tick) end
   if storage.balance_scene and not storage.balance_scene.done then safe_call(scene_balance.tick) end
+  if storage.unload_scene and not storage.unload_scene.done then safe_call(scene_unload.tick) end
+  if storage.cargo_scene and not storage.cargo_scene.done then safe_call(scene_cargo.tick) end
   if storage.board_probe then safe_call(probe_board.tick) end
   if storage.board_cost then safe_call(probe_board.cost_tick) end
   if storage.railnet and storage.railnet.measure then safe_call(railnet.tick) end
@@ -382,7 +386,7 @@ commands.add_command("ratio-showcase", "Builds six scenes for screenshots to you
   if not ok then player.print("[Ratio] Showcase failed: " .. tostring(err)) end
 end)
 
-commands.add_command("ratio-scene", "Builds the setup from a scenario guide to your right, ready for its screenshot: /ratio-scene alarms (logistics stock alarms), /ratio-scene trains (stuck train alarm), /ratio-scene billboard (billboard screens; then /ratio-scene shots), /ratio-scene crusher (vanilla vs Ratio crusher feed on a platform; then report or shots), /ratio-scene steam, nuclear, aquilo, belt, ore, priority, outpost, sorter, scrap, mall (the new guides; then shots), /ratio-scene power (Ratio with no, low and cut power beside vanilla; then report), /ratio-scene eggs (the egg burner, on Gleba; moves you there in a test save), /ratio-scene split (the steered belt split guide: a turbo belt split three ways), /ratio-scene merge (the steered belt merge guide: three turbo belts merged evenly onto one), /ratio-scene balance (steered splitter chains against vanilla splitter trees on all four belt tiers; writes script-output/ratio-scene-balance.txt after 2 minutes), /ratio-scene drain (steered merges against vanilla ones on all four belt tiers, three sources onto one belt; writes script-output/ratio-scene-drain.txt), /ratio-scene gamealerts (five combinators raising game alerts: a switch, joined lines, a timer, a flicker, one switched off). /ratio-scene clear removes it. Notes: script-output/ratio-scene.txt.", function(cmd)
+commands.add_command("ratio-scene", "Builds the setup from a scenario guide to your right, ready for its screenshot: /ratio-scene alarms (logistics stock alarms), /ratio-scene trains (stuck train alarm), /ratio-scene billboard (billboard screens; then /ratio-scene shots), /ratio-scene crusher (vanilla vs Ratio crusher feed on a platform; then report or shots), /ratio-scene steam, nuclear, aquilo, belt, ore, priority, outpost, sorter, scrap, mall (the new guides; then shots), /ratio-scene power (Ratio with no, low and cut power beside vanilla; then report), /ratio-scene eggs (the egg burner, on Gleba; moves you there in a test save), /ratio-scene split (the steered belt split guide: a turbo belt split three ways), /ratio-scene merge (the steered belt merge guide: three turbo belts merged evenly onto one), /ratio-scene balance (steered splitter chains against vanilla splitter trees on all four belt tiers; writes script-output/ratio-scene-balance.txt after 2 minutes), /ratio-scene drain (steered merges against vanilla ones on all four belt tiers, three sources onto one belt; writes script-output/ratio-scene-drain.txt), /ratio-scene unload (even train unloading: four stations, vanilla and Ratio, equal and uneven loads; writes script-output/ratio-scene-unload.txt when the trains are empty), /ratio-scene cargo (two-way cargo: one wagon unloads and loads mixed items at a landing pad and an outpost; writes script-output/ratio-scene-cargo.txt), /ratio-scene gamealerts (five combinators raising game alerts: a switch, joined lines, a timer, a flicker, one switched off). /ratio-scene clear removes it. Notes: script-output/ratio-scene.txt.", function(cmd)
   local player = cmd.player_index and game.get_player(cmd.player_index)
   if not player then return end
   local param = cmd.parameter and cmd.parameter:gsub("^%s+", ""):gsub("%s+$", "") or ""
