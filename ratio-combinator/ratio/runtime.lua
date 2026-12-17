@@ -790,6 +790,44 @@ function R.rate(ctx, i, x, w)
   return result
 end
 
+-- Spec 19.3: the running total of x over time. Each run adds x times the time since
+-- this call last ran (committed): seconds for a Number, ticks for a Rate (stored per
+-- tick), so the total is the same however often the call runs. The first run's step
+-- is `first` ticks: 1, or its every block's period. lo and hi (nil: none) clamp the
+-- total after each addition. State: { v = total, t = tick }.
+local function clamp_total(v, lo, hi)
+  if lo and v < lo then v = lo end
+  if hi and v > hi then v = hi end
+  return v
+end
+function R.integral(ctx, i, x, rate, lo, hi, first)
+  local t = ctx.tick
+  local st = ctx.hid[i]
+  ctx.ops = ctx.ops + 1
+  local dt = st and (t - st.t) or first
+  if dt < 0 then dt = 0 end
+  local k = rate and dt or dt / 60
+  local total
+  if type(x) == "table" then
+    total = {}
+    local n = 0
+    for key, v in pairs(st and st.v or {}) do total[key] = v end
+    for key, v in pairs(x) do
+      total[key] = (total[key] or 0) + v * k
+      n = n + 1
+    end
+    if lo or hi then
+      for key, v in pairs(total) do total[key] = clamp_total(v, lo, hi) end
+    end
+    for key, v in pairs(total) do if v == 0 then total[key] = nil end end
+    ctx.ops = ctx.ops + n
+  else
+    total = clamp_total((st and st.v or 0) + x * k, lo, hi)
+  end
+  ctx.nhid[i] = { v = total, t = t }
+  return total
+end
+
 -- Exponential moving average with time constant w: after w of a constant
 -- input, 63% of the way there. State: { s = value, t = tick }.
 local exp = math.exp

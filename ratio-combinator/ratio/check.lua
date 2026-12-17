@@ -433,6 +433,22 @@ T.smooth = function(node, tys)
   want_scalar(node, tys, 2, "t")
   return as_num(tys[1])
 end
+-- Spec 19.3: the running total of x over time, optionally kept between lo and hi.
+T.integral = function(node, tys)
+  nargs(node, tys, 1, 3)
+  if #tys == 2 then fail(node, "'integral' takes 1 argument, or 3 with limits: integral(x, lo, hi)") end
+  want_numeric(node, tys, 1)
+  local d = numdim(el_of(tys[1]))
+  if d == "t" then
+    fail(node.args[1], "'integral' adds up a Number or a Rate over time, not a " .. tname(tys[1]))
+  end
+  node.rate = d == "r"
+  if #tys == 3 then
+    want_scalar(node, tys, 2, "n")
+    want_scalar(node, tys, 3, "n")
+  end
+  return shape(tys[1], N)
+end
 -- Edge detectors can miss a short pulse when they only run once per every-block sample.
 local EDGE = { rose = true, fell = true, changed = true }
 M.MAX_SITES = 64
@@ -440,7 +456,7 @@ M.MAX_SITES = 64
 -- Built-ins added after 1.0 that a program may still use as its own name, so
 -- scripts written before them keep compiling. The program's name wins, and
 -- the built-in is unavailable in that program.
-local SHADOWABLE = { trains = true, spoiling = true, wagon = true }
+local SHADOWABLE = { trains = true, spoiling = true, wagon = true, integral = true }
 
 -- Built-ins a function body may not call (spec 19.2.2): they read the game or the clock.
 local IMPURE = { random = true, made = true, used = true, spoiling = true }
@@ -716,6 +732,8 @@ function M.check(ast, res, opts)
           fail(n, "a program can have at most " .. M.MAX_SITES .. " temporal calls (prev, rose, held, rate, ...)")
         end
         n.site = info.sites
+        -- The every block it runs in: its first step is the block's period (integral).
+        n.every_index = scope.every and scope.every.index or nil
         if scope.every and EDGE[name] then
           info.warnings[#info.warnings + 1] = {
             line = n.line, col = n.col,

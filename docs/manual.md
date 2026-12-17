@@ -772,6 +772,26 @@ out #S = smooth(circuits, 30s)
 warn "Circuits run out in under 5 min" when trend < 0/s and eta < 5min
 ```
 
+### Running totals: integral
+
+`integral(x)` adds up `x` over time. On every run it adds `x` times the seconds since its last run, so the total is the same however often it runs, inside `every` or not:
+
+- **A Rate** gives the amount that passed: `integral(10/s)` reaches 600 after a minute.
+- **A Number** gives the number times seconds: an error of 2 held for 10 seconds adds 20.
+- **A Bool** counts the seconds it was true: `integral(on)` is how long a machine has run.
+- **A Bundle** totals every entry on its own.
+
+`integral(x, lo, hi)` keeps the total between `lo` and `hi`. A controller that's pinned at its limit then doesn't pile up a total it takes minutes to work off. This is the I of a PID controller; with a [function](#your-own-functions-fn) the whole controller is one line:
+
+```ratio
+fn pid(err, total, change, kp, ki, kd) = kp * err + ki * total + kd * change
+
+let e = 80 - red_in[#T]                       -- how far below 80 degrees
+out #F = clamp(pid(e, integral(e, -500, 500), delta(e), 0.5, 0.01, 0.1), 0, 100)
+```
+
+The total starts at 0 when you press Apply, and there's no reset. To start again, apply the script again, or keep your own total in a `mem` cell, which `:=` can set.
+
 ### Where time functions can go
 
 Each time function keeps its own history, separately for every place it's written. Two `rose(x > 5)` calls on different lines keep two identical histories. For that reason they can't go inside the body of a `where`, `each` or `by` clause.
@@ -1340,7 +1360,7 @@ x in /min           convert a rate or duration to a number
 | Maths | `abs` `sign` `min` `max` `clamp` `floor` `ceil` `round` `sqrt` `random` `bit_and` `bit_or` `bit_xor` `shift` |
 | Bundles | `sum` `count` `avg` `argmin` `argmax` `top` `bottom` `any` `all` |
 | Signals and quality | `with_quality` `level` `rank` `next` `quality` `stacks` |
-| Time | `prev` `delta` `rose` `fell` `changed` `since` `held` `pulse` `latch` `rate` `smooth` |
+| Time | `prev` `delta` `rose` `fell` `changed` `since` `held` `pulse` `latch` `rate` `smooth` `integral` |
 | Game data | `recipe` `machine` `machines` `inputs_for` `output_of` `recycle` `self_recycles` `rockets_for` `quality_odds` `made` `used` `spoiling` |
 | Globals | `now` `tick` `here` `best_quality` `platform` `logistics` `silo` `trains` `wagon` |
 

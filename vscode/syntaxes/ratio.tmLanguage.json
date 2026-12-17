@@ -144,7 +144,7 @@
       "patterns": [
         {
           "name": "support.function.builtin.ratio",
-          "match": "\\b(?:self_recycles|quality_odds|with_quality|rockets_for|inputs_for|output_of|machines|spoiling|bit_and|bit_xor|changed|machine|quality|recycle|argmax|argmin|bit_or|bottom|random|recipe|smooth|stacks|clamp|count|delta|floor|latch|level|pulse|round|shift|since|ceil|fell|held|made|next|prev|rank|rate|rose|sign|sqrt|used|abs|all|any|avg|max|min|sum|top)\\b(?![\\w-])(?=\\s*\\()"
+          "match": "\\b(?:self_recycles|quality_odds|with_quality|rockets_for|inputs_for|output_of|integral|machines|spoiling|bit_and|bit_xor|changed|machine|quality|recycle|argmax|argmin|bit_or|bottom|random|recipe|smooth|stacks|clamp|count|delta|floor|latch|level|pulse|round|shift|since|ceil|fell|held|made|next|prev|rank|rate|rose|sign|sqrt|used|abs|all|any|avg|max|min|sum|top)\\b(?![\\w-])(?=\\s*\\()"
         },
         {
           "name": "support.variable.builtin.ratio",

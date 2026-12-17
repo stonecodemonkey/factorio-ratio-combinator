@@ -683,7 +683,7 @@ test("built-in catalogue matches the checker", function()
     if e.m > builtins.CURRENT and done then error(e.name .. " is implemented but listed for milestone " .. e.m) end
     if not (e.sig and e.desc and e.example and e.group) then error(e.name .. " is missing reference text") end
   end
-  eq(fns, 52, "functions (spec 13.3)")
+  eq(fns, 53, "functions (spec 13.3)")
   eq(globals, 9, "globals (spec 13.3)")
   for _, name in ipairs(check.function_names()) do
     if not builtins.by_kind.fn[name] then error("the checker has '" .. name .. "' but the catalogue does not") end
@@ -2367,6 +2367,82 @@ end)
 
 test("fn: a program of pure functions stays pure", function()
   eq(compile('fn twice(x) = x * 2\nout red twice(red_in)').pure, true)
+end)
+
+test("a line that ends too early is reported on that line, not the next", function()
+  local e = compile_error('let x = 1 +\nshow "a" 1')
+  eq({ e.line, e.col }, { 1, 12 })
+  has(e.msg, "found the end of the line")
+  e = compile_error('let x = 1 +   -- a note\n\nshow "a" 1')
+  eq({ e.line, e.col }, { 1, 12 })
+  e = compile_error('show "a" 1\nlet x = (1 +\n  2) *')
+  eq({ e.line, e.col }, { 3, 7 })
+end)
+
+-- Spec 19.3: integral, the running total over time.
+test("integral: a Number adds x times seconds, the same however often it runs", function()
+  local run = runner('out #A = round(integral(red_in[#A]))')
+  local r
+  for tick = 0, 119 do r = run({ [V("A")] = 30 }, {}, tick) end
+  eq(r, { [V("A")] = 60 }, "30 for 2 s")
+  run = runner('let t = 0\nevery 1s:\n    let s = integral(red_in[#A])\nout #A = round(s)')
+  for tick = 0, 119 do r = run({ [V("A")] = 30 }, {}, tick) end
+  eq(r, { [V("A")] = 60 }, "the same inside every 1s")
+end)
+
+test("integral: a Rate gives the amount that passed", function()
+  local run = runner('out #A = round(integral(10/s))')
+  local r
+  for tick = 0, 599 do r = run({}, {}, tick) end
+  eq(r, { [V("A")] = 100 })
+end)
+
+test("integral: limits stop windup", function()
+  local run = runner('out #A = round(integral(red_in[#A], -5, 5))')
+  local r
+  for tick = 0, 599 do r = run({ [V("A")] = 60 }, {}, tick) end
+  eq(r, { [V("A")] = 5 }, "held at hi")
+  for tick = 600, 605 do r = run({ [V("A")] = -60 }, {}, tick) end
+  eq(r, { [V("A")] = -1 }, "six ticks of -1 from 5: no excess stored above the limit")
+end)
+
+test("integral: a Bundle, entry by entry", function()
+  local run = runner('out red integral(red_in) each round(it)')
+  local r
+  for tick = 0, 59 do r = run({ [I("coal")] = 6, [I("iron-plate")] = 12 }, {}, tick) end
+  eq(r, { [I("coal")] = 6, [I("iron-plate")] = 12 })
+end)
+
+test("integral: a Bool counts the seconds it was true", function()
+  local run = runner('out #A = round(integral(red_in[#A] > 0))')
+  local r
+  for tick = 0, 179 do r = run({ [V("A")] = (tick < 120) and 1 or 0 }, {}, tick) end
+  eq(r, { [V("A")] = 2 })
+end)
+
+test("integral: rules", function()
+  has(compile_error('let x = integral(5s)').msg, "Number or a Rate")
+  has(compile_error('let x = integral(1, 2)').msg, "1 argument, or 3")
+  has(compile_error('let x = integral(1, 2s, 3)').msg, "needs a Number")
+  has(compile_error('out red red_in where integral(it) > 0').msg, "cannot be used inside where")
+  has(compile_error('fn f(x) = integral(x)').msg, "can't use integral")
+  eq(compile('let x = integral(1)\nout #A = x').sites, 1)
+  eq(compile('let x = integral(1)\nout #A = x').pure, false)
+end)
+
+test("integral: a script that already names something integral keeps compiling", function()
+  eq(run_once('let integral = 4\nout #A = integral', {}), { [V("A")] = 4 })
+end)
+
+test("fn: the PID example from the spec", function()
+  local src = table.concat({
+    "fn pid(err, total, change, kp, ki, kd) = kp * err + ki * total + kd * change",
+    "let e = 80 - red_in[#T]",
+    "out #F = clamp(pid(e, integral(e, -500, 500), delta(e), 0.5, 0.01, 0.1), 0, 100)",
+  }, "\n")
+  local run = runner(src)
+  local r = run({ [V("T")] = 60 }, {}, 0)
+  eq(r, { [V("F")] = 10 }, "0.5*20 + 0.01*20/60, and delta is 0 on the first run")
 end)
 
 print(string.format("%d passed, %d failed", passed, failed))

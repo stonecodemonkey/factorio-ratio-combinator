@@ -305,6 +305,7 @@ Time functions replace clocks, edge detectors and memory cells built from vanill
 - `since(c)`: time since `c` was last true (0 while true). `held(c, d)`: true once `c` has been true for `d` without a break. `pulse(d)`: true for one tick every `d`.
 - `latch(on: a, off: b)`: on when `a`, off when `b`, otherwise unchanged; off wins a tie; no extra delay.
 - `rate(x, w)`: how fast `x` changes over window `w`, a Rate (convert with `in`). `smooth(x, w)`: moving average. Both work on bundles.
+- `integral(x)`, `integral(x, lo, hi)`: running total over time, adding `x` times the seconds since the last run (the same inside `every`). A Rate gives the amount passed (`integral(10/s)` is 600 after 1 min); a Number gives number × seconds; a Bool, seconds true; a Bundle, entry by entry. `lo`/`hi` clamp the total (anti-windup for a PID). Starts at 0 when applied; no reset.
 - **Time functions can't go inside `where`, `each` or `by`.** Each call site keeps its own history (at most 64 call sites). They update even when their line's `when` is false.
 
 ```ratio

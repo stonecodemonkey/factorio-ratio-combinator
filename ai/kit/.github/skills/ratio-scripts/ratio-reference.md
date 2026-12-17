@@ -305,6 +305,7 @@ Time functions replace clocks, edge detectors and memory cells built from vanill
 - `since(c)`: time since `c` was last true (0 while true). `held(c, d)`: true once `c` has been true for `d` without a break. `pulse(d)`: true for one tick every `d`.
 - `latch(on: a, off: b)`: on when `a`, off when `b`, otherwise unchanged; off wins a tie; no extra delay.
 - `rate(x, w)`: how fast `x` changes over window `w`, a Rate (convert with `in`). `smooth(x, w)`: moving average. Both work on bundles.
+- `integral(x)`, `integral(x, lo, hi)`: running total over time, adding `x` times the seconds since the last run (the same inside `every`). A Rate gives the amount passed (`integral(10/s)` is 600 after 1 min); a Number gives number × seconds; a Bool, seconds true; a Bundle, entry by entry. `lo`/`hi` clamp the total (anti-windup for a PID). Starts at 0 when applied; no reset.
 - **Time functions can't go inside `where`, `each` or `by`.** Each call site keeps its own history (at most 64 call sites). They update even when their line's `when` is false.
 
 ```ratio
@@ -508,6 +509,7 @@ Generated from the catalogue the in-game Reference panel uses.
 | `latch(on: a, off: b)` | Set-reset latch: becomes true when a, false when b. If both, off wins. | `latch(on: oil < 1k, off: oil > 5k)` |
 | `rate(x, w)` | How fast x changes, averaged over a constant window w (a Rate). | `rate(stock, 1min) in /min` |
 | `smooth(x, w)` | Exponential moving average of x with time constant w. | `smooth(power, 10s)` |
+| `integral(x), integral(x, lo, hi)` | Running total of x over time: x times the seconds since the last run, added every run. A Rate gives the amount that has passed. lo and hi keep the total in range. | `integral(80 - temp, -500, 500)` |
 
 ### Game data
 

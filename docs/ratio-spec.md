@@ -2369,9 +2369,12 @@ fn owed(before, inflow, outflow, share, slack):
 
 `integral(x)` is the running total of `x` over time: on every run it adds `x` times the seconds since the last run, and gives the new total. The answer doesn't depend on how often the script runs, so moving a controller into `every 1s:` leaves its `ki` meaning the same thing (per second), as `rate` does. To count runs instead, use `mem +=`. `integral(x, lo, hi)` keeps the total between `lo` and `hi` after each addition, so a controller whose output is stuck at its limit doesn't build up a total it then takes minutes to unwind ("windup").
 
-- **Types:** a Number gives a Number (the number times seconds: an error of 2 held for 10 s gives 20). A Rate gives the amount that has passed at that rate, as a Number, so a rate of 10/s over a minute gives 600. A Bundle gives a Bundle, entry by entry. (To check when building: how Rates are stored, so the amount is right inside and outside `every`.)
+- **Types:** a Number gives a Number (the number times seconds: an error of 2 held for 10 s gives 20). A Rate gives the amount that has passed at that rate, as a Number, so a rate of 10/s over a minute gives 600. A Bool counts as 1 or 0, so it gives the seconds it was true. A Bundle gives a Bundle, entry by entry. (Built: Rates are stored per tick, so a Rate is multiplied by the ticks since the last run and a Number by those ticks / 60.)
 - **Limits** are Numbers (or for a Bundle, Numbers applied to every entry), constant or live.
 - **Inside `every`**, it adds once per sample, weighted by the sample's period, so the total matches what it would be outside `every`.
+- **The first run** has no last run: it steps one tick, or its `every` block's period.
+- **Runs that don't commit** (over budget) are not lost: the next run measures from the last committed one.
+- **Old scripts:** `integral` joins SHADOWABLE, so a script with its own `integral` name keeps compiling.
 - **State:** a time function like the others. Each place it's written keeps its own total, it counts towards the 64-site limit, it may not go in a function body or a clause body, and it starts again at 0 when the script is edited (section 9 rules).
 - **Cost:** 1 op per run, plus 1 per Bundle entry.
 - **No reset argument** in this version (decided, 19.9). The limits handle windup; to start again, edit the script, or keep the total in `mem` with `:=`. A `reset:` argument can be added later without changing any script.

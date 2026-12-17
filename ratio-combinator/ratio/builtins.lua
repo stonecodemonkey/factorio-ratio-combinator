@@ -68,6 +68,7 @@ add(G, "fn", "pulse", "pulse(d)", 4, "True for one run every d.", "out #P = 1 wh
 add(G, "fn", "latch", "latch(on: a, off: b)", 4, "Set-reset latch: becomes true when a, false when b. If both, off wins.", "latch(on: oil < 1k, off: oil > 5k)")
 add(G, "fn", "rate", "rate(x, w)", 4, "How fast x changes, averaged over a constant window w (a Rate).", "rate(stock, 1min) in /min")
 add(G, "fn", "smooth", "smooth(x, w)", 4, "Exponential moving average of x with time constant w.", "smooth(power, 10s)")
+add(G, "fn", "integral", "integral(x), integral(x, lo, hi)", 6, "Running total of x over time: x times the seconds since the last run, added every run. A Rate gives the amount that has passed. lo and hi keep the total in range.", "integral(80 - temp, -500, 500)")
 
 G = "Game data"
 add(G, "fn", "recipe", "recipe(s)", 5, "A recipe's ingredients, products and time.", "recipe(#iron-gear-wheel).ingredients")

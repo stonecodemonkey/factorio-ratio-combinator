@@ -22,7 +22,7 @@ local MAP1 = { abs = true, sign = true, floor = true, ceil = true, round = true,
 local AGG = { sum = "R.sum", count = "R.count", avg = "R.avg", argmin = "R.argmin", argmax = "R.argmax", any = "R.any", all = "R.all" }
 local TEMPORAL = {
   prev = true, delta = true, rose = true, fell = true, changed = true, since = true, held = true,
-  pulse = true, latch = true, rate = true, smooth = true,
+  pulse = true, latch = true, rate = true, smooth = true, integral = true,
 }
 local GAME = {
   recipe = true, machine = true, machines = true, inputs_for = true, output_of = true, rockets_for = true,
@@ -64,6 +64,12 @@ function M.generate(ast, info)
     if name == "held" then return fmt("R.held(ctx, %d, %s, %s)", i, g(a[1]), num_of(a[2])) end
     if name == "pulse" then return fmt("R.pulse(ctx, %d, %s)", i, num_of(a[1])) end
     if name == "latch" then return fmt("R.latch(ctx, %d, %s, %s)", i, g(a[1]), g(a[2])) end
+    if name == "integral" then
+      local first = n.every_index and ("EP_" .. n.every_index) or "1"
+      local x = a[1].ty.t == "bundle" and g(a[1]) or num_of(a[1])
+      return fmt("R.integral(ctx, %d, %s, %s, %s, %s, %s)", i, x, n.rate and "true" or "false",
+        a[2] and num_of(a[2]) or "nil", a[3] and num_of(a[3]) or "nil", first)
+    end
     -- rate, smooth
     return fmt("R.%s(ctx, %d, %s, %s)", name, i, num_of(a[1]), num_of(a[2]))
   end

@@ -2,7 +2,7 @@
   "name": "ratio-vscode",
   "displayName": "Ratio",
   "description": "The Ratio language of Factorio's Ratio combinator: highlighting, the game's own error checks, help and icons",
-  "version": "0.7.0",
+  "version": "0.7.1",
   "private": true,
   "license": "MIT",
   "publisher": "local",

@@ -107,10 +107,13 @@ local function lex_string(s, p, ln, toks)
   return p
 end
 
+-- Returns the line's tokens and the column just after the last one.
 local function lex_line(s, ln)
   local toks = {}
   local p, n = 1, #s
+  local stop = 1
   while p <= n do
+    local before = #toks
     local c = s:sub(p, p)
     if c == " " then
       p = p + 1
@@ -140,8 +143,9 @@ local function lex_line(s, ln)
         fail(ln, p, "unexpected character '" .. c .. "'")
       end
     end
+    if #toks > before then stop = p end
   end
-  return toks
+  return toks, stop
 end
 
 -- Returns a token list ending in EOF. Logical lines end with NEWLINE; blocks
@@ -154,14 +158,17 @@ function M.lex(src)
   local depth = 0
   local any = false
   local ln = 0
+  -- Where the last line with tokens ended: a NEWLINE belongs to the line it ends, so an
+  -- error such as "found the end of the line" points there, not at the next line.
+  local end_ln, end_col = 1, 1
   for line in (src .. "\n"):gmatch("([^\n]*)\n") do
     ln = ln + 1
-    local toks = lex_line(line, ln)
+    local toks, stop = lex_line(line, ln)
     if #toks > 0 then
       local first = toks[1]
       local continues = depth > 0 or (any and first.k == "KW" and CONTINUE[first.v])
       if not continues then
-        if any then out[#out + 1] = { k = "NEWLINE", line = ln, col = 1 } end
+        if any then out[#out + 1] = { k = "NEWLINE", line = end_ln, col = end_col } end
         local indent = #line:match("^ *")
         if indent > indents[#indents] then
           indents[#indents + 1] = indent
@@ -188,10 +195,11 @@ function M.lex(src)
         out[#out + 1] = t
       end
       any = true
+      end_ln, end_col = ln, stop
     end
   end
   if depth > 0 then fail(ln, 1, "a bracket is still open at the end of the program") end
-  if any then out[#out + 1] = { k = "NEWLINE", line = ln, col = 1 } end
+  if any then out[#out + 1] = { k = "NEWLINE", line = end_ln, col = end_col } end
   while #indents > 1 do
     indents[#indents] = nil
     out[#out + 1] = { k = "DEDENT", line = ln, col = 1 }
