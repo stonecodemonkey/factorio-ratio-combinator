@@ -73,7 +73,7 @@ show "Copper %" full(red_in, #copper-plate)
 out #A = owed(red_in[#A], red_in[#B], red_in[#C], 0.5, 100)
 ```
 
-- **Strictly pure.** A body may use only its parameters, its own `let` lines, `const`s, other functions, literals, maths, bundle and signal functions, and game data (`recipe()`, `machine()`, `.stack`, ...). It may **not** read `red_in`/`green_in`/`both_in`, the program's `input`, `let` or `mem` names, `tick`, `now`, `best_quality`, `here`, records (`logistics`, `trains`, `wagon`, `silo`, `platform`), `random`, `made`, `used` or `spoiling`, and it may not call time functions (`prev`, `delta`, `held`, `rate`, `smooth`, `latch`, ...). **Pass all of these in as arguments**, working time functions out at the call: `steer(e, delta(e), 0.5)`.
+- **Strictly pure.** A body may use only its parameters, its own `let` lines, `const`s, other functions, literals, maths, bundle and signal functions, and game data (`recipe()`, `machine()`, `.stack`, ...). It may **not** read `red_in`/`green_in`/`both_in`, the program's `input`, `let` or `mem` names, `tick`, `now`, `best_quality`, `here`, records (`logistics`, `trains`, `wagon`, `silo`, `platform`, `daylight`), `random`, `made`, `used` or `spoiling`, and it may not call time functions (`prev`, `delta`, `held`, `rate`, `smooth`, `latch`, ...). **Pass all of these in as arguments**, working time functions out at the call: `steer(e, delta(e), 0.5)`.
 - `it` and `sig` from a `where` around the call can't be read inside the body; pass them in: `chest where full(it, sig) > 90`. A `where` inside the body has its own `it` and `sig`, as usual.
 - A block holds only `let` lines and ends with exactly one `return` line. No `out`, `show`, `when`, `mem` or `:=` inside a function.
 - At least one parameter; arguments by position, exactly as many as parameters. No default or named arguments, no type annotations.
@@ -357,6 +357,7 @@ Records and their fields:
 | `silo` | `.exists`, `.ready` (a silo wired straight to the input) |
 | `wagon` | `.exists .fluid .at_station` (Booleans), `.contents` (bundle: items by quality, or the fluid), `.free .size .place .cars` (Numbers). The cargo or fluid wagon standing still over the **wagon reader** (a Ratio-mod building on the track) wired straight to the input; one reader per combinator |
 | `platform` | `.exists .at .destination .moving .progress .speed` (`.speed in /s` is km/s) |
+| `daylight` | this surface's day and night: `.darkness` (0 day to 0.85 night), `.night` (Boolean, every lamp on), `.solar` (a solar panel's output now as a share of a Nauvis panel at noon: 4 on Vulcanus, 0 at night; follow power with this, not darkness), `.until_dusk .until_dawn .day_length` (Durations; 0 when they don't apply). A platform is always day, `.solar` 3 over Nauvis |
 | `here` | this surface's location signal, such as `#location:fulgora` |
 
 Signal properties: `.quality .base .stack .per_rocket .spoil_time .kind`. Use them on a signal (`#iron-ore.stack`) or on `sig` inside `where` / `each` / `by`. `.kind` compares with the words `item fluid virtual recipe entity location asteroid quality`.
@@ -541,6 +542,7 @@ Generated from the catalogue the in-game Reference panel uses.
 | `tick` | The game tick, as a Number. | `out #T = tick` |
 | `now` | Time since the game started, as a Duration. | `now in min` |
 | `silo.exists, silo.ready` | The rocket silo wired directly to this combinator's input, and whether a rocket is ready to launch. | `fell(silo.ready)` |
+| `daylight.darkness, .night, .solar, .until_dusk, .until_dawn, .day_length` | Day and night on this surface: how dark it is (0 to 0.85), whether it is night (every lamp on), what a solar panel gives now as a share of a Nauvis panel at noon (4 at noon on Vulcanus, 3 on a platform over Nauvis), the time until it starts getting dark and until it starts getting light, and the length of a day. Platforms are always day. | `daylight.until_dusk in min` |
 | `here` | This surface's location, such as #location:fulgora; none on a platform in transit. | `here == #location:nauvis` |
 | `best_quality` | The highest quality this force has unlocked. | `rank(best_quality)` |
 | `platform.exists, .at, .destination, .moving, .progress, .speed` | The space platform this combinator is on: whether there is one, where it is stopped, where it is going, whether it is in transit, the fraction of the trip done, and its speed (a Rate, in km). | `platform.speed in /s` |

@@ -92,6 +92,7 @@ G = "Globals"
 add(G, "global", "tick", "tick", 2, "The game tick, as a Number.", "out #T = tick")
 add(G, "global", "now", "now", 2, "Time since the game started, as a Duration.", "now in min")
 add(G, "global", "silo", "silo.exists, silo.ready", 4, "The rocket silo wired directly to this combinator's input, and whether a rocket is ready to launch.", "fell(silo.ready)")
+add(G, "global", "daylight", "daylight.darkness, .night, .solar, .until_dusk, .until_dawn, .day_length", 6, "Day and night on this surface: how dark it is (0 to 0.85), whether it is night (every lamp on), what a solar panel gives now as a share of a Nauvis panel at noon (4 at noon on Vulcanus, 3 on a platform over Nauvis), the time until it starts getting dark and until it starts getting light, and the length of a day. Platforms are always day.", "daylight.until_dusk in min")
 add(G, "global", "here", "here", 6, "This surface's location, such as #location:fulgora; none on a platform in transit.", "here == #location:nauvis")
 add(G, "global", "best_quality", "best_quality", 5, "The highest quality this force has unlocked.", "rank(best_quality)")
 add(G, "global", "platform", "platform.exists, .at, .destination, .moving, .progress, .speed", 6, "The space platform this combinator is on: whether there is one, where it is stopped, where it is going, whether it is in transit, the fraction of the trip done, and its speed (a Rate, in km).", "platform.speed in /s")

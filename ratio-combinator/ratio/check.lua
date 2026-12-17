@@ -105,6 +105,7 @@ local RECORDS = {
   silo = { exists = BOOL, ready = BOOL },
   logistics = { exists = BOOL, contents = bundle(N), robots = N, idle_robots = N },
   platform = { exists = BOOL, at = SIGNAL, destination = SIGNAL, moving = BOOL, progress = N, speed = num("r") },
+  daylight = { darkness = N, night = BOOL, solar = N, until_dusk = DUR, until_dawn = DUR, day_length = DUR },
   wagon = {
     exists = BOOL, contents = bundle(N), free = N, size = N, fluid = BOOL, place = N, cars = N, at_station = BOOL,
   },
@@ -479,7 +480,7 @@ M.MAX_SITES = 64
 -- the built-in is unavailable in that program.
 local SHADOWABLE = {
   trains = true, spoiling = true, wagon = true, integral = true, signal_of = true,
-  max_over = true, min_over = true, avg_over = true,
+  max_over = true, min_over = true, avg_over = true, daylight = true,
 }
 
 -- Built-ins a function body may not call (spec 19.2.2): they read the game or the clock.
@@ -519,7 +520,7 @@ function M.check(ast, res, opts)
   opts = opts or {}
   local info = {
     lets = {}, consts = {}, mems = {}, mem_sigs = {}, ports = {}, updates = {}, uses_random = false, est = 0,
-    sites = 0, everys = {}, windows = {}, warnings = {}, uses_silo = false, uses_logistics = false, uses_trains = false, uses_spoiling = false, uses_wagon = false,
+    sites = 0, everys = {}, windows = {}, warnings = {}, uses_silo = false, uses_logistics = false, uses_trains = false, uses_spoiling = false, uses_wagon = false, uses_daylight = false,
     trains_all = false, train_groups = {},
     -- How each wire is read (milestone 7): port_keys[port] = { key = true } for
     -- uses of the form port[#literal], port_full[port] for any other use.
@@ -967,6 +968,7 @@ function M.check(ast, res, opts)
         info.uses_trains = info.uses_trains or n.record == "trains"
         if n.record == "trains" then info.trains_all = true end
         info.uses_wagon = info.uses_wagon or n.record == "wagon"
+        info.uses_daylight = info.uses_daylight or n.record == "daylight"
         return rec[n.name]
       end
       local ta = ex(n.a, scope)

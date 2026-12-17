@@ -73,7 +73,7 @@ show "Copper %" full(red_in, #copper-plate)
 out #A = owed(red_in[#A], red_in[#B], red_in[#C], 0.5, 100)
 ```
 
-- **Strictly pure.** A body may use only its parameters, its own `let` lines, `const`s, other functions, literals, maths, bundle and signal functions, and game data (`recipe()`, `machine()`, `.stack`, ...). It may **not** read `red_in`/`green_in`/`both_in`, the program's `input`, `let` or `mem` names, `tick`, `now`, `best_quality`, `here`, records (`logistics`, `trains`, `wagon`, `silo`, `platform`), `random`, `made`, `used` or `spoiling`, and it may not call time functions (`prev`, `delta`, `held`, `rate`, `smooth`, `latch`, ...). **Pass all of these in as arguments**, working time functions out at the call: `steer(e, delta(e), 0.5)`.
+- **Strictly pure.** A body may use only its parameters, its own `let` lines, `const`s, other functions, literals, maths, bundle and signal functions, and game data (`recipe()`, `machine()`, `.stack`, ...). It may **not** read `red_in`/`green_in`/`both_in`, the program's `input`, `let` or `mem` names, `tick`, `now`, `best_quality`, `here`, records (`logistics`, `trains`, `wagon`, `silo`, `platform`, `daylight`), `random`, `made`, `used` or `spoiling`, and it may not call time functions (`prev`, `delta`, `held`, `rate`, `smooth`, `latch`, ...). **Pass all of these in as arguments**, working time functions out at the call: `steer(e, delta(e), 0.5)`.
 - `it` and `sig` from a `where` around the call can't be read inside the body; pass them in: `chest where full(it, sig) > 90`. A `where` inside the body has its own `it` and `sig`, as usual.
 - A block holds only `let` lines and ends with exactly one `return` line. No `out`, `show`, `when`, `mem` or `:=` inside a function.
 - At least one parameter; arguments by position, exactly as many as parameters. No default or named arguments, no type annotations.
@@ -357,6 +357,7 @@ Records and their fields:
 | `silo` | `.exists`, `.ready` (a silo wired straight to the input) |
 | `wagon` | `.exists .fluid .at_station` (Booleans), `.contents` (bundle: items by quality, or the fluid), `.free .size .place .cars` (Numbers). The cargo or fluid wagon standing still over the **wagon reader** (a Ratio-mod building on the track) wired straight to the input; one reader per combinator |
 | `platform` | `.exists .at .destination .moving .progress .speed` (`.speed in /s` is km/s) |
+| `daylight` | this surface's day and night: `.darkness` (0 day to 0.85 night), `.night` (Boolean, every lamp on), `.solar` (a solar panel's output now as a share of a Nauvis panel at noon: 4 on Vulcanus, 0 at night; follow power with this, not darkness), `.until_dusk .until_dawn .day_length` (Durations; 0 when they don't apply). A platform is always day, `.solar` 3 over Nauvis |
 | `here` | this surface's location signal, such as `#location:fulgora` |
 
 Signal properties: `.quality .base .stack .per_rocket .spoil_time .kind`. Use them on a signal (`#iron-ore.stack`) or on `sig` inside `where` / `each` / `by`. `.kind` compares with the words `item fluid virtual recipe entity location asteroid quality`.

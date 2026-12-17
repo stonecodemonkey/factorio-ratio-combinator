@@ -1037,6 +1037,15 @@ function R.platform(ctx, field)
   return v
 end
 
+-- The daylight record (spec 19.7): ctx.daylight(field) reads the surface.
+local DAYLIGHT_DEFAULT = { darkness = 0, night = false, solar = 0, until_dusk = 0, until_dawn = 0, day_length = 0 }
+function R.daylight(ctx, field)
+  local v
+  if ctx.daylight then v = ctx.daylight(field) end
+  if v == nil then return DAYLIGHT_DEFAULT[field] end
+  return v
+end
+
 function R.here(ctx)
   return (ctx.space and ctx.space("here")) or ""
 end

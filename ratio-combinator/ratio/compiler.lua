@@ -52,7 +52,7 @@ local function is_pure(info)
   return info.sites == 0 and #info.everys == 0 and #info.mems == 0 and not info.uses_random
     and not info.uses_time and not info.uses_silo and not info.uses_logistics and not info.uses_flow
     and not info.uses_best_quality and not info.uses_space and not info.uses_trains and not info.uses_spoiling
-    and not info.uses_wagon
+    and not info.uses_wagon and not info.uses_daylight
 end
 
 -- Returns a program table, or nil and an error { line, col, msg }.
@@ -133,6 +133,7 @@ function M.compile(source, resolver, opts)
     uses_trains = result.info.uses_trains,
     uses_spoiling = result.info.uses_spoiling,
     uses_wagon = result.info.uses_wagon,
+    uses_daylight = result.info.uses_daylight,
     -- Which trains the editor's stuck list covers: all, or these groups.
     trains_all = result.info.trains_all,
     train_groups = result.info.train_groups,

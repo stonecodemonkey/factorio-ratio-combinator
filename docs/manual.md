@@ -907,7 +907,7 @@ left := owed(left, red_in[#A], red_in[#B], 0.5, 100)
 out #L = left
 ```
 
-**A function is a formula.** It works only with what you give it: its parameters, its own `let` lines, `const`s, other functions, and game data such as `item.stack` or `recipe(...)`. It can't read the wires, the program's own `let` and `mem` names, `tick` or `now`, records such as `logistics` or `wagon`, or the `it` and `sig` of a `where` around the call. Pass those in as arguments. That's what makes a function give the same answer for the same arguments, wherever it's called.
+**A function is a formula.** It works only with what you give it: its parameters, its own `let` lines, `const`s, other functions, and game data such as `item.stack` or `recipe(...)`. It can't read the wires, the program's own `let` and `mem` names, `tick` or `now`, records such as `logistics`, `wagon` or `daylight`, or the `it` and `sig` of a `where` around the call. Pass those in as arguments. That's what makes a function give the same answer for the same arguments, wherever it's called.
 
 **Time functions stay outside.** `held`, `delta`, `rate` and the other time functions keep a history for the place they're written, so they can't go inside a function. Work them out where you call it and pass the result in:
 
@@ -1200,6 +1200,30 @@ show "Plates per rocket" #iron-plate.per_rocket
 show "Rockets needed" rockets_for(wanted)
 ```
 
+### Day and night: daylight
+
+`daylight` reads day and night on the combinator's surface, which no wire carries:
+
+| Field | Gives |
+| --- | --- |
+| `.darkness` | how dark it is, as the game draws it: 0 in the day, up to 0.85 at night |
+| `.night` | true while every lamp is on (darkness 0.5 or more). Lamps start coming on at 0.3 |
+| `.solar` | what a solar panel gives now, as a share of a Nauvis panel at noon: 1 at noon on Nauvis, 4 on Vulcanus, 0.5 on Gleba, 0.2 on Fulgora, 0.01 on Aquilo, 0 at night |
+| `.until_dusk` | a Duration: the time until it starts getting dark; 0 while it's getting dark or night |
+| `.until_dawn` | a Duration: the time until it starts getting light; 0 in the day and while it's getting light |
+| `.day_length` | a Duration: one whole day and night (7 min on Nauvis, 1.5 min on Vulcanus) |
+
+Solar panels don't follow darkness. Their output falls evenly from full at dusk to nothing at evening, while the screen is still only half dark, and comes back the same way in the morning. Use `.solar` for power and `.darkness` or `.night` for lights.
+
+```ratio
+-- Start the steam engines before the solar fields fade
+out #B = 1 when daylight.solar < 0.5 or daylight.until_dusk < 30s
+show "Dusk in" daylight.until_dusk in min
+show "Solar, % of noon" round(daylight.solar * 100)
+```
+
+A space platform is always day: `.darkness` is 0, `.night` false, `.until_dusk`, `.until_dawn` and `.day_length` 0. Its `.solar` follows where it is: 3 over Nauvis, 6 over Vulcanus, and in transit a blend of the two ends that changes as it travels. When the game's time is frozen or always day, `.until_dusk` and `.until_dawn` are 0.
+
 ---
 
 ## 17. Space Age
@@ -1395,7 +1419,7 @@ x in /min           convert a rate or duration to a number
 | Signals and quality | `with_quality` `level` `rank` `next` `quality` `stacks` `signal_of` |
 | Time | `prev` `delta` `rose` `fell` `changed` `since` `held` `pulse` `latch` `rate` `smooth` `integral` `max_over` `min_over` `avg_over` |
 | Game data | `recipe` `machine` `machines` `inputs_for` `output_of` `recycle` `self_recycles` `rockets_for` `quality_odds` `made` `used` `spoiling` |
-| Globals | `now` `tick` `here` `best_quality` `platform` `logistics` `silo` `trains` `wagon` |
+| Globals | `now` `tick` `here` `best_quality` `platform` `logistics` `silo` `trains` `wagon` `daylight` |
 
 The editor's **Reference** button lists all of them, with a description and an example for each:
 

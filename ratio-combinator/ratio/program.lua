@@ -7,6 +7,7 @@ local space = require("ratio/space")
 local trains = require("ratio/trains")
 local game_alerts = require("ratio/game_alerts")
 local wagon_reader = require("ratio/wagon_reader")
+local daylight = require("ratio/daylight")
 
 local M = {}
 
@@ -501,6 +502,10 @@ local function space_reader(host)
   end
 end
 
+local function daylight_reader(host)
+  return function(field) return daylight.read(host.surface)[field] end
+end
+
 local function seed_for(unit)
   local s = (unit * 2654435761 + 12345) % 4294967296
   if s < 1000 then s = s + 1000 end -- seeds 0-341 all behave alike (LuaRandomGenerator docs)
@@ -581,6 +586,7 @@ function M.run(rec, unit, budget, tick)
       trains = p.uses_trains and trains_reader(host) or nil,
       spoiling = p.uses_spoiling and spoiling_reader(rec, host) or nil,
       wagon = p.uses_wagon and wagon_reader_fn(rec, host) or nil,
+      daylight = p.uses_daylight and daylight_reader(host) or nil,
     }
     c.fns = fns
   end
@@ -590,7 +596,7 @@ function M.run(rec, unit, budget, tick)
     watch = (storage.watched and storage.watched[unit]) and {} or nil,
     rand = fns.rand, silo = fns.silo, logistics = fns.logistics, flow = fns.flow,
     best_quality = fns.best_quality, space = fns.space, trains = fns.trains, spoiling = fns.spoiling,
-    wagon = fns.wagon,
+    wagon = fns.wagon, daylight = fns.daylight,
   }
   -- Temporal and every-block state belongs to one version of the source: an
   -- edit starts it afresh (spec 2.5). The compile cache is rebuilt after every

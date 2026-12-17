@@ -76,6 +76,8 @@ local function runner(src, budget)
         end
         return env.wagon[field]
       end,
+      -- env.daylight = { field = value }: the surface's day and night
+      daylight = function(field) if env.daylight then return env.daylight[field] end end,
     }
     runtime.prepare_state(ctx, hidden, held)
     if not prog.run(ctx) then return nil, nil, ctx end
@@ -684,7 +686,7 @@ test("built-in catalogue matches the checker", function()
     if not (e.sig and e.desc and e.example and e.group) then error(e.name .. " is missing reference text") end
   end
   eq(fns, 57, "functions (spec 13.3)")
-  eq(globals, 9, "globals (spec 13.3)")
+  eq(globals, 10, "globals (spec 13.3)")
   for _, name in ipairs(check.function_names()) do
     if not builtins.by_kind.fn[name] then error("the checker has '" .. name .. "' but the catalogue does not") end
   end
@@ -2521,6 +2523,61 @@ test("window statistics: rules", function()
   has(compile_error('fn f(x) = max_over(x, 1h)').msg, "can't use max_over")
   eq(compile('const w = 10min\nout #A = max_over(red_in[#A], w)').sites, 1)
   eq(run_once('let max_over = 3\nout #A = max_over', {}), { [V("A")] = 3 })
+end)
+
+test("daylight: the record reads the surface", function()
+  local run, env = runner([[
+out green #D = daylight.darkness * 100
+out green #N = daylight.night
+out green #S = daylight.solar * 100
+out green #U = daylight.until_dusk in s
+out green #W = daylight.until_dawn in s
+out green #L = daylight.day_length in min]])
+  local _, g = run()
+  eq(g, {}, "no surface: zeros")
+  env.daylight = { darkness = 0.6, night = true, solar = 0.25, until_dusk = 0, until_dawn = 1200, day_length = 25200 }
+  _, g = run()
+  eq(g, { [V("D")] = 60, [V("N")] = 1, [V("S")] = 25, [V("W")] = 20, [V("L")] = 7 })
+end)
+
+test("daylight: rules", function()
+  has(compile_error('out #A = daylight.sun').msg, "has no field 'sun'")
+  has(compile_error('fn f(x) = x + daylight.solar').msg, "daylight")
+  has(compile_error('const c = daylight.solar').msg, "cannot use 'daylight'")
+  eq(compile('out #A = daylight.solar').pure, false)
+  eq(run_once('let daylight = 3\nout #A = daylight', {}), { [V("A")] = 3 })
+end)
+
+test("daylight: computed from the surface as the probe measured it", function()
+  local dl = require("ratio/daylight")
+  local function nauvis(d, extra)
+    local s = { daytime = d, darkness = 0, dusk = 0.25, evening = 0.45, morning = 0.55, dawn = 0.75,
+      ticks_per_day = 25200, solar_peak = 1 }
+    for k, v in pairs(extra or {}) do s[k] = v end
+    local r = dl.compute(s)
+    r.solar = math.floor(r.solar * 1e6 + 0.5) / 1e6
+    return r
+  end
+  local r = nauvis(0.1)
+  eq({ r.solar, r.until_dusk, r.until_dawn, r.day_length, r.night }, { 1, 3780, 0, 25200, false }, "day")
+  r = nauvis(0.35, { darkness = 0.5 })
+  eq({ r.solar, r.until_dusk, r.until_dawn, r.night }, { 0.5, 0, 5040, true }, "getting dark")
+  r = nauvis(0.5, { darkness = 0.85 })
+  eq({ r.solar, r.until_dawn }, { 0, 1260 }, "night")
+  r = nauvis(0.6, { darkness = 0.75 })
+  eq({ r.solar, r.until_dusk, r.until_dawn }, { 0.25, 16380, 0 }, "getting light")
+  r = nauvis(0.9)
+  eq({ r.solar, r.until_dusk }, { 1, 8820 }, "after dawn")
+  r = nauvis(0.5, { darkness = 0.85, solar_peak = 4 })
+  eq(r.solar, 0, "Vulcanus at night")
+  r = nauvis(0.425, { solar_peak = 4 })
+  eq(r.solar, 0.5, "Vulcanus late evening")
+  r = nauvis(0.5, { always_day = true, darkness = 0 })
+  eq({ r.solar, r.night, r.until_dusk, r.until_dawn }, { 1, false, 0, 0 }, "always day")
+  r = nauvis(0.1, { frozen = true })
+  eq({ r.solar, r.until_dusk }, { 1, 0 }, "frozen")
+  r = nauvis(0.5, { platform = true, solar_peak = 3, darkness = 0.85 })
+  eq({ r.solar, r.darkness, r.night, r.day_length, r.until_dusk }, { 3, 0, false, 0, 0 }, "platform")
 end)
 
 print(string.format("%d passed, %d failed", passed, failed))

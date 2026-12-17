@@ -148,7 +148,7 @@
         },
         {
           "name": "support.variable.builtin.ratio",
-          "match": "\\b(?:best_quality|logistics|platform|trains|wagon|here|silo|tick|now)\\b(?![\\w-])"
+          "match": "\\b(?:best_quality|logistics|daylight|platform|trains|wagon|here|silo|tick|now)\\b(?![\\w-])"
         }
       ]
     },

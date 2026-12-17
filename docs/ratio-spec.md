@@ -2438,6 +2438,17 @@ A record for the combinator's surface:
 - **Not pure** (a live read), not allowed in function bodies; a program that uses it is never skipped.
 - **Old scripts:** `daylight` joins SHADOWABLE.
 
+Probe answers (`/ratio-probe daylight`, Dec 17, 2026, Factorio 2.1):
+
+1. Every planet has dusk 0.25, evening 0.45, morning 0.55, dawn 0.75 and `min_brightness` 0.15. `darkness` is 0 before dusk, rises in a straight line (0.5 at daytime 0.35) and stops at 0.85 = 1 - min_brightness from 0.42 to 0.58, then falls the same way to 0 at dawn.
+2. The small lamp's `darkness_for_all_lamps_on` is 0.5 and `_off` 0.3. `night` is darkness >= 0.5, every lamp on.
+3. A panel does **not** follow darkness: its output falls in a straight line from full at dusk to 0 at evening, is 0 to morning, and rises to full at dawn. At full light it gives `solar-power` / 100 of a Nauvis panel: Vulcanus 4, Gleba 0.5, Fulgora 0.2, Aquilo 0.01. `solar_power_multiplier` is 1 everywhere. Fulgora's panel stopped from daytime 0.7 on; lightning most likely destroyed the probe's pole, and the record ignores storms.
+4. `ticks_per_day`: Nauvis 25,200, Vulcanus 5,400, Fulgora 10,800, Gleba 36,000, Aquilo 72,000.
+5. A platform has `always_day` on, so darkness 0. Its `solar-power` property reads 100, which is wrong for panels: a panel gives the location's `solar_power_in_space` / 100 (3 over Nauvis), and in transit a straight blend of the two ends by `distance` (3.75 at 0.25 and 4.5 at 0.5 from Nauvis to Vulcanus).
+6. With `always_day` on, darkness is 0 and panels give full output at midnight.
+
+Built Dec 17, 2026 (`ratio/daylight.lua`): the record is computed per surface once a tick, from those reads.
+
 Things the probe (`/ratio-probe daylight`, dev only) answers before the code:
 
 1. `daytime` against `darkness` through a whole Nauvis day: where dusk, evening, morning and dawn fall, and whether `darkness` is smooth.
