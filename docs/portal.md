@@ -29,6 +29,8 @@ show "Building" build
 * **Whole wires at once.** `target - chest where it > 0` is the shortfall of every item, in one line.
 * **Time without clock circuits.** `pulse(10s)`, `held(x, 5s)`, `rose(x)`, `latch(on: ..., off: ...)`, `smooth(x, 30s)` and `rate(x, 1min)`, with no off-by-one ticks.
 * **The game's own data.** Recipes, stack sizes, machine speeds, quality odds, spoil times, rocket capacity, production statistics, and your space platform's location and travel.
+* **One wagon at a time.** A **wagon reader** on the track tells the combinator what the wagon above it holds, so a station can load or unload each wagon to exact amounts. A train stop only reads the whole train.
+* **Freshness.** `spoiling(2min)` counts the items in a wired chest that spoil within 2 minutes, so you can burn pentapod eggs before they hatch and leave the fresh ones.
 * **Alarms that reach you anywhere.** Tick **Game alerts** and a combinator's or billboard's `alert` and `warn` lines go to your alert bar on every planet and platform, naming the item, with an alarm sound for alerts. No speakers to set up.
 * **Your train network.** How many trains are moving, waiting at signals or without a path, and the longest any has been stuck. The editor lists stuck trains with a button that takes you to each one.
 * **A live editor.** See the value of every line while the program runs, with a built-in reference of every function. In alt-mode, readouts appear above the combinator.

@@ -1,4 +1,17 @@
 ---------------------------------------------------------------------------------------------------
+Version: 1.5.0
+Date: 2026-12-17
+  Features:
+    - Wagon reader: a new building, a small cap that lies on a straight track under where a wagon stops. Wired straight to a Ratio combinator, the new wagon built-in reads the cargo or fluid wagon standing still over it: its contents by quality, its free and total slots, its place in the train, and whether its train waits at a station. A train stop reads the whole train; the wagon reader reads one wagon. Made from 5 steel plates and 2 advanced circuits, unlocked with the Ratio combinator.
+    - spoiling(d): for the chests wired straight to the combinator, how many of each item are in stacks that spoil within d. A wire carries only counts, so this is the first way to see how fresh items are, for example to burn pentapod eggs just before they hatch.
+  Optimizations:
+    - let c = logistics.contents reads only the items you name when every use of c names one, as in c[#iron-plate], instead of the whole network. One billboard on a large Gleba base went from 222 to 10 microseconds a tick, without being edited.
+    - Combinators in the same logistic network that name the same item now share one read of it each tick.
+  Info:
+    - Saves that already researched the Ratio combinator get the wagon reader recipe when they load.
+    - Scripts that already use the names wagon or spoiling keep working: their own name wins.
+    - New guides on GitHub: Egg burner, Steered belt split, Steered belt merge and Two-way cargo, and a wagon reader section in the Biter farm delivery guide. A case study shows Ratio running a large Gleba base.
+---------------------------------------------------------------------------------------------------
 Version: 1.4.0
 Date: 2026-12-16
   Features:
