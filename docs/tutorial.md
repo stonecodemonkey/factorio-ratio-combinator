@@ -312,7 +312,7 @@ out #P = if stock < 1k then 80
          else 20
 ```
 
-This is how you'd set a train stop's priority from its stock, with one line instead of three deciders.
+This is how you'd set a train stop's priority from its stock, with one line instead of three deciders. The [Station priority by need](scenarios/station-priority-by-need.md) guide builds it for a row of unloading stations.
 
 ---
 
@@ -442,6 +442,8 @@ show "Most needed" urgent
 - `{urgent: 1}` is a small bundle: "whatever signal `urgent` is, with a count of 1". Send it to an assembler on **Set recipe**, and it makes the item that's most short.
 - `none` means "no signal": it's what `argmax` gives when nothing is short.
 
+The [One-assembler mall](scenarios/one-assembler-mall.md) guide builds this: one assembler that always makes whichever mall item is furthest below its target.
+
 `top(b, 3)` keeps the three largest, like a selector's index, but all three at once.
 
 ### 15. Quality
@@ -470,7 +472,7 @@ show "Iron plates, any quality" per_item[#iron-plate]
 show "Rare items"               per_tier[#quality:rare]
 ```
 
-In vanilla, `by sig.base` alone takes a combinator per quality tier.
+In vanilla, `by sig.base` alone takes a combinator per quality tier. The [Quality sorter](scenarios/quality-sorter.md) guide uses these to keep each quality of an upcycled item up to a cap.
 
 ---
 
@@ -506,7 +508,7 @@ trains += 1 when rose(stop[#T] > 0)
 show "Trains so far" trains
 ```
 
-Wire a train stop with **Read stopped train** on, which puts T on the wire while a train is there. `rose` is the next lesson.
+Wire a train stop with **Read stopped train** on, which puts T on the wire while a train is there. `rose` is the next lesson. The [Belt throughput meter](scenarios/belt-throughput-meter.md) guide counts this way, to measure items per minute on a belt.
 
 One thing to know: reading a `mem` gives the value **from the last tick**, just as a looped vanilla cell sees its own output a tick late. That rarely matters. The [manual](manual.md#11-state) shows how to avoid the extra tick when it does.
 
@@ -560,7 +562,7 @@ show "Since the tank was full, s" since(not low) in s
 
 A time is not a plain number, so you can't send `since(...)` on a wire as it is: 30 seconds and 30 ticks are very different. Add `in` and the unit you want: `in s`, `in min`, `in t`. Ratio makes you pick, so you're never off by a factor of 60.
 
-`held` is the cure for flicker. In vanilla, a tank hovering around 5,000 turns a pump on and off every few ticks. `held(low, 30s)` waits until the tank has stayed low.
+`held` is the cure for flicker. In vanilla, a tank hovering around 5,000 turns a pump on and off every few ticks. `held(low, 30s)` waits until the tank has stayed low. The [Logistics stock alarms](scenarios/logistics-stock-alarms.md) guide uses it so a stock that dips for a moment doesn't sound an alarm.
 
 ### 19. The latch
 
@@ -581,6 +583,8 @@ show "Steam on" steam
 
 `latch` turns on when the `on:` condition is true, turns off when the `off:` condition is true, and in between stays as it was. That's the whole SR latch. Wire the output to a pump or an inserter feeding the boilers, set to **S > 0**.
 
+To see it built, follow the [Backup steam](scenarios/backup-steam.md) guide: the same latch, wired to the boilers' fuel, with screenshots.
+
 ### 20. Warnings
 
 **Vanilla:** to warn yourself, you wire a programmable speaker with an alert, or a lamp.
@@ -596,6 +600,8 @@ warn "Plates low for 1 min"  when held(chest[#iron-plate] < 100, 1min)
 
 The text in quotes is just a label. Use the words you'd want to read when you walk past.
 
+To be warned on another planet too, tick **Game alerts** in the editor: the [Remote alarms](scenarios/remote-alarms.md) guide shows how.
+
 ### 21. Things vanilla can't see
 
 Some numbers aren't on any wire in vanilla. Ratio can read them directly, without changing anything in the game.
@@ -609,7 +615,7 @@ show "Legendary cable in the network" cable
 warn "Not in a logistic network" when not logistics.exists
 ```
 
-A roboport wired to the combinator gives the same numbers more cheaply. This is for places where no roboport is nearby.
+A roboport wired to the combinator gives the same numbers more cheaply. This is for places where no roboport is nearby. The [Minimum stock](scenarios/minimum-stock.md) guide uses it to run a factory only while the network is short of what it makes.
 
 **Game data.** Ratio knows recipes, stack sizes and machine speeds. `sig.stack` is a signal's stack size, so this turns a chest's items into the number of slots they fill:
 
