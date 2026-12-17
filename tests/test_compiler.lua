@@ -2210,5 +2210,11 @@ test("wagon: two-way cargo unloads what is not on the list, then loads the list"
   eq(r, {}, "the train left")
 end)
 
+test("a Bundle shows its signal count, singular for one", function()
+  eq(runtime.show({}, "Bundle"), "0 signals")
+  eq(runtime.show({ [I("iron-plate")] = 5 }, "Bundle"), "1 signal")
+  eq(runtime.show({ [I("iron-plate")] = 5, [I("coal")] = 2 }, "Bundle"), "2 signals")
+end)
+
 print(string.format("%d passed, %d failed", passed, failed))
 return failed

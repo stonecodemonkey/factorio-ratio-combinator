@@ -1095,7 +1095,7 @@ function R.show(v, kind)
   if kind == "Bundle" then
     local n = 0
     for _ in pairs(v) do n = n + 1 end
-    return n .. " signals"
+    return n .. (n == 1 and " signal" or " signals")
   end
   return fmtnum(v)
 end

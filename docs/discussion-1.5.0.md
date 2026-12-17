@@ -64,7 +64,7 @@ Both work the same on every belt, from yellow to turbo.
 
 ## A case study: Gleba
 
-How about a hundred Ratio combinators keep my own Gleba base in step: 657 biochambers, flat production for hours, 648 eggs a minute without a single hatch, and what it all costs in UPS. https://github.com/stonecodemonkey/factorio-ratio-combinator/blob/main/docs/gleba-case-study.md
+How some 100 Ratio combinators keep my own Gleba base in step: 657 biochambers, flat production for hours, 648 eggs a minute without a single hatch, and what it all costs in UPS. https://github.com/stonecodemonkey/factorio-ratio-combinator/blob/main/docs/gleba-case-study.md
 
 ## Your scripts
 
