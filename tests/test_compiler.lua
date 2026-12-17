@@ -683,7 +683,7 @@ test("built-in catalogue matches the checker", function()
     if e.m > builtins.CURRENT and done then error(e.name .. " is implemented but listed for milestone " .. e.m) end
     if not (e.sig and e.desc and e.example and e.group) then error(e.name .. " is missing reference text") end
   end
-  eq(fns, 53, "functions (spec 13.3)")
+  eq(fns, 54, "functions (spec 13.3)")
   eq(globals, 9, "globals (spec 13.3)")
   for _, name in ipairs(check.function_names()) do
     if not builtins.by_kind.fn[name] then error("the checker has '" .. name .. "' but the catalogue does not") end
@@ -2443,6 +2443,41 @@ test("fn: the PID example from the spec", function()
   local run = runner(src)
   local r = run({ [V("T")] = 60 }, {}, 0)
   eq(r, { [V("F")] = 10 }, "0.5*20 + 0.01*20/60, and delta is 0 on the first run")
+end)
+
+-- Spec 19.5: signal_of.
+test("signal_of: numbers, letters past 9, and none outside the range", function()
+  local run = runner('out red {signal_of("signal-", red_in[#N]): 5}')
+  eq(run({ [V("N")] = 3 }, {}, 0), { [V("3")] = 5 }, "3")
+  eq(run({}, {}, 1), { [V("0")] = 5 }, "0")
+  eq(run({ [V("N")] = 10 }, {}, 2), { [V("A")] = 5 }, "10 is A")
+  eq(run({ [V("N")] = 35 }, {}, 3), { [V("Z")] = 5 }, "35 is Z")
+  eq(run({ [V("N")] = 36 }, {}, 4), {}, "36 is none")
+  eq(run({ [V("N")] = -1 }, {}, 5), {}, "negative is none")
+end)
+
+test("signal_of: other prefixes, kinds and fractions", function()
+  local run = runner('show "m" signal_of("speed-module-", red_in[#N])\nshow "v" signal_of("virtual:signal-", 4)\nshow "f" signal_of("signal-", red_in[#N] / 4)\nshow "x" signal_of("speed-module-", 9)')
+  local _, _, ctx = run({ [V("N")] = 2 }, {}, 0)
+  eq(ctx.shows[1][2], "speed-module-2")
+  eq(ctx.shows[2][2], "signal-4")
+  eq(ctx.shows[3][2], "none", "2 / 4 is not a whole number")
+  eq(ctx.shows[4][2], "none", "no such item")
+end)
+
+test("signal_of: rules", function()
+  has(compile_error('let p = 1\nlet s = signal_of(p, 1)').msg, "prefix in quotes")
+  has(compile_error('let s = signal_of("signal-")').msg, "takes 2 arguments")
+  has(compile_error('let s = signal_of("signal-", 2s)').msg, "needs a Number")
+  has(compile_error('let s = signal_of("", 2)').msg, "prefix is empty")
+  has(compile_error('let s = max("a", 1)').msg, "the prefix of signal_of")
+end)
+
+test("signal_of: allowed in a function, and an old name keeps working", function()
+  eq(run_once('fn place_signal(n) = signal_of("signal-", n)\nout red {place_signal(12): 1}', {}), { [V("C")] = 1 })
+  eq(run_once('fn tagged(p, n) = signal_of(p, n)\nout red {tagged("signal-", 11): 1}', {}), { [V("B")] = 1 }, "prefix passed to a function")
+  eq(run_once('let signal_of = 2\nout #A = signal_of', {}), { [V("A")] = 2 })
+  eq(compile('out red {signal_of("signal-", red_in[#N]): 1}').pure, true)
 end)
 
 print(string.format("%d passed, %d failed", passed, failed))

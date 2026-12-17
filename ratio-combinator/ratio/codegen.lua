@@ -104,6 +104,9 @@ function M.generate(ast, info)
       return fmt("R.top(ctx, %s, %s, %s)", g(a[1]), num_of(a[2]), name == "top" and "true" or "false")
     end
     op1()
+    if name == "signal_of" then
+      return fmt("R.signal_of(%s, %q, %s)", n.sigkind and fmt("%q", n.sigkind) or "nil", n.prefix, num_of(a[2]))
+    end
     if name == "with_quality" then return fmt("R.withq(%s, %s)", g(a[1]), g(a[2])) end
     if name == "rank" then return fmt("R.rank(%s)", g(a[1])) end
     if name == "level" then return fmt("R.level(%s)", g(a[1])) end

@@ -119,6 +119,11 @@ local FIELDS = {
   machine = { speed = N, slots = N, base_prod = N },
 }
 local SIGNAL_PROPS = { quality = QUAL, base = SIGNAL, stack = N, per_rocket = N, spoil_time = DUR, kind = KIND }
+-- The kinds a signal_of prefix may start with, as in "fluid:" (spec 19.5): the resolver's words.
+local KIND_PREFIX = {
+  item = "item", fluid = "fluid", virtual = "virtual", recipe = "recipe", entity = "entity",
+  location = "location", asteroid = "asteroid", quality = "quality",
+}
 -- The words sig.kind is compared with, and the SignalID type each stands for.
 local KIND_WORDS = {
   item = "item", fluid = "fluid", virtual = "virtual", recipe = "recipe", entity = "entity",
@@ -387,6 +392,10 @@ RAW.quality = function(node, env)
   return QUAL
 end
 
+-- signal_of (spec 19.5) is checked in check_inner, which types its number argument;
+-- listed here so the catalogue test and the editor know it is implemented.
+RAW.signal_of = function(node) fail(node, "internal: signal_of is checked in check_inner") end
+
 -- Temporal built-ins (spec 9.3, 9.4, 7.4). Each call site keeps its own hidden
 -- state, so these are checked with the call-site rules in check_inner.
 local T = {}
@@ -456,7 +465,7 @@ M.MAX_SITES = 64
 -- Built-ins added after 1.0 that a program may still use as its own name, so
 -- scripts written before them keep compiling. The program's name wins, and
 -- the built-in is unavailable in that program.
-local SHADOWABLE = { trains = true, spoiling = true, wagon = true, integral = true }
+local SHADOWABLE = { trains = true, spoiling = true, wagon = true, integral = true, signal_of = true }
 
 -- Built-ins a function body may not call (spec 19.2.2): they read the game or the clock.
 local IMPURE = { random = true, made = true, used = true, spoiling = true }
@@ -742,6 +751,25 @@ function M.check(ast, res, opts)
         end
         return ty
       end
+      if name == "signal_of" then
+        -- Spec 19.5: a prefix in quotes, written in the call, and a whole number.
+        if next(n.named) then fail(n, "'signal_of' takes no named arguments") end
+        if #n.args ~= 2 then fail(n, "'signal_of' takes 2 arguments, not " .. #n.args .. ": signal_of(\"signal-\", n)") end
+        local p = n.args[1]
+        if p.k ~= "str" then fail(p, "write the prefix in quotes, as in signal_of(\"signal-\", n)") end
+        local kind, rest = p.v:match("^(%a+):(.*)$")
+        if kind and KIND_PREFIX[kind] then
+          n.sigkind, n.prefix = KIND_PREFIX[kind], rest
+        else
+          n.prefix = p.v
+        end
+        if n.prefix == "" then fail(p, "the prefix is empty: write the start of the signal's name, such as \"signal-\"") end
+        local tn = ex(n.args[2], scope)
+        if tn.t ~= "num" or tn.dim ~= "n" then
+          fail(n.args[2], "'signal_of' needs a Number here, not a " .. tname(tn))
+        end
+        return SIGNAL
+      end
       local allowed = NAMED[name]
       if next(n.named) and not allowed then fail(n, "'" .. name .. "' takes no named arguments") end
       if RAW[name] then return RAW[name](n, env) end
@@ -884,7 +912,7 @@ function M.check(ast, res, opts)
       return plain(ta.el)
     end
     if k == "str" then
-      fail(n, "text in quotes can only be a label (show, alert, warn) or a train group: trains(\"Ore\").stuck")
+      fail(n, "text in quotes can only be a label (show, alert, warn), a train group, trains(\"Ore\").stuck, or the prefix of signal_of(\"signal-\", n)")
     end
     if k == "prop" and n.a.k == "call" and n.a.name == "trains" and not decls.trains then
       -- trains("group").field: the trains record for one train group.

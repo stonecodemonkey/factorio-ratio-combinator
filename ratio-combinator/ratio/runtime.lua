@@ -19,9 +19,29 @@ local TWO32, TWO31 = 4294967296, 2147483648
 local res
 local ord_cache = {}
 
+local signal_of_cache = {}
 function R.set_resolver(r)
   res = r
   ord_cache = {}
+  signal_of_cache = {}
+end
+
+-- Spec 19.5: the signal named prefix .. n, looked up as #name is, and kept. With the
+-- prefix "signal-" (no kind), 10 to 35 give the letters A to Z. A number that isn't a
+-- whole number from 0 up, or a name no signal has, gives none ("").
+local LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+function R.signal_of(kind, prefix, n)
+  if n ~= n or n < 0 or n ~= math.floor(n) then return "" end
+  local ck = (kind or "") .. ":" .. prefix .. "\0" .. n
+  local key = signal_of_cache[ck]
+  if key then return key end
+  local name = prefix .. string.format("%d", n)
+  if not kind and prefix == "signal-" and n >= 10 and n <= 35 then
+    name = prefix .. LETTERS:sub(n - 9, n - 9)
+  end
+  key = (res and res.signal(kind, name, nil)) or ""
+  signal_of_cache[ck] = key
+  return key
 end
 
 -- Signal keys come from a bounded set (the game's signals), so their parts

@@ -124,6 +124,7 @@ node vscode/bin/ratio-check.js --signal "green circuit"
 - If a name could be several kinds, Ratio picks item, then fluid, virtual, recipe, entity, location, asteroid. Write the kind to pick another: `#fluid:water`, `#recipe:iron-gear-wheel`, `#entity:assembling-machine-2`, `#location:fulgora`, `#asteroid:metallic-asteroid-chunk`, `#quality:legendary`. For fluids, `fluid:` is optional (`#water` works, since no fluid shares an item's name), but writing `#fluid:water` makes the script clearer.
 - `@` picks a quality: `#iron-plate@rare`. A signal without `@` is normal quality.
 - A signal is also a value: `let most = argmax(c)`, compared with `==` / `!=`, `none` is no signal.
+- `signal_of("prefix", n)` builds a signal from a quoted prefix and a whole number: `signal_of("signal-", 3)` is `#signal-3`; with `"signal-"`, 10 to 35 give `#signal-A` to `#signal-Z`. Use it to give each copy of a script its own output signal from a number such as `wagon.place`. No such signal, a fraction or a negative number gives `none`. The prefix must be a literal in quotes.
 - Ratio has no wildcards: there is no `#signal-each`, `#signal-anything` or `#signal-everything`. Work on whole bundles instead (section 7).
 
 ## 5. Inputs and names
@@ -493,6 +494,7 @@ Generated from the catalogue the in-game Reference panel uses.
 | `sig.per_rocket` | Items of this kind per rocket. | `need / sig.per_rocket` |
 | `sig.spoil_time` | Spoil time of a fresh item (a Duration). | `sig.spoil_time in min` |
 | `sig.kind` | The signal's kind, compared with a kind word: item, fluid, virtual, recipe, entity, location, asteroid or quality. | `chest where sig.kind == fluid` |
+| `signal_of("prefix", n)` | The signal named prefix followed by the whole number n, or none if there is no such signal. With "signal-", 10 to 35 give the letters A to Z. | `signal_of("signal-", wagon.place)` |
 
 ### Temporal
 

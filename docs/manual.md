@@ -966,6 +966,20 @@ input chest = red_in
 warn "Chest over 90% full" when sum(stacks(chest)) > 0.9 * 48
 ```
 
+### Signals by number: signal_of
+
+`signal_of("signal-", n)` is the signal whose name is the text in quotes followed by the whole number `n`: `#signal-3` for 3. It lets one script, copied to several combinators, give each copy its own signal from a number it reads. Here each wagon's combinator reports its load on the signal of its place in the train:
+
+```ratio
+let load = sum(wagon.contents)
+out green {signal_of("signal-", wagon.place): load} when wagon.exists
+```
+
+- **Letters after 9.** The game's number signals stop at `#signal-9`, so with `"signal-"`, 10 to 35 give `#signal-A` to `#signal-Z`: 36 signals in all.
+- **Any prefix.** `signal_of("speed-module-", 2)` is `#speed-module-2`. Start the prefix with a kind to pick one, as in `#fluid:water`: `signal_of("virtual:signal-", n)`.
+- **Out of range gives none.** A number with no such signal (`signal_of("signal-", 40)`), a negative number or a fraction gives `none`, which sends nothing. Check with `!= none` when it matters.
+- The prefix is text in quotes, written in the call. The result is normal quality; use `with_quality` for another.
+
 ---
 
 ## 16. Game data
@@ -1359,7 +1373,7 @@ x in /min           convert a rate or duration to a number
 | --- | --- |
 | Maths | `abs` `sign` `min` `max` `clamp` `floor` `ceil` `round` `sqrt` `random` `bit_and` `bit_or` `bit_xor` `shift` |
 | Bundles | `sum` `count` `avg` `argmin` `argmax` `top` `bottom` `any` `all` |
-| Signals and quality | `with_quality` `level` `rank` `next` `quality` `stacks` |
+| Signals and quality | `with_quality` `level` `rank` `next` `quality` `stacks` `signal_of` |
 | Time | `prev` `delta` `rose` `fell` `changed` `since` `held` `pulse` `latch` `rate` `smooth` `integral` |
 | Game data | `recipe` `machine` `machines` `inputs_for` `output_of` `recycle` `self_recycles` `rockets_for` `quality_odds` `made` `used` `spoiling` |
 | Globals | `now` `tick` `here` `best_quality` `platform` `logistics` `silo` `trains` `wagon` |

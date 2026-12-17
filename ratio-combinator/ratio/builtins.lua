@@ -55,6 +55,7 @@ add(G, "prop", "stack", "sig.stack", 5, "Stack size of an item.", "chest each ce
 add(G, "prop", "per_rocket", "sig.per_rocket", 5, "Items of this kind per rocket.", "need / sig.per_rocket")
 add(G, "prop", "spoil_time", "sig.spoil_time", 5, "Spoil time of a fresh item (a Duration).", "sig.spoil_time in min")
 add(G, "prop", "kind", "sig.kind", 5, "The signal's kind, compared with a kind word: item, fluid, virtual, recipe, entity, location, asteroid or quality.", "chest where sig.kind == fluid")
+add(G, "fn", "signal_of", "signal_of(\"prefix\", n)", 6, "The signal named prefix followed by the whole number n, or none if there is no such signal. With \"signal-\", 10 to 35 give the letters A to Z.", "signal_of(\"signal-\", wagon.place)")
 
 G = "Temporal"
 add(G, "fn", "prev", "prev(x)", 4, "x as it was on the last run. On the first run, x itself.", "prev(stock)")

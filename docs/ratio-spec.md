@@ -2399,7 +2399,7 @@ let place = 1 + count(load where it > mine)
   out green {signal_of("signal-", wagon.place): mine} when wagon.exists
   ```
 
-- **Quotes:** today text in quotes may only be a label or a train group; the prefix becomes a third allowed place. It must be text in quotes written in the call, not computed.
+- **Quotes:** today text in quotes may only be a label or a train group; the prefix becomes a third allowed place. It must be text in quotes written in the call, not computed. A function may take the prefix as a parameter: calls paste quoted text in (19.2.5), so the call still holds the quotes.
 - **Kinds:** the lookup follows the order `#name` uses (item, fluid, virtual, then the rest). Prefixes with a kind, `"fluid:"` or `"virtual:"`, work as they do in `#fluid:water`.
 - **Quality:** the result is normal; use `with_quality` for another.
 - **Cost:** 1 op. Names are looked up once and kept, per prefix and number.
@@ -2452,7 +2452,7 @@ Things the probe (`/ratio-probe daylight`, dev only) answers before the code:
 1. **Spec review.** Done Dec 17, 2026; every decision is in 19.9.
 2. **`fn`.** Lexer and parser (contextual `fn` and `return`), the expansion pass, purity and name checks, cycle detection, two-place errors, the Reference panel's "This script" group, the unused-function warning. Tests: every rule in 19.2, including old scripts with `fn` and `return` as names, generic calls, block locals in two calls, a `const` calling a function, and a function in a `where` body. Manual section, AI reference, VS Code grammar, hover, completion and go to definition.
 3. **`integral`.** Catalogue, checker, runtime state, tests (Numbers, Rates, Bundles, limits, inside `every`), manual.
-4. **`signal_of`.** Catalogue, the third place for quoted text, a cached lookup, tests (found, not found, negative and fractional n, kind prefixes), manual. The Two-way cargo guide can then drop its `places` table; the old script keeps working.
+4. **`signal_of`.** Catalogue, the third place for quoted text, a cached lookup, tests (found, not found, negative and fractional n, kind prefixes), manual. (Built Dec 17, 2026. No shipped guide had a `places` table: it was in the dropped even-unloading work.)
 5. **Window statistics.** Catalogue, bucket state, tests (window edges, before a full window, inside `every`, the three types), manual.
 6. **`daylight`.** The probe, its answers recorded here, then the record, tests with a mock surface, manual, and a scenario guide if one earns it (solar day and night).
 7. **Release.** After the current queue (spoiling, belt balancing, the wagon reader) is released. Everything stays local until then.
