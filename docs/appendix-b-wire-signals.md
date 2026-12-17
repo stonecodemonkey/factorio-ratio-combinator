@@ -13,7 +13,7 @@ Many buildings use a fixed signal for a reading or a setting: an accumulator sen
 | --- | --- | --- | --- | --- |
 | Accumulator | Charge, in percent (*Read charge*) | Sends | Signal A | `red_in[#A]` |
 | Active provider chest, Buffer chest, Cargo landing pad, Iron chest, Passive provider chest, Requester chest, Space platform hub, Steel chest, Storage chest, Wooden chest | Empty slots (*Read empty slots*) | Sends | Signal E | `red_in[#E]` |
-| Biolab, Lab | Technology level (*Read technology level*) | Sends | Signal L | `red_in[#L]` |
+| Biolab, Lab | Level of the technology being researched, such as 3 for Mining productivity 3; nothing while no research runs (*Read technology level*) | Sends | Signal L | `red_in[#L]` |
 | Bulk inserter, Burner inserter, Fast inserter, Inserter, Long-handed inserter, Stack inserter | Hand stack size (*Set stack size*) | Reads | Signal S | `out #S = ...` |
 | Heat pipe, Heating tower, Nuclear reactor | Temperature (*Read temperature*) | Sends | Signal T | `red_in[#T]` |
 | Lamp | Blue part of the colour (*Use colours (components)*) | Reads | Blue signal | `out #signal-blue = ...` |
@@ -40,7 +40,7 @@ Many buildings use a fixed signal for a reading or a setting: an accumulator sen
 | Train stop | Priority (*Set priority*) | Reads | Signal P | `out #P = ...` |
 | Train stop | Train limit (*Set train limit*) | Reads | Signal L | `out #L = ...` |
 | Train stop | Trains on the way, including the stopped one (*Read trains count*) | Sends | Signal C | `red_in[#C]` |
-| Wall | 1 while the gate next to the wall is open (*Read sensor*) | Sends | Signal G | `red_in[#G]` |
+| Wall | 1 while someone at the gate next to the wall, such as a player walking through, holds it open; nothing when a script opens it (*Read sensor*) | Sends | Signal G | `red_in[#G]` |
 
 ## Other appendices
 

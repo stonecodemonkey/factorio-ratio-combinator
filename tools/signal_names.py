@@ -83,7 +83,7 @@ INTROS = {
 # Default-signal fields: (what it is, the game's setting name, sends or reads).
 WIRE_FIELDS = {
     ("accumulator", "default_output_signal"): ("Charge, in percent", "Read charge", "Sends"),
-    ("wall", "default_output_signal"): ("1 while the gate next to the wall is open", "Read sensor", "Sends"),
+    ("wall", "default_output_signal"): ("1 while someone at the gate next to the wall, such as a player walking through, holds it open; nothing when a script opens it", "Read sensor", "Sends"),
     ("container", "default_empty_slots_signal"): ("Empty slots", "Read empty slots", "Sends"),
     ("logistic-container", "default_empty_slots_signal"): ("Empty slots", "Read empty slots", "Sends"),
     ("cargo-landing-pad", "default_empty_slots_signal"): ("Empty slots", "Read empty slots", "Sends"),
@@ -96,7 +96,7 @@ WIRE_FIELDS = {
     ("pipe-to-ground", "default_fluid_temperature_signal"): ("Fluid temperature", "Read fluid temperature", "Sends"),
     ("storage-tank", "default_fluid_temperature_signal"): ("Fluid temperature", "Read fluid temperature", "Sends"),
     ("inserter", "default_stack_control_input_signal"): ("Hand stack size", "Set stack size", "Reads"),
-    ("lab", "default_technology_level_signal"): ("Technology level", "Read technology level", "Sends"),
+    ("lab", "default_technology_level_signal"): ("Level of the technology being researched, such as 3 for Mining productivity 3; nothing while no research runs", "Read technology level", "Sends"),
     ("lamp", "default_rgb_signal"): ("Colour, as one packed RGB number", "Use colours (packed RGB)", "Reads"),
     ("lamp", "default_red_signal"): ("Red part of the colour", "Use colours (components)", "Reads"),
     ("lamp", "default_green_signal"): ("Green part of the colour", "Use colours (components)", "Reads"),
