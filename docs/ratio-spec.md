@@ -2212,18 +2212,18 @@ The search for a wagon runs at most once a second while none is found, as a `fin
 
 ## 19. Functions and new built-ins
 
-Status: **draft for review (Dec 16, 2026).** Nothing here is built. The user agreed the list and the function rules (19.9); the details below are the proposal to review before any code.
+Status: **reviewed, ready to build (Dec 17, 2026).** Nothing here is built. Every decision is settled in 19.9.
 
-Six items, built in this order, each with tests, manual, AI reference and VS Code support before the next starts:
+Five items (a sixth, 19.4, was dropped), built in this order, each with tests, manual, AI reference and VS Code support before the next starts:
 
 | # | Item | Kind | Section |
 | --- | --- | --- | --- |
 | 1 | `fn`: functions written in the script | Language | 19.2 |
 | 2 | `integral(x)` | Time function | 19.3 |
-| 3 | A position per bundle entry | Bundle function (open, 19.4) | 19.4 |
-| 4 | `signal_of(prefix, n)` | Signal function | 19.5 |
-| 5 | `max_over`, `min_over`, `avg_over` | Time functions | 19.6 |
-| 6 | `daylight` | Game read (probe first) | 19.7 |
+| — | A position per bundle entry | Dropped: no new function | 19.4 |
+| 3 | `signal_of(prefix, n)` | Signal function | 19.5 |
+| 4 | `max_over`, `min_over`, `avg_over` | Time functions | 19.6 |
+| 5 | `daylight` | Game read (probe first) | 19.7 |
 
 Considered and left out, by the user's decision: libraries and imports (`use`), a shipped library of controllers, and the game reads `power`, `status(machines)`, `research`, `station("name")`, `fuel(e)` and `evolution`. They may come back later as separate proposals.
 
@@ -2282,6 +2282,7 @@ A function is a formula: the same arguments always give the same result, and cal
 | `tick`, `now`, `random()` | no: pass them in |
 | Time functions: `prev`, `delta`, `rose`, `fell`, `changed`, `since`, `held`, `pulse`, `latch`, `rate`, `smooth`, `integral`, `max_over`… | no: compute outside, pass the result in |
 | The program's own top-level `let` and `mem` names | no: pass them in |
+| `it` and `sig` (from `where`, `each`, `by`) | no: pass them in, as in `chest where full(it, sig) > 90` |
 | `out`, `show`, `alert`, `warn`, `mem`, `:=`, `+=`, `-=`, `every`, `when` blocks | no |
 
 The checker gives one message per kind: "a function can't read red_in: pass it in as an argument", "a function can't use held: compute it outside and pass the result in".
@@ -2301,7 +2302,7 @@ The checker gives one message per kind: "a function can't read red_in: pass it i
 - Defined at the top level only, not inside `every` or `when`.
 - In any order: a function may call one defined further down. A loop of calls, direct or through other functions, is refused: "fn a calls itself through b".
 - A function's name must be new: not a built-in, `const`, `let`, `mem` or `input` name, and not defined twice. `fn max(…)` is refused.
-- Called anywhere an expression may go: `let`, `out`, `show` values, `when` conditions, `if`, `every` blocks, bundle literals, the bodies of `where`, `each` and `by` (a pure function holds no history, so the rule that keeps time functions out of clause bodies doesn't apply), and `const`. A `const` that calls a function is worked out once at compile time, like any constant expression.
+- Called anywhere an expression may go: `let`, `out`, `show` values, `when` conditions, `if`, `every` blocks, bundle literals, the bodies of `where`, `each` and `by` (a pure function holds no history, so the rule that keeps time functions out of clause bodies doesn't apply), and `const`. A `const` that calls a function is worked out once at compile time, like any constant expression. Places that need a constant, such as `rate`'s window or `every`'s period, are checked after expansion (19.2.5), so `every twice(30t):` is accepted as `every 30t * 2:`. The checker's constant test must keep running on the expanded program.
 
 #### 19.2.5 How a call is compiled
 
@@ -2317,6 +2318,7 @@ Consequences:
 - **Generic for free.** The body is checked with each call's argument types, so `fn twice(x) = x * 2` works on a Number, a Rate and a Bundle. A body that doesn't fit the arguments fails at that call.
 - **No interaction with temporal state.** A pure body holds no time functions, so expansion adds no history sites and doesn't count towards the 64-site limit.
 - **Program purity.** A program that only adds functions stays pure (skippable, milestone 7) exactly when its expanded form is.
+- **A cap on expansion.** Calls inside calls multiply: if `a` calls `b` twice and `b` calls `c` twice, one call to `a` holds four copies of `c`. Expansion stops when the expanded program passes 5,000 nodes: "functions expand to more than 5,000 nodes; call fewer of them inside each other". The figure is checked when building against the largest library script, which must stay far below it.
 
 #### 19.2.6 Errors
 
@@ -2365,16 +2367,16 @@ fn owed(prev, inflow, outflow, share, slack):
 
 ### 19.3 `integral(x)`
 
-`integral(x)` is the running total of `x`: on every run it adds `x` to its total and gives the new total. `integral(x, lo, hi)` keeps the total between `lo` and `hi` after each addition, so a controller whose output is stuck at its limit doesn't build up a total it then takes minutes to unwind ("windup").
+`integral(x)` is the running total of `x` over time: on every run it adds `x` times the seconds since the last run, and gives the new total. The answer doesn't depend on how often the script runs, so moving a controller into `every 1s:` leaves its `ki` meaning the same thing (per second), as `rate` does. To count runs instead, use `mem +=`. `integral(x, lo, hi)` keeps the total between `lo` and `hi` after each addition, so a controller whose output is stuck at its limit doesn't build up a total it then takes minutes to unwind ("windup").
 
-- **Types:** a Number gives a Number. A Rate gives the amount that has passed at that rate, as a Number, so a rate of 10/s over a minute gives 600. A Bundle gives a Bundle, entry by entry. (To check when building: how Rates are stored, so the amount is right inside and outside `every`.)
+- **Types:** a Number gives a Number (the number times seconds: an error of 2 held for 10 s gives 20). A Rate gives the amount that has passed at that rate, as a Number, so a rate of 10/s over a minute gives 600. A Bundle gives a Bundle, entry by entry. (To check when building: how Rates are stored, so the amount is right inside and outside `every`.)
 - **Limits** are Numbers (or for a Bundle, Numbers applied to every entry), constant or live.
-- **Inside `every`**, it adds once per sample, as `mem +=` does there. For a Rate it adds the amount over the sample's period.
+- **Inside `every`**, it adds once per sample, weighted by the sample's period, so the total matches what it would be outside `every`.
 - **State:** a time function like the others. Each place it's written keeps its own total, it counts towards the 64-site limit, it may not go in a function body or a clause body, and it starts again at 0 when the script is edited (section 9 rules).
 - **Cost:** 1 op per run, plus 1 per Bundle entry.
-- **No reset argument** in this version. To start again, edit the script or use `mem` with `:=`. **Open (19.9):** a `reset:` named argument.
+- **No reset argument** in this version (decided, 19.9). The limits handle windup; to start again, edit the script, or keep the total in `mem` with `:=`. A `reset:` argument can be added later without changing any script.
 
-### 19.4 A position for each bundle entry (open)
+### 19.4 A position for each bundle entry (dropped)
 
 `top(b, k)` and `bottom(b, k)` already exist (since 1.0, manual section 7) and give the k largest or smallest entries. `rank` is taken: `rank(q)` gives a quality's position. What the original list asked for is the position of every entry. One entry's position is already one line:
 
@@ -2382,11 +2384,11 @@ fn owed(prev, inflow, outflow, share, slack):
 let place = 1 + count(load where it > mine)
 ```
 
-**Proposal:** don't add a function. If the user wants one anyway, it is `order(b)`: a Bundle of positions, 1 for the largest, ties in the game's signal order as for `top`, costing n log n ops for n entries. **Decision (19.9).**
+**Decided (19.9): no new function.** The one line above, `top` and `bottom` cover it. If asked for later, it would be `order(b)`: a Bundle of positions, 1 for the largest, ties in the game's signal order as for `top`, costing n log n ops for n entries.
 
 ### 19.5 `signal_of(prefix, n)`
 
-`signal_of("signal-", 3)` gives `#signal-3`; `signal_of("speed-module-", 2)` gives `#speed-module-2`. It joins the text and the whole number `n` and looks up the signal of that name, the same way `#name` is looked up. If there is no such signal, or `n` isn't a whole number from 0 up, it gives `none`.
+`signal_of("signal-", 3)` gives `#signal-3`; `signal_of("speed-module-", 2)` gives `#speed-module-2`. It joins the text and the whole number `n` and looks up the signal of that name, the same way `#name` is looked up. If there is no such signal, or `n` isn't a whole number from 0 up, it gives `none`. The range is the game's: the virtual number signals are `signal-0` to `signal-9`, so the `"signal-"` prefix continues with letters (below).
 
 - **Why:** a script copied to several combinators can give each copy its own signal from a number it reads, such as `wagon.place`:
 
@@ -2399,15 +2401,16 @@ let place = 1 + count(load where it > mine)
 - **Quality:** the result is normal; use `with_quality` for another.
 - **Cost:** 1 op. Names are looked up once and kept, per prefix and number.
 - **Pure:** allowed in function bodies.
-- **Letters:** `signal-A` to `signal-Z` aren't reached by a number. **Open (19.9):** `signal_of("signal-", n)` with n from 10 meaning A, B, …, or a separate `letter_signal(n)`, or leave letters out.
+- **Letters (decided, 19.9):** for the `"signal-"` prefix only, 10 to 35 give `signal-A` to `signal-Z`, so numbered copies reach 36 signals (0 to 35). From 36 up it gives `none`. Other prefixes take the number as written. The manual says plainly that a number out of range gives `none`, which sends nothing.
 
 ### 19.6 Window statistics: `max_over`, `min_over`, `avg_over`
 
 `max_over(x, w)`, `min_over(x, w)` and `avg_over(x, w)` give the largest, smallest and average value of `x` over the last `w`.
 
-- **x:** a Number, Duration or Rate; the result has the same type. Not a Bundle (memory, below).
+- **x:** a Number, Duration or Rate; the result has the same type. Not a Bundle (decided, 19.9): it would keep 60 buckets per entry. Take one number instead: `max_over(sum(chest), 1h)` or `max_over(chest[#iron-plate], 1h)`.
 - **w:** a constant Duration from 1s to 1h.
 - **How it's kept:** the window is split into 60 buckets of `w/60` each. Each bucket keeps the largest, the smallest, the sum and the count of the values that fell in it. The answer covers the last 60 full buckets and the current one, so it is exact to within one bucket: a 1-hour window slides in 1-minute steps.
+- **`avg_over` inside `every`** averages the samples. Every sample covers the same period, so this is the time average too; the manual says so.
 - **Before a full window** has passed since the script started, it answers from what it has.
 - **Inside `every`**, it takes one value per sample.
 - **State:** a time function like the others (64-site limit, not in function or clause bodies, starts again when the script is edited). Each place it's written keeps 60 buckets of 4 numbers: about 2 KB of save data.
@@ -2443,7 +2446,7 @@ Things the probe (`/ratio-probe daylight`, dev only) answers before the code:
 
 ### 19.8 Plan
 
-1. **Spec review.** This section, reviewed and its open decisions settled.
+1. **Spec review.** Done Dec 17, 2026; every decision is in 19.9.
 2. **`fn`.** Lexer and parser (contextual `fn` and `return`), the expansion pass, purity and name checks, cycle detection, two-place errors, the Reference panel's "This script" group, the unused-function warning. Tests: every rule in 19.2, including old scripts with `fn` and `return` as names, generic calls, block locals in two calls, a `const` calling a function, and a function in a `where` body. Manual section, AI reference, VS Code grammar, hover, completion and go to definition.
 3. **`integral`.** Catalogue, checker, runtime state, tests (Numbers, Rates, Bundles, limits, inside `every`), manual.
 4. **`signal_of`.** Catalogue, the third place for quoted text, a cached lookup, tests (found, not found, negative and fractional n, kind prefixes), manual. The Two-way cargo guide can then drop its `places` table; the old script keeps working.
@@ -2461,10 +2464,14 @@ Agreed by the user (Dec 16, 2026):
 - **No libraries or imports**, and no shipped controller library. Functions are for cutting repetition within one script.
 - **Left out for now:** `power`, `status(machines)`, `research`, `station("name")`, `fuel(e)`, `evolution`.
 
-Open, for the review:
+Settled in the review (Dec 17, 2026):
 
-1. **Position per entry (19.4):** no new function (proposed), or `order(b)`.
-2. **`signal_of` and letters (19.5):** numbers only (proposed), or a way to reach `signal-A` to `signal-Z`.
-3. **`integral` reset (19.3):** none in this version (proposed), or a `reset:` named argument.
-4. **Window statistics on Bundles (19.6):** Numbers only (proposed); Bundles would keep 60 buckets per entry.
-5. **Release order:** release the current queue first (proposed).
+- **`integral` is weighted by time** (19.3): it adds `x` times the seconds since the last run, for Numbers as for Rates, so the answer is the same inside and outside `every`. Counting runs stays with `mem +=`.
+- **`signal_of` continues with letters** (19.5): for the `"signal-"` prefix, 10 to 35 give `signal-A` to `signal-Z`; past that, `none`.
+- **A cap on expansion** (19.2.5): 5,000 nodes, with its own message.
+- **No `it` or `sig` in a function body** (19.2.2): pass them in.
+- **Constants are checked after expansion** (19.2.4).
+- **No `order(b)`** (19.4).
+- **No `integral` reset** in this version (19.3).
+- **Window statistics on Numbers only** (19.6).
+- **Release order:** the current queue is released first; spec 19 starts after it, with `fn`.
