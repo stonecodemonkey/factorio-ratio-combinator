@@ -2410,8 +2410,8 @@ let place = 1 + count(load where it > mine)
 
 `max_over(x, w)`, `min_over(x, w)` and `avg_over(x, w)` give the largest, smallest and average value of `x` over the last `w`.
 
-- **x:** a Number, Duration or Rate; the result has the same type. Not a Bundle (decided, 19.9): it would keep 60 buckets per entry. Take one number instead: `max_over(sum(chest), 1h)` or `max_over(chest[#iron-plate], 1h)`.
-- **w:** a constant Duration from 1s to 1h.
+- **x:** a Number, Duration or Rate; the result has the same type. Not a Bool (built Dec 17, 2026: refused, as written here). Not a Bundle (decided, 19.9): it would keep 60 buckets per entry. Take one number instead: `max_over(sum(chest), 1h)` or `max_over(chest[#iron-plate], 1h)`.
+- **w:** a constant Duration from 1s to 1h. Worked out once when the program is applied, like an `every` period, and its range checked then (built: compiler.lua).
 - **How it's kept:** the window is split into 60 buckets of `w/60` each. Each bucket keeps the largest, the smallest, the sum and the count of the values that fell in it. The answer covers the last 60 full buckets and the current one, so it is exact to within one bucket: a 1-hour window slides in 1-minute steps.
 - **`avg_over` inside `every`** averages the samples. Every sample covers the same period, so this is the time average too; the manual says so.
 - **Before a full window** has passed since the script started, it answers from what it has.

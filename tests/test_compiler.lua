@@ -683,7 +683,7 @@ test("built-in catalogue matches the checker", function()
     if e.m > builtins.CURRENT and done then error(e.name .. " is implemented but listed for milestone " .. e.m) end
     if not (e.sig and e.desc and e.example and e.group) then error(e.name .. " is missing reference text") end
   end
-  eq(fns, 54, "functions (spec 13.3)")
+  eq(fns, 57, "functions (spec 13.3)")
   eq(globals, 9, "globals (spec 13.3)")
   for _, name in ipairs(check.function_names()) do
     if not builtins.by_kind.fn[name] then error("the checker has '" .. name .. "' but the catalogue does not") end
@@ -2478,6 +2478,49 @@ test("signal_of: allowed in a function, and an old name keeps working", function
   eq(run_once('fn tagged(p, n) = signal_of(p, n)\nout red {tagged("signal-", 11): 1}', {}), { [V("B")] = 1 }, "prefix passed to a function")
   eq(run_once('let signal_of = 2\nout #A = signal_of', {}), { [V("A")] = 2 })
   eq(compile('out red {signal_of("signal-", red_in[#N]): 1}').pure, true)
+end)
+
+-- Spec 19.6: window statistics.
+test("max_over, min_over, avg_over: a short window forgets old values", function()
+  local run = runner('let v = red_in[#A]\nout #H = max_over(v, 1s)\nout #L = min_over(v, 1s)\nout #M = round(avg_over(v, 1s))')
+  local r
+  for tick = 0, 29 do r = run({ [V("A")] = 10 }, {}, tick) end
+  for tick = 30, 59 do r = run({ [V("A")] = 30 }, {}, tick) end
+  eq(r, { [V("H")] = 30, [V("L")] = 10, [V("M")] = 20 }, "half a second of each")
+  for tick = 60, 125 do r = run({ [V("A")] = 30 }, {}, tick) end
+  eq(r, { [V("H")] = 30, [V("L")] = 30, [V("M")] = 30 }, "the 10s are more than 1s old")
+end)
+
+test("max_over: an hour window keeps the peak, in one-minute steps", function()
+  local run = runner('out #H = max_over(red_in[#A], 1h)')
+  local r = run({ [V("A")] = 500 }, {}, 0)
+  eq(r, { [V("H")] = 500 })
+  r = run({ [V("A")] = 100 }, {}, 3600 * 30)
+  eq(r, { [V("H")] = 500 }, "30 min later the peak is still there")
+  r = run({ [V("A")] = 100 }, {}, 3600 * 61)
+  eq(r, { [V("H")] = 100 }, "61 min later it has gone")
+end)
+
+test("window statistics keep their type, and run once per sample inside every", function()
+  local run = runner('every 1s:\n    let peak = max_over(red_in[#A], 10s)\nshow "peak" peak\nshow "slow" max_over(2/s, 1min)')
+  local _, _, ctx
+  for tick = 0, 299 do _, _, ctx = run({ [V("A")] = tick }, {}, tick) end
+  eq(ctx.shows[2][2], "2/s")
+  local p = tonumber(ctx.shows[1][2])
+  assert(p >= 240 and p <= 299, "the peak is a sampled value from the last 10 s: " .. tostring(p))
+end)
+
+test("window statistics: rules", function()
+  has(compile_error('let m = max_over(red_in, 1h)').msg, "take one value first")
+  has(compile_error('let m = max_over(true, 1h)').msg, "single Number")
+  has(compile_error('let m = max_over(1, red_in[#W] * 1s)').msg, "must be a constant Duration")
+  has(compile_error('let m = max_over(1, 0.5s)').msg, "between 1s and 1h")
+  has(compile_error('let m = avg_over(1, 2h)').msg, "between 1s and 1h")
+  has(compile_error('let m = min_over(1, 5)').msg, "needs a Duration")
+  has(compile_error('out red red_in where max_over(it, 1h) > 0').msg, "cannot be used inside where")
+  has(compile_error('fn f(x) = max_over(x, 1h)').msg, "can't use max_over")
+  eq(compile('const w = 10min\nout #A = max_over(red_in[#A], w)').sites, 1)
+  eq(run_once('let max_over = 3\nout #A = max_over', {}), { [V("A")] = 3 })
 end)
 
 print(string.format("%d passed, %d failed", passed, failed))

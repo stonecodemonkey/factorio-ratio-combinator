@@ -84,9 +84,17 @@ function M.compile(source, resolver, opts)
   if not chunk then
     return nil, { line = 0, col = 0, msg = "internal code generation error: " .. tostring(load_err) }
   end
-  local ok2, run, periods = pcall(chunk)
+  local ok2, run, periods, windows = pcall(chunk)
   if not ok2 then
     return nil, { line = 0, col = 0, msg = "error while computing consts: " .. tostring(run) }
+  end
+  -- Spec 19.6: a max_over, min_over or avg_over window is 1s to 1h.
+  for k, n in ipairs(result.info.windows) do
+    local w = windows[k]
+    if w < 60 or w > M.MAX_PERIOD then
+      local at = n.args[2]
+      return nil, { line = at.line, col = at.col, msg = "the window of '" .. n.name .. "' must be between 1s and 1h" }
+    end
   end
   -- Spec 6.6 rule 7: every takes 2t to 1h, in whole ticks.
   for b, s in ipairs(result.info.everys) do

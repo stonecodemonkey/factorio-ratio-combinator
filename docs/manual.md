@@ -792,6 +792,25 @@ out #F = clamp(pid(e, integral(e, -500, 500), delta(e), 0.5, 0.01, 0.1), 0, 100)
 
 The total starts at 0 when you press Apply, and there's no reset. To start again, apply the script again, or keep your own total in a `mem` cell, which `:=` can set.
 
+### Peaks and lows: max_over, min_over and avg_over
+
+`max_over(x, w)`, `min_over(x, w)` and `avg_over(x, w)` give the largest, smallest and average value of `x` over the last `w`. They catch what `smooth` evens out: the highest power demand of the last hour, or the lowest a buffer fell.
+
+```ratio
+input acc = red_in
+let charge = acc[#A]                          -- accumulator charge, percent
+
+show "Lowest charge, last hour" min_over(charge, 1h)
+show "Average, last 10 min" round(avg_over(charge, 10min))
+warn "Charge dipped below 20%" when min_over(charge, 10min) < 20
+```
+
+- **One value at a time:** a Number, Duration or Rate, and the answer has the same type. For a Bundle, take one value first, such as `sum(chest)` or `chest[#coal]`.
+- **The window** is a constant Duration from `1s` to `1h`.
+- **Exact to a sixtieth of the window.** The window moves in steps of `w/60`, so a one-hour window moves a minute at a time, and a value may be remembered up to one step longer than `w`.
+- **From the start:** until a whole window has passed since you pressed Apply, they answer from what they have seen so far.
+- **Inside `every`** they take one value per sample.
+
 ### Where time functions can go
 
 Each time function keeps its own history, separately for every place it's written. Two `rose(x > 5)` calls on different lines keep two identical histories. For that reason they can't go inside the body of a `where`, `each` or `by` clause.
@@ -1374,7 +1393,7 @@ x in /min           convert a rate or duration to a number
 | Maths | `abs` `sign` `min` `max` `clamp` `floor` `ceil` `round` `sqrt` `random` `bit_and` `bit_or` `bit_xor` `shift` |
 | Bundles | `sum` `count` `avg` `argmin` `argmax` `top` `bottom` `any` `all` |
 | Signals and quality | `with_quality` `level` `rank` `next` `quality` `stacks` `signal_of` |
-| Time | `prev` `delta` `rose` `fell` `changed` `since` `held` `pulse` `latch` `rate` `smooth` `integral` |
+| Time | `prev` `delta` `rose` `fell` `changed` `since` `held` `pulse` `latch` `rate` `smooth` `integral` `max_over` `min_over` `avg_over` |
 | Game data | `recipe` `machine` `machines` `inputs_for` `output_of` `recycle` `self_recycles` `rockets_for` `quality_odds` `made` `used` `spoiling` |
 | Globals | `now` `tick` `here` `best_quality` `platform` `logistics` `silo` `trains` `wagon` |
 

@@ -458,6 +458,18 @@ T.integral = function(node, tys)
   end
   return shape(tys[1], N)
 end
+-- Spec 19.6: the largest, smallest and average of one value over a sliding window.
+local function window_stat(node, tys)
+  nargs(node, tys, 2)
+  if tys[1].t ~= "num" then
+    fail(node.args[1], "'" .. node.name .. "' needs a single Number, Duration or Rate here, not a " .. tname(tys[1])
+      .. (tys[1].t == "bundle" and "; take one value first, such as sum(b) or b[#item]" or ""))
+  end
+  want_scalar(node, tys, 2, "t")
+  return tys[1]
+end
+T.max_over, T.min_over, T.avg_over = window_stat, window_stat, window_stat
+local WINDOW = { max_over = true, min_over = true, avg_over = true }
 -- Edge detectors can miss a short pulse when they only run once per every-block sample.
 local EDGE = { rose = true, fell = true, changed = true }
 M.MAX_SITES = 64
@@ -465,7 +477,10 @@ M.MAX_SITES = 64
 -- Built-ins added after 1.0 that a program may still use as its own name, so
 -- scripts written before them keep compiling. The program's name wins, and
 -- the built-in is unavailable in that program.
-local SHADOWABLE = { trains = true, spoiling = true, wagon = true, integral = true, signal_of = true }
+local SHADOWABLE = {
+  trains = true, spoiling = true, wagon = true, integral = true, signal_of = true,
+  max_over = true, min_over = true, avg_over = true,
+}
 
 -- Built-ins a function body may not call (spec 19.2.2): they read the game or the clock.
 local IMPURE = { random = true, made = true, used = true, spoiling = true }
@@ -504,7 +519,7 @@ function M.check(ast, res, opts)
   opts = opts or {}
   local info = {
     lets = {}, consts = {}, mems = {}, mem_sigs = {}, ports = {}, updates = {}, uses_random = false, est = 0,
-    sites = 0, everys = {}, warnings = {}, uses_silo = false, uses_logistics = false, uses_trains = false, uses_spoiling = false, uses_wagon = false,
+    sites = 0, everys = {}, windows = {}, warnings = {}, uses_silo = false, uses_logistics = false, uses_trains = false, uses_spoiling = false, uses_wagon = false,
     trains_all = false, train_groups = {},
     -- How each wire is read (milestone 7): port_keys[port] = { key = true } for
     -- uses of the form port[#literal], port_full[port] for any other use.
@@ -735,6 +750,14 @@ function M.check(ast, res, opts)
         local ty = T[name](n, tys)
         if name == "rate" and not is_constant(n.args[2]) then
           fail(n.args[2], "the window of 'rate' must be a constant Duration, such as 1min or a const")
+        end
+        if WINDOW[name] then
+          if not is_constant(n.args[2]) then
+            fail(n.args[2], "the window of '" .. name .. "' must be a constant Duration, such as 1h or a const")
+          end
+          -- Worked out once, like an every period; compiler.lua checks its range.
+          info.windows[#info.windows + 1] = n
+          n.window_index = #info.windows
         end
         info.sites = info.sites + 1
         if info.sites > M.MAX_SITES then

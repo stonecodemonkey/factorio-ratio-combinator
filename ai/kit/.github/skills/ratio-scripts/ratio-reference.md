@@ -307,6 +307,7 @@ Time functions replace clocks, edge detectors and memory cells built from vanill
 - `latch(on: a, off: b)`: on when `a`, off when `b`, otherwise unchanged; off wins a tie; no extra delay.
 - `rate(x, w)`: how fast `x` changes over window `w`, a Rate (convert with `in`). `smooth(x, w)`: moving average. Both work on bundles.
 - `integral(x)`, `integral(x, lo, hi)`: running total over time, adding `x` times the seconds since the last run (the same inside `every`). A Rate gives the amount passed (`integral(10/s)` is 600 after 1 min); a Number gives number × seconds; a Bool, seconds true; a Bundle, entry by entry. `lo`/`hi` clamp the total (anti-windup for a PID). Starts at 0 when applied; no reset.
+- `max_over(x, w)`, `min_over(x, w)`, `avg_over(x, w)`: largest, smallest, average of one value over the last `w` (a constant Duration, `1s` to `1h`), exact to `w/60`. Number, Duration or Rate only, not a Bundle: use `max_over(sum(b), 1h)` or `max_over(b[#item], 1h)`.
 - **Time functions can't go inside `where`, `each` or `by`.** Each call site keeps its own history (at most 64 call sites). They update even when their line's `when` is false.
 
 ```ratio
@@ -511,6 +512,9 @@ Generated from the catalogue the in-game Reference panel uses.
 | `latch(on: a, off: b)` | Set-reset latch: becomes true when a, false when b. If both, off wins. | `latch(on: oil < 1k, off: oil > 5k)` |
 | `rate(x, w)` | How fast x changes, averaged over a constant window w (a Rate). | `rate(stock, 1min) in /min` |
 | `smooth(x, w)` | Exponential moving average of x with time constant w. | `smooth(power, 10s)` |
+| `max_over(x, w)` | The largest x of the last w (a constant Duration from 1s to 1h), exact to w/60. | `max_over(power, 1h)` |
+| `min_over(x, w)` | The smallest x of the last w (a constant Duration from 1s to 1h), exact to w/60. | `min_over(chest[#coal], 10min)` |
+| `avg_over(x, w)` | The average of x over the last w (a constant Duration from 1s to 1h), exact to w/60. | `avg_over(sum(red_in), 1h)` |
 | `integral(x), integral(x, lo, hi)` | Running total of x over time: x times the seconds since the last run, added every run. A Rate gives the amount that has passed. lo and hi keep the total in range. | `integral(80 - temp, -500, 500)` |
 
 ### Game data

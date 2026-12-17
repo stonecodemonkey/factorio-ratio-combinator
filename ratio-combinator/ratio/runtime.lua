@@ -810,6 +810,64 @@ function R.rate(ctx, i, x, w)
   return result
 end
 
+-- Spec 19.6: the largest, smallest or average x over the last w ticks. The window is
+-- split into 60 buckets of w/60; each keeps the largest, smallest, sum and count of the
+-- values that fell in it. The answer covers the last 60 closed buckets and the current
+-- one. Committed state is never changed in place: each run makes a new current bucket,
+-- and the list of closed buckets (with their totals in agg) is rebuilt only when a
+-- bucket closes. State: { full = { bucket... }, agg = { mx, mn, sm, ct } or nil, cur = bucket }.
+local function window_over(ctx, i, x, w)
+  local t = ctx.tick
+  local b = floor(t * 60 / w)
+  local st = ctx.hid[i]
+  ctx.ops = ctx.ops + 1
+  local full, agg, cur
+  if st == nil or b < st.cur.b then
+    full, agg = {}, nil
+    cur = { b = b, mx = x, mn = x, sm = x, ct = 1 }
+  elseif st.cur.b == b then
+    full, agg = st.full, st.agg
+    local c = st.cur
+    cur = { b = b, mx = x > c.mx and x or c.mx, mn = x < c.mn and x or c.mn, sm = c.sm + x, ct = c.ct + 1 }
+  else
+    local lo = b - 60
+    full = {}
+    for _, k in ipairs(st.full) do
+      if k.b >= lo then full[#full + 1] = k end
+    end
+    if st.cur.b >= lo then full[#full + 1] = st.cur end
+    if #full > 0 then
+      local f1 = full[1]
+      agg = { mx = f1.mx, mn = f1.mn, sm = f1.sm, ct = f1.ct }
+      for j = 2, #full do
+        local k = full[j]
+        if k.mx > agg.mx then agg.mx = k.mx end
+        if k.mn < agg.mn then agg.mn = k.mn end
+        agg.sm, agg.ct = agg.sm + k.sm, agg.ct + k.ct
+      end
+    end
+    ctx.ops = ctx.ops + #full
+    cur = { b = b, mx = x, mn = x, sm = x, ct = 1 }
+  end
+  ctx.nhid[i] = { full = full, agg = agg, cur = cur }
+  return agg, cur
+end
+function R.max_over(ctx, i, x, w)
+  local agg, cur = window_over(ctx, i, x, w)
+  if agg and agg.mx > cur.mx then return agg.mx end
+  return cur.mx
+end
+function R.min_over(ctx, i, x, w)
+  local agg, cur = window_over(ctx, i, x, w)
+  if agg and agg.mn < cur.mn then return agg.mn end
+  return cur.mn
+end
+function R.avg_over(ctx, i, x, w)
+  local agg, cur = window_over(ctx, i, x, w)
+  if agg then return (agg.sm + cur.sm) / (agg.ct + cur.ct) end
+  return cur.sm / cur.ct
+end
+
 -- Spec 19.3: the running total of x over time. Each run adds x times the time since
 -- this call last ran (committed): seconds for a Number, ticks for a Rate (stored per
 -- tick), so the total is the same however often the call runs. The first run's step

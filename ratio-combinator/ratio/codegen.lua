@@ -23,6 +23,7 @@ local AGG = { sum = "R.sum", count = "R.count", avg = "R.avg", argmin = "R.argmi
 local TEMPORAL = {
   prev = true, delta = true, rose = true, fell = true, changed = true, since = true, held = true,
   pulse = true, latch = true, rate = true, smooth = true, integral = true,
+  max_over = true, min_over = true, avg_over = true,
 }
 local GAME = {
   recipe = true, machine = true, machines = true, inputs_for = true, output_of = true, rockets_for = true,
@@ -64,6 +65,9 @@ function M.generate(ast, info)
     if name == "held" then return fmt("R.held(ctx, %d, %s, %s)", i, g(a[1]), num_of(a[2])) end
     if name == "pulse" then return fmt("R.pulse(ctx, %d, %s)", i, num_of(a[1])) end
     if name == "latch" then return fmt("R.latch(ctx, %d, %s, %s)", i, g(a[1]), g(a[2])) end
+    if name == "max_over" or name == "min_over" or name == "avg_over" then
+      return fmt("R.%s(ctx, %d, %s, WW_%d)", name, i, g(a[1]), n.window_index)
+    end
     if name == "integral" then
       local first = n.every_index and ("EP_" .. n.every_index) or "1"
       local x = a[1].ty.t == "bundle" and g(a[1]) or num_of(a[1])
@@ -280,6 +284,12 @@ function M.generate(ast, info)
     emit(fmt("local EP_%d = %s", b, g(s.period)))
     periods[b] = "EP_" .. b
   end
+  -- Windows of max_over, min_over and avg_over (spec 19.6): constants, like periods.
+  local windows = {}
+  for k, n in ipairs(info.windows) do
+    emit(fmt("local WW_%d = %s", k, g(n.args[2])))
+    windows[k] = "WW_" .. k
+  end
 
   emit("return function(ctx)")
   emit("  local st = ctx.state")
@@ -451,7 +461,7 @@ function M.generate(ast, info)
   end
   emit("  ctx.out_red, ctx.out_green = OR, OG")
   emit("  return true")
-  emit("end, { " .. table.concat(periods, ", ") .. " }")
+  emit("end, { " .. table.concat(periods, ", ") .. " }, { " .. table.concat(windows, ", ") .. " }")
   return table.concat(lines, "\n")
 end
 
