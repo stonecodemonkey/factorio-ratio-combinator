@@ -7,10 +7,13 @@ Everything waiting to be done, in one place. Tick items off by deleting them onc
 Fixes already made in the code, waiting for the next release. When a release is prepared, add each to `changelog.txt`, check it in game, and clear this section. Small fixes are made right away and wait here, rather than getting a release of their own.
 
 - **Faster logistics reads through a let:** `let c = logistics.contents` used only as `c[#item]` now reads those items by name instead of the whole network (spec 2.7 list; manual Logistics). Check in game with `/ratio-probe cost` on a board written that way.
+- **Shared named logistics reads:** each item's count is read once a tick per network and shared by every combinator naming it, as full reads already were (program.lua `named_contents`). Same values; measure with `/ratio-probe cost`.
 
 ## Features
 
 - **Queued for the next release (not pushed; releases are batched, the user's decision Dec 16, 2026):** the `spoiling(d)` built-in (spec 17) and the Egg burner guide, `/ratio-scene eggs`; the steered belt split and merge guides; the **wagon reader** building and the `wagon` built-in (spec 18), with the Two-way cargo guide (`/ratio-scene cargo`), the Biter farm guide's wagon reader section, the manual's Wagons section and its wrong-item alarm. Changelog entry to write at release.
+
+- **Later, not scheduled (the user's decision Dec 16, 2026: "still at 60 UPS, revisit in the future"):** two run-overhead cuts measured with `/ratio-probe cost` (phase lines) in the user's save, 242 combinators, 3.0 ms: (1) reuse each combinator's run context table instead of building one per tick, about 1.5 µs a run, ~0.35 ms there; needs tests that a reused table never leaks a field into the next run; (2) the logistics path makes six API calls a run (game.tick three times, net.valid twice, network_id), cut to about one by taking the tick from ctx and checking validity once a tick, ~1.5 µs per logistics reader, ~0.15 ms there. Phase split for a Gleba logistics reader (~11.4 µs): setup 3.8, inputs 1.2, program 5.7, commit 0.1, outputs 0.6. Logistics readers can never skip a run (not pure).
 
 ## Guides
 

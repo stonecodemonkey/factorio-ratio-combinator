@@ -1063,6 +1063,35 @@ test("logistics.contents: a named read gives the same values as a full one", fun
   eq(named, { [V("A")] = 120, [V("B")] = 7 })
 end)
 
+test("logistics.contents: named reads are shared per network and tick", function()
+  local saved_defines, saved_game = defines, game
+  defines = defines or setmetatable({}, { __index = function() return setmetatable({}, { __index = function() return 1 end }) end })
+  local program = require("ratio/program")
+  local calls = 0
+  local function net(id, stock)
+    return { network_id = id, get_item_count = function(spec)
+      calls = calls + 1
+      return stock[spec.name .. "@" .. spec.quality] or 0
+    end }
+  end
+  local a = net(1, { ["coal@normal"] = 120, ["stone@normal"] = 3 })
+  local b = net(2, { ["coal@normal"] = 9 })
+  local coal, stone = I("coal"), I("stone")
+  game = { tick = 100 }
+  local r1, n1 = program._named_contents(a, { coal, stone })
+  local r2 = program._named_contents(a, { coal })
+  eq(r1, { [coal] = 120, [stone] = 3 }); eq(n1, 2)
+  eq(r2, { [coal] = 120 })
+  eq(calls, 2, "the second combinator reuses network 1's coal")
+  eq(program._named_contents(b, { coal }), { [coal] = 9 }, "another network reads its own")
+  eq(calls, 3)
+  a.get_item_count = function(spec) calls = calls + 1; return 0 end
+  game.tick = 101
+  eq(program._named_contents(a, { coal, stone }), {}, "a new tick reads again; zero counts are left out")
+  eq(calls, 5)
+  defines, game = saved_defines, saved_game
+end)
+
 test("pure programs: their runs can be skipped when no input changed", function()
   local function pure(src) return compile(src).pure end
   eq(pure(""), true)

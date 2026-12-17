@@ -389,14 +389,32 @@ local function item_spec(key)
   return s or nil
 end
 
+-- Named reads are shared the same way: each item's count is asked for at most once a
+-- tick for each network, and every combinator naming it gets that count (a Gleba base
+-- asked for yumako mash 38 times a tick, Dec 16, 2026).
+local named_cache = { tick = -1, nets = {} }
 local function named_contents(net, keys)
+  local tick = game.tick
+  if named_cache.tick ~= tick then
+    named_cache.tick = tick
+    named_cache.nets = {}
+  end
+  local id = net.network_id
+  local counts = named_cache.nets[id]
+  if not counts then
+    counts = {}
+    named_cache.nets[id] = counts
+  end
   local b = {}
   for i = 1, #keys do
-    local spec = item_spec(keys[i])
-    if spec then
-      local v = net.get_item_count(spec)
-      if v ~= 0 then b[keys[i]] = v end
+    local k = keys[i]
+    local v = counts[k]
+    if v == nil then
+      local spec = item_spec(k)
+      v = spec and net.get_item_count(spec) or 0
+      counts[k] = v
     end
+    if v ~= 0 then b[k] = v end
   end
   return b, #keys
 end
@@ -521,12 +539,19 @@ local function can_skip(rec, p, host, tick, unit)
   return true
 end
 
+-- /ratio-probe cost sets this to time a run's phases (setup, inputs, program, commit,
+-- outputs); nil otherwise, and then each check below is one nil test.
+M.timer = nil
+
 function M.run(rec, unit, budget, tick)
+  local T = M.timer
+  if T then T.begin(rec, unit) end
   local c = M.compiled(unit, rec)
   if not c.prog then
     rec.status = "error"
     rec.error = c.err
     if rec.game_alert then game_alerts.stop(rec, unit) end
+    if T then T.done() end
     return 0
   end
   rec.error = nil
@@ -536,6 +561,7 @@ function M.run(rec, unit, budget, tick)
   tick = tick or game.tick
   if can_skip(rec, p, host, tick, unit) then
     M.skipped = M.skipped + 1
+    if T then T.done(true) end
     return 0
   end
   -- The functions a run calls into the game, made once per compiled program:
@@ -574,6 +600,7 @@ function M.run(rec, unit, budget, tick)
     rec.state_source = rec.source
   end
   runtime.prepare_state(ctx, rec.hidden, rec.held)
+  if T then T.mark(2) end
 
   -- Inputs (spec 8.3: reading costs the signals read). A wire the program
   -- never reads is skipped, a wire it only indexes with literals is read
@@ -593,12 +620,15 @@ function M.run(rec, unit, budget, tick)
   ctx.red = (need and p.read_red) and read_wire(host, ids.red, p.read_red, ctx) or {}
   ctx.green = (need and p.read_green) and read_wire(host, ids.green, p.read_green, ctx) or {}
 
+  if T then T.mark(3) end
   local committed = c.prog.run(ctx)
+  if T then T.mark(4) end
   rec.last_ops = ctx.ops
   rec.last_run, rec.last_run_source = tick, rec.source
   if ctx.watch and #ctx.watch > 0 then rec.watch, rec.watch_source = ctx.watch, rec.source end
   if not committed then
     rec.status = "over_budget" -- outputs and state hold (spec 2.8)
+    if T then T.done() end
     return ctx.ops
   end
   runtime.commit_state(ctx, rec.hidden, rec.held)
@@ -608,7 +638,11 @@ function M.run(rec, unit, budget, tick)
   if rec.game_alerts or rec.game_alert then game_alerts.update(rec, unit, tick, ctx.alerts) end
 
   -- A billboard has no output wires (spec 14.3).
-  if rec.kind == "board" then return ctx.ops end
+  if rec.kind == "board" then
+    if T then T.done() end
+    return ctx.ops
+  end
+  if T then T.mark(5) end
   for i = 1, 2 do
     local colour = COLOURS[i]
     local out = i == 1 and ctx.out_red or ctx.out_green
@@ -617,6 +651,7 @@ function M.run(rec, unit, budget, tick)
       if helper and helper.valid then write_output(rec, colour, helper, runtime.emit_map(out)) end
     end
   end
+  if T then T.done() end
   return ctx.ops
 end
 
@@ -635,5 +670,8 @@ function M.estimate(unit)
   local c = cache[unit]
   return c and c.prog and c.prog.estimate
 end
+
+-- For the tests.
+M._named_contents = named_contents
 
 return M
