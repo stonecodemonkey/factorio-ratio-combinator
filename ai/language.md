@@ -26,7 +26,7 @@ out #B = b
 ## 2. Writing a program
 
 - One statement per line. `--` starts a comment.
-- **Indent with spaces, never tabs.** Indentation matters only inside `when` and `every` blocks.
+- **Indent with spaces, never tabs.** Indentation matters only inside `when`, `every` and `fn` blocks.
 - A long line continues inside `( )`, `[ ]` or `{ }`, or when the next line starts with `where`, `each`, `by`, `and`, `or`, `then` or `else`.
 - Names: letters, digits and `_`, starting with a letter or `_`. **No `-` in names** (`a-b` is a minus b). A name can't be a reserved word or a built-in function's name (`count`, `level`, `sum`, `next`, ... are taken).
 - Every name is declared once, and can be used above its declaration.
@@ -40,6 +40,7 @@ input  name = red_in | green_in | both_in
 const  name = expression          -- fixed, worked out once when the program is applied
 let    name = expression          -- recomputed every tick
 mem    name = starting value      -- kept between ticks, saved with the game
+fn     name(a, b) = expression    -- a function; or a block of let lines ending in: return expression
 
 name := expression                -- replace a mem cell (at most one := per cell)
 name += expression                -- add to a mem cell (any number of these)
@@ -55,6 +56,32 @@ when condition:                   -- a block; any action line can also end with:
 every 5s:                         -- runs its body once per period, holds results between
     let ... and actions
 ```
+
+### Functions: fn
+
+Write a formula once and call it like a built-in. Use one when the same formula appears two or more times in a script:
+
+```ratio
+fn full(chest, item) = 100 * chest[item] / (item.stack * 48)
+
+fn owed(before, inflow, outflow, share, slack):
+    let want = before + inflow * share - outflow
+    return clamp(want, -slack, slack)
+
+show "Iron %"   full(red_in, #iron-plate)
+show "Copper %" full(red_in, #copper-plate)
+out #A = owed(red_in[#A], red_in[#B], red_in[#C], 0.5, 100)
+```
+
+- **Strictly pure.** A body may use only its parameters, its own `let` lines, `const`s, other functions, literals, maths, bundle and signal functions, and game data (`recipe()`, `machine()`, `.stack`, ...). It may **not** read `red_in`/`green_in`/`both_in`, the program's `input`, `let` or `mem` names, `tick`, `now`, `best_quality`, `here`, records (`logistics`, `trains`, `wagon`, `silo`, `platform`), `random`, `made`, `used` or `spoiling`, and it may not call time functions (`prev`, `delta`, `held`, `rate`, `smooth`, `latch`, ...). **Pass all of these in as arguments**, working time functions out at the call: `steer(e, delta(e), 0.5)`.
+- `it` and `sig` from a `where` around the call can't be read inside the body; pass them in: `chest where full(it, sig) > 90`. A `where` inside the body has its own `it` and `sig`, as usual.
+- A block holds only `let` lines and ends with exactly one `return` line. No `out`, `show`, `when`, `mem` or `:=` inside a function.
+- At least one parameter; arguments by position, exactly as many as parameters. No default or named arguments, no type annotations.
+- Function, parameter and block-`let` names must be new: not a built-in (`prev`, `sum`, `max`, `count`, ... are taken) and not a name the program declares.
+- Defined at the top level, in any order. No recursion, direct or through other functions.
+- Callable anywhere a value goes, including `where`/`each`/`by` bodies, `const`s and `every` periods.
+- Generic: `fn twice(x) = x * 2` works on a Number, Rate or Bundle.
+- No cost of its own: each call is replaced by the body when the program is applied.
 
 ## 3. Values and units
 
@@ -376,7 +403,7 @@ Every program finishes within its tick and uses fixed memory, so these are left 
 | --- | --- |
 | `for`, `while`, loops over signals | Bundle maths, `where`, `each`, `by`, `sum`, `argmax`, `top` |
 | Loops over time, sleep, wait | `mem` with `every`, `pulse`, `held`, `since`, `latch` |
-| `function`, `def`, user functions | `let` formulas |
+| `function`, `def`, `lambda`, recursion | `fn name(a, b) = formula` (pure, top level, never calls itself) |
 | `local`, `var`, assignment to a `let` | `let` (a formula), `mem` with `:=` (state) |
 | `if ... then ... end` statements | `when` on a line or block; `if ... then ... else` as a value |
 | `&&`, `||`, `!` | `and`, `or`, `not` |
@@ -389,7 +416,7 @@ Every program finishes within its tick and uses fixed memory, so these are left 
 | Reading entities directly | Wires (and the game-data built-ins) |
 | Tabs | Spaces |
 
-Limits: 200 lines and 8 KiB per program, 32 `mem` cells, 64 time-function call sites, `every` from `2t` to `1h`.
+Limits: 200 lines and 8 KiB per program, 32 `mem` cells, 64 time-function call sites, `every` from `2t` to `1h`, functions at most 5,000 syntax nodes once every call is written out.
 
 ## 17. Common errors and their fixes
 
@@ -404,7 +431,13 @@ Limits: 200 lines and 8 KiB per program, 32 `mem` cells, 64 time-function call s
 | `cannot be used inside where, each or by` | Compute the time function in a `let` first |
 | `depends on itself` | A `let` can't refer to itself; use `mem` |
 | `A billboard has no output wires` | Remove the `out` line |
-| `tabs are not allowed` / `unexpected indentation` | Spaces only; indent only inside `when` and `every` blocks |
+| `tabs are not allowed` / `unexpected indentation` | Spaces only; indent only inside `when`, `every` and `fn` blocks |
+| `a function can't read ...: pass it in` | Add a parameter and pass the value in at the call |
+| `a function can't use ...: compute it outside` | Work the time function out at the call (or in a `let`) and pass the result in |
+| `takes N arguments, got M` | Pass exactly one argument per parameter, in order |
+| `calls itself` | Functions can't recurse; use a Bundle operation or `mem` |
+| `line N in f, called on line M:` | The error is in f's body (line N), with the arguments given on line M |
+| `is a built-in name; choose another` | Rename the function, parameter or `let` |
 
 <!-- BUILTINS -->
 

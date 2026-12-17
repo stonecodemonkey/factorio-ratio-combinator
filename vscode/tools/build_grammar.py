@@ -63,8 +63,10 @@ grammar = {
         {"include": "#string"},
         {"include": "#signal"},
         {"include": "#number"},
+        {"include": "#function"},
         {"include": "#keywords"},
         {"include": "#builtins"},
+        {"include": "#call"},
         {"include": "#property"},
         {"include": "#operator"},
     ],
@@ -94,9 +96,27 @@ grammar = {
             "name": "constant.numeric.ratio",
             "match": r"\b\d[\d_]*(?:\.\d+)?(?:[kMG]|" + TICK + r")?(?:/" + TICK + r")?\b",
         },
+        # Spec 19.2.8: fn and return are keywords only at the start of their lines.
+        "function": {
+            "patterns": [
+                {
+                    "match": r"^(fn)\s+([A-Za-z_]\w*)(?=\s*\()",
+                    "captures": {
+                        "1": {"name": "storage.type.function.ratio"},
+                        "2": {"name": "entity.name.function.ratio"},
+                    },
+                },
+                {
+                    "match": r"^\s+(return)\b(?!\s*(?::=|\+=|-=))",
+                    "captures": {"1": {"name": "keyword.control.return.ratio"}},
+                },
+            ],
+        },
         "keywords": {
             "patterns": [{"name": scope, "match": words(ws.split())} for scope, ws in GROUPS.items()],
         },
+        # A call to the script's own function (built-ins match first).
+        "call": {"name": "entity.name.function.call.ratio", "match": r"\b[A-Za-z_]\w*(?=\s*\()"},
         "builtins": {
             "patterns": [
                 {"name": "support.function.builtin.ratio", "match": words(fns) + r"(?=\s*\()"},

@@ -31,6 +31,16 @@ const cases = [
     ["error", 1, 10, "unknown signal '#nope'"],
     ["error", 3, 11, "unknown signal '#also-nope'"],
   ]],
+  ["a broken fn takes its calls' errors with it", "fn full(c, c) = c\nshow \"a\" full(red_in, #A)\nshow \"b\" red_in[#bad]\n", false, [
+    ["error", 0, 11, "'c' is already a parameter of full"],
+    ["error", 2, 16, "unknown signal '#bad'"],
+  ]],
+  ["an error in a function body names both places", "fn full(c, i) = c[i]\nshow \"a\" full(3, #A)\n", false, [
+    ["error", 1, 9, "line 1 in full, called on line 2: only a Bundle can be indexed with [ ], not a Number"],
+  ]],
+  ["an unused function", "fn twice(x) = x * 2\nshow \"a\" 1\n", false, [
+    ["warning", 0, 0, "fn twice is never used"],
+  ]],
   ["a bad block header takes its body", "input c = red_in\nevery 1q:\n    show \"a\" c[#A]\nshow \"b\" c[#bad]\n", false, [
     ["error", 1, 7, "unknown number suffix 'q' (use k, M or G for size, or t, s, min or h for time)"],
     ["error", 3, 11, "unknown signal '#bad'"],

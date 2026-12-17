@@ -59,3 +59,14 @@ every 10s:
 let min_seen = min(chest)
 --  ^^^^^^^^ - support.function.builtin.ratio
 --             ^^^ support.function.builtin.ratio
+fn full(chest, item) = chest[item] / 48
+-- <-- storage.type.function.ratio
+-- ^^^^ entity.name.function.ratio
+fn owed(a, b):
+    return a - b
+--  ^^^^^^ keyword.control.return.ratio
+show "x" full(red_in, #A) + owed(1, 2)
+--       ^^^^ entity.name.function.call.ratio
+--                          ^^^^ entity.name.function.call.ratio
+let fn = 1
+--  ^^ - storage.type.function.ratio

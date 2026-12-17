@@ -8,7 +8,9 @@
 -- later error is the one the game would give once the earlier ones are fixed (spec 4.2).
 -- Blanking makes knock-on errors, which are left out:
 --   * a blanked line that opened a block (ends in ":") takes its indented body with it
---   * "unknown name 'x'" is dropped when x was declared on a blanked line
+--   * "unknown name 'x'" is dropped when x was declared on a blanked line, and so is
+--     "unknown function 'f'" when fn f was defined on one
+--   * "fn f is never used" is dropped once an error was found: a blanked call may be why
 prototypes = require("prototypes_shim")(require("prototypes"))
 local compiler = require("ratio/compiler")
 local resolver = require("ratio/resolver")
@@ -31,6 +33,7 @@ local function blank(lines, i, dropped)
   local function drop(k)
     local name = lines[k]:match("^%s*input%s+([%w_]+)") or lines[k]:match("^%s*const%s+([%w_]+)")
       or lines[k]:match("^%s*let%s+([%w_]+)") or lines[k]:match("^%s*mem%s+([%w_]+)")
+      or lines[k]:match("^fn%s+([%w_]+)%s*%(")
     if name then dropped[name] = true end
     lines[k] = ""
   end
@@ -117,13 +120,17 @@ return function(source, board)
   for _ = 1, MAX_ERRORS do
     local prog, err = compiler.compile(table.concat(lines, "\n"), resolver, opts)
     if prog then
+      local errors = #out > 0
       for _, w in ipairs(prog.warning_list or {}) do
-        out[#out + 1] = "W\t" .. (w.line or 0) .. "\t" .. (w.col or 0) .. "\t" .. clean(w.msg)
+        -- Blanking a line with a call can leave its function unused: a knock-on warning.
+        if not (errors and w.msg:match("^fn [%w_]+ is never used$")) then
+          out[#out + 1] = "W\t" .. (w.line or 0) .. "\t" .. (w.col or 0) .. "\t" .. clean(w.msg)
+        end
       end
       break
     end
     local ln = err.line or 0
-    local name = err.msg:match("^unknown name '([^']+)'$")
+    local name = err.msg:match("^unknown name '([^']+)'$") or err.msg:match("^unknown function '([^']+)'$")
     if not (name and dropped[name]) then
       out[#out + 1] = "E\t" .. ln .. "\t" .. (err.col or 0) .. "\t" .. clean(err.msg)
     end

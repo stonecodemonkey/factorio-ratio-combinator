@@ -20,10 +20,16 @@
       "include": "#number"
     },
     {
+      "include": "#function"
+    },
+    {
       "include": "#keywords"
     },
     {
       "include": "#builtins"
+    },
+    {
+      "include": "#call"
     },
     {
       "include": "#property"
@@ -79,6 +85,29 @@
       "name": "constant.numeric.ratio",
       "match": "\\b\\d[\\d_]*(?:\\.\\d+)?(?:[kMG]|(?:min|t|s|h))?(?:/(?:min|t|s|h))?\\b"
     },
+    "function": {
+      "patterns": [
+        {
+          "match": "^(fn)\\s+([A-Za-z_]\\w*)(?=\\s*\\()",
+          "captures": {
+            "1": {
+              "name": "storage.type.function.ratio"
+            },
+            "2": {
+              "name": "entity.name.function.ratio"
+            }
+          }
+        },
+        {
+          "match": "^\\s+(return)\\b(?!\\s*(?::=|\\+=|-=))",
+          "captures": {
+            "1": {
+              "name": "keyword.control.return.ratio"
+            }
+          }
+        }
+      ]
+    },
     "keywords": {
       "patterns": [
         {
@@ -106,6 +135,10 @@
           "match": "\\b(?:legendary|uncommon|normal|epic|rare)\\b(?![\\w-])"
         }
       ]
+    },
+    "call": {
+      "name": "entity.name.function.call.ratio",
+      "match": "\\b[A-Za-z_]\\w*(?=\\s*\\()"
     },
     "builtins": {
       "patterns": [

@@ -94,6 +94,20 @@ assert.ok(labels(complete(4, undefined, "show \"z\" spoi")).includes("spoiling")
 assert.ok(labels(complete(4, undefined, "show \"z\" c[#A].")).includes("stack"), "property completion"); n++;
 const plain = labels(complete(4, undefined, "show \"z\" la"));
 assert.ok(plain.includes("latch") && plain.includes("low") && plain.includes("every"), "plain completion"); n++;
+// Spec 19.2.9: the script's own functions.
+{
+  const fsrc = ["fn full(chest, item) = chest[item] / 48", "fn owed(a, b):", "    return a - b", "show \"x\" full(red_in, #A)"].join("\n");
+  const fd = doc(fsrc);
+  const h = providers.hover.provideHover(fd, new Position(3, 10)).contents.value;
+  has(h, "fn full(chest, item)", "fn hover");
+  has(h, "Your function, defined on line 1", "fn hover line");
+  const fdef = providers.def.provideDefinition(fd, new Position(3, 11));
+  assert.deepStrictEqual([fdef.pos.line, fdef.pos.character], [0, 3]); n++;
+  const fl = providers.complete.provideCompletionItems(doc(fsrc + "\nshow \"y\" ow"), new Position(4, 12));
+  const ow = fl.find((i) => i.label === "owed");
+  assert.ok(ow && ow.kind === "Function" && ow.insertText.value === "owed($0)" && ow.detail === "fn owed(a, b), line 2", "fn completion"); n++;
+  assert.ok(labels(fl).includes("fn") && labels(fl).includes("return"), "fn and return keywords"); n++;
+}
 // The user's own scripts: the workspace's _scripts folder.
 const fs = require("fs");
 const os = require("os");

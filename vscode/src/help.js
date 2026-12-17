@@ -8,8 +8,8 @@ const fs = require("fs");
 const path = require("path");
 
 const KEYWORDS = {
-  declaration: "input const let mem",
-  statement: "out request show alert warn when every if then else",
+  declaration: "input const let mem fn",
+  statement: "out request show alert warn when every if then else return",
   operator: "where each by in and or not",
   constant: "true false none",
   wire: "red green red_in green_in both_in it sig",
@@ -21,6 +21,8 @@ const TAG_OF_KIND = { item: "item", fluid: "fluid", virtual: "virtual-signal", r
 const KIND_OF_TAG = Object.fromEntries(Object.entries(TAG_OF_KIND).map(([k, t]) => [t, k]));
 const SIGNAL_AT = /#(?:(item|fluid|virtual|recipe|entity|location|asteroid|quality):)?([\w][\w-]*)(?:@([\w][\w-]*))?/g;
 const DECL = /^\s*(input|const|let|mem)\s+([A-Za-z_]\w*)/;
+// Spec 19.2: a function, at the start of a line: fn name(params)
+const FN = /^fn\s+([A-Za-z_]\w*)\s*\(([^)]*)\)/;
 
 /**
  * @param {vscode.ExtensionContext} context
@@ -66,6 +68,11 @@ function registerHelp(context, compiler, icons) {
       const decl = findDecl(doc, word);
       if (decl) {
         const md = new vscode.MarkdownString();
+        if (decl.kind === "fn") {
+          md.appendCodeblock(`fn ${decl.name}(${decl.params.join(", ")})`, "ratio");
+          md.appendMarkdown(`Your function, defined on line ${decl.line + 1}`);
+          return new vscode.Hover(md, wr);
+        }
         md.appendCodeblock(doc.lineAt(decl.line).text.trim(), "ratio");
         md.appendMarkdown(`\`${decl.kind}\`, declared on line ${decl.line + 1}`);
         return new vscode.Hover(md, wr);
@@ -153,7 +160,15 @@ function registerHelp(context, compiler, icons) {
         c.documentation = builtinHover(b);
         items.push(c);
       }
-      for (const d of decls(doc)) items.push(item(d.name, vscode.CompletionItemKind.Variable, `${d.kind}, line ${d.line + 1}`));
+      for (const d of decls(doc)) {
+        if (d.kind === "fn") {
+          const c = item(d.name, vscode.CompletionItemKind.Function, `fn ${d.name}(${d.params.join(", ")}), line ${d.line + 1}`);
+          c.insertText = new vscode.SnippetString(`${d.name}($0)`);
+          items.push(c);
+        } else {
+          items.push(item(d.name, vscode.CompletionItemKind.Variable, `${d.kind}, line ${d.line + 1}`));
+        }
+      }
       return items;
     },
   }, "#", "@", ":", ".", "[", "=", ","));
@@ -250,13 +265,17 @@ function item(label, kind, detail) {
   return c;
 }
 
-/** Declarations in the document: input, const, let and mem lines. */
+/** Declarations in the document: input, const, let and mem lines, and fn definitions. */
 function decls(doc) {
   const out = [];
   for (let i = 0; i < doc.lineCount; i++) {
     const t = doc.lineAt(i).text;
-    const m = t.match(DECL);
+    let m = t.match(DECL);
     if (m) out.push({ kind: m[1], name: m[2], line: i, col: t.indexOf(m[2], t.indexOf(m[1]) + m[1].length) });
+    else if ((m = t.match(FN))) {
+      const params = m[2].split(",").map((p) => p.trim()).filter((p) => p);
+      out.push({ kind: "fn", name: m[1], params, line: i, col: t.indexOf(m[1], 2) });
+    }
   }
   return out;
 }
