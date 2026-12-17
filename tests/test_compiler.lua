@@ -2212,6 +2212,51 @@ test("wagon: two-way cargo unloads what is not on the list, then loads the list"
   eq(r, {}, "the train left")
 end)
 
+test("overgrowth: ask when a batch is ready, stop when loaded, land, then wait for the eggs to be used", function()
+  local run, env = runner(scene_scripts.overgrowth_gleba)
+  local stock = { [I("artificial-yumako-soil")] = 100, [I("yumako-seed")] = 250, [I("spoilage")] = 2499 }
+  env.logistics = { exists = true, contents = stock, robots = 0, idle_robots = 0 }
+  local r, g = run({}, {}, 0)
+  eq(r, {}, "spoilage one short: gathering")
+  eq(g, {})
+  stock[I("spoilage")] = 2500
+  r, g = run({}, {})
+  eq(r, { [V("F")] = 500 }, "a batch is ready: ask for 500")
+  r, g = run({ [V("E")] = 300 }, {})
+  eq(r, { [V("F")] = 500 }, "300 on board: still asking")
+  r, g = run({ [V("E")] = 500 }, {})
+  eq(r, {}, "500 on board: stop asking")
+  eq(g, { [I("biter-egg")] = 500 }, "the landing pad asks for them")
+  r, g = run({}, {})
+  eq(g, { [I("biter-egg")] = 500 }, "dropped but not landed: keep the pad's request")
+  stock[I("biter-egg")] = 500
+  r, g = run({}, {})
+  eq(r, {}, "landed")
+  eq(g, {}, "landed: the pad's request ends")
+  stock[I("biter-egg")] = 0
+  r, g = run({}, { [I("biter-egg")] = 40 })
+  eq(r, {}, "eggs still in the requester chest: don't ask again")
+  r, g = run({}, {})
+  eq(r, { [V("F")] = 500 }, "all used and another batch ready: ask again")
+  r, g = run({ [V("E")] = 500 }, {})
+  stock[I("biter-egg")] = 500
+  r, g = run({}, {})
+  eq(r, {}, "second batch landed")
+  -- The requester chest topped itself up with the next batch: it still counts.
+  stock[I("biter-egg")] = 0
+  stock[I("artificial-yumako-soil")], stock[I("yumako-seed")], stock[I("spoilage")] = 0, 0, 0
+  r, g = run({}, { [I("artificial-yumako-soil")] = 100, [I("yumako-seed")] = 250, [I("spoilage")] = 2500 })
+  eq(r, { [V("F")] = 500 }, "a batch in the requester chest counts")
+end)
+
+test("overgrowth platform: request what Gleba asks for, answer with what is on board", function()
+  local run = runner(scene_scripts.overgrowth_platform)
+  local r = run({ [V("F")] = 500 }, { [I("biter-egg")] = 200 }, 0)
+  eq(r, { [I("biter-egg")] = 500, [V("E")] = 200 })
+  r = run({}, {})
+  eq(r, {}, "nothing asked, nothing on board")
+end)
+
 test("a Bundle shows its signal count, singular for one", function()
   eq(runtime.show({}, "Bundle"), "0 signals")
   eq(runtime.show({ [I("iron-plate")] = 5 }, "Bundle"), "1 signal")

@@ -20,7 +20,7 @@ local ITEMS = set({
   "biter-egg", "productivity-module-2", "productivity-module-3",
   "uranium-fuel-cell", "solid-fuel", "repair-pack", "stone-wall", "pentapod-egg", "uranium-235",
   "electric-mining-drill", "holmium-ore", "quality-module-2", "rail", "big-electric-pole", "holmium-plate",
-  "superconductor",
+  "superconductor", "artificial-yumako-soil", "yumako-seed", "overgrowth-yumako-soil",
 })
 local FLUIDS = set({ "water", "crude-oil", "heavy-oil", "light-oil", "petroleum-gas", "thruster-fuel", "thruster-oxidizer", "steam" })
 local VIRTUAL = {}
@@ -85,6 +85,7 @@ local RECIPES = {
   ["transport-belt"] = { { [I("iron-plate")] = 1, [I("iron-gear-wheel")] = 1 }, { [I("transport-belt")] = 2 }, 0.5 },
   ["inserter"] = { { [I("electronic-circuit")] = 1, [I("iron-gear-wheel")] = 1, [I("iron-plate")] = 1 }, { [I("inserter")] = 1 }, 0.5 },
   ["speed-module-3"] = { { [I("speed-module-2")] = 4, [I("advanced-circuit")] = 5, [I("processing-unit")] = 5, [I("tungsten-carbide")] = 1 }, { [I("speed-module-3")] = 1 }, 60 },
+  ["overgrowth-yumako-soil"] = { { [I("artificial-yumako-soil")] = 2, [I("yumako-seed")] = 5, [I("biter-egg")] = 10, [I("spoilage")] = 50, [F("water")] = 100 }, { [I("overgrowth-yumako-soil")] = 1 }, 10 },
   ["basic-oil-processing"] = { { [F("crude-oil")] = 100 }, { [F("petroleum-gas")] = 45 }, 5, F("petroleum-gas") },
 }
 -- entity -> { crafting speed, module slots, base productivity }

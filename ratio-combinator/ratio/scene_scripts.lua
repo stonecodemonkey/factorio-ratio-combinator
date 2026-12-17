@@ -593,4 +593,67 @@ mem n = 0
 n += 1
 show "Ticks counted" n
 ]==],
+  overgrowth_gleba = [==[
+-- Overgrowth soil on demand: order biter eggs from Nauvis only when
+-- everything else for a batch is ready, so no egg waits long enough to hatch.
+-- Stand it in Gleba's logistic network.
+-- Red in and out: a radar in universe mode. Gleba sends F (eggs wanted);
+-- the platform answers E (eggs it has on board).
+-- Green in: the requester chest that feeds the assemblers, read contents.
+-- Green out: the landing pad, set to Set requests.
+input radio  = red_in
+input buffer = green_in
+
+const soil  = recipe(#overgrowth-yumako-soil)
+const need  = soil.ingredients where sig.kind == item   -- per craft; water left out
+const batch = 50                                        -- crafts per order
+const order = need[#biter-egg] * batch                  -- 500 eggs
+
+const IDLE  = 0     -- gathering soil, seeds and spoilage
+const ASKED = 1     -- F sent; the platform is fetching
+const SENT  = 2     -- the platform has the eggs; the landing pad asks for them
+
+let stock  = logistics.contents
+let eggs   = stock[#biter-egg] + buffer[#biter-egg]
+let aboard = radio[#E]
+-- The network's storage chests and the requester chest together: a
+-- requester keeps topping itself up, so the rest of a batch may sit there.
+let soils  = stock[#artificial-yumako-soil] + buffer[#artificial-yumako-soil]
+let seeds  = stock[#yumako-seed] + buffer[#yumako-seed]
+let spoil  = stock[#spoilage] + buffer[#spoilage]
+let ready  = soils >= need[#artificial-yumako-soil] * batch
+         and seeds >= need[#yumako-seed] * batch
+         and spoil >= need[#spoilage] * batch
+
+mem step = IDLE
+let now_step = if step == IDLE and ready and eggs == 0 then ASKED
+          else if step == ASKED and aboard >= order then SENT
+          else if step == SENT and aboard == 0 and eggs > 0 then IDLE
+          else step
+step := now_step
+
+out red #F = order when now_step == ASKED
+out green #biter-egg = order when now_step == SENT
+
+show "Gathering" when now_step == IDLE
+show "Asked the platform" when now_step == ASKED
+show "On the way" aboard when now_step == SENT
+show "Eggs here" eggs
+warn "Asked 10 min ago, platform hasn't loaded" when held(now_step == ASKED, 10min)
+alert "Eggs on the way 10 min, not landed" when held(now_step == SENT, 10min)
+]==],
+  overgrowth_platform = [==[
+-- Overgrowth soil, platform side: fetch biter eggs when Gleba asks.
+-- Red in and out: a radar in universe mode, also wired to the hub. The hub
+-- reads its requests from red and sends its contents on green.
+-- Green in: the hub, read contents.
+input radio = red_in
+input hub   = green_in
+
+out red #biter-egg = radio[#F]          -- the hub's request while Gleba asks
+out red #E = hub[#biter-egg]            -- the answer: eggs on board
+
+show "Gleba wants" radio[#F]
+show "On board" hub[#biter-egg]
+]==],
 }

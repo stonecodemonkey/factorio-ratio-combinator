@@ -9,6 +9,7 @@ local crusher = require("ratio/scene_crusher")
 local balance = require("ratio/scene_balance")
 local unload = require("ratio/scene_unload")
 local cargo = require("ratio/scene_cargo")
+local overgrowth = require("ratio/scene_overgrowth")
 local game_alerts = require("ratio/game_alerts")
 local probe_eggburn = require("ratio/probe_eggburn")
 
@@ -1196,6 +1197,7 @@ function M.names()
   list[#list + 1] = "drain"
   list[#list + 1] = "unload"
   list[#list + 1] = "cargo"
+  list[#list + 1] = "overgrowth"
   table.sort(list)
   return list
 end
@@ -1205,6 +1207,7 @@ function M.build(player, name)
   if name == "balance" or name == "drain" then return balance.build(player, name) end
   if name == "unload" then return unload.build(player) end
   if name == "cargo" then return cargo.build(player) end
+  if name == "overgrowth" then return overgrowth.build(player) end
   local scene = SCENES[name]
   if not scene then
     player.print("[Ratio] Unknown scene '" .. tostring(name) .. "'. Scenes: " .. table.concat(M.names(), ", ") .. ".")
@@ -1325,9 +1328,11 @@ function M.clear(player)
   if had_unload then unload.clear(player) end
   local had_cargo = cargo.exists()
   if had_cargo then cargo.clear(player) end
+  local had_overgrowth = overgrowth.exists()
+  if had_overgrowth then overgrowth.clear(player) end
   local t = storage.scene
   if not t then
-    if had_crusher or had_balance or had_unload or had_cargo then return end
+    if had_crusher or had_balance or had_unload or had_cargo or had_overgrowth then return end
     player.print("[Ratio] There is no scene to remove.")
     return
   end
