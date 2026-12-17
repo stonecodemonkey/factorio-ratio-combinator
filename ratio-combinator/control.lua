@@ -155,8 +155,11 @@ script.on_event(defines.events.on_tick, function(e)
   local budget = settings.global["ratio-op-budget"].value
   local total = 0
   local over = 0
+  -- /ratio-probe cost times each combinator; nil unless that probe is running.
+  local cost = devtools and devtools.cost and devtools.cost()
   for unit, rec in pairs(storage.combinators) do
     if rec.entity.valid then
+      if cost then cost.before(unit) end
       local ok, result = safe_call(program.run, rec, unit, rec.budget or budget, e.tick)
       if ok then
         total = total + result
@@ -170,6 +173,7 @@ script.on_event(defines.events.on_tick, function(e)
       end
       -- A billboard's screen, on its own tick in ten (spec 14.4, 14.6).
       if rec.kind == "board" then safe_call(board.tick, rec, unit, e.tick) end
+      if cost then cost.after(unit, ok and result or 0) end
     else
       remove(unit)
     end
