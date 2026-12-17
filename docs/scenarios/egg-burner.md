@@ -29,7 +29,7 @@ show "Burning" soon > 0
 ## Building it
 
 1. **Place the egg chest, an inserter and a heating tower** in a row: the inserter takes from the chest and puts into the tower. A fast inserter is plenty; a heating tower burns 8 eggs a second.
-2. **Set the inserter's spoil priority to Spoiled first.** Open the inserter and pick it under **Spoil priority**. It then takes from the stalest stack in the chest, wherever it is.
+2. **Set the inserter's spoil priority to Spoiled first.** Open the inserter and pick it under **Spoil priority**. It then takes from the stalest stack in the chest, wherever it is. Set its **stack size to 1** too, so it takes one egg at a time and stops the moment no stack is due.
 3. **Place a Ratio combinator** and run a **red wire from the chest to the combinator's input**. The wire must go straight from the chest to the combinator, with nothing in between; see [Things to know](#things-to-know).
 4. **Run a red wire from the combinator's output to the inserter.** On the inserter, tick **Enable/disable** with the condition **E > 0**.
 5. **Paste the script** and press **Apply**.
@@ -93,6 +93,6 @@ alert "[item=pentapod-egg] Egg cell stopped: no egg in the biochamber" when held
 - **Wired straight to the combinator.** `spoiling` reads the chests whose red or green wire runs directly to the combinator's input: the wooden, iron and steel chests and the logistic chests. A chest reached through a pole or another building on the way isn't found. A chest that isn't there just reads 0.
 - **Quality eggs need `by sig.base`.** `#pentapod-egg` is the normal-quality egg only; rare or legendary eggs are signals of their own, and the script reads 0 for them. To burn eggs of every quality, add the qualities together: `let soon = (spoiling(margin) by sig.base)[#pentapod-egg]`.
 - **Read once a second.** The chest is looked at, at most, once a second, so the count can trail by up to a second. Near the end, the inserter can take an egg or two more after the near-hatching stack is gone. With Spoiled first, those come from the next stalest stack.
-- **Don't top up stacks.** When fresh eggs land on a stack, the game averages the stack's freshness by count: 10 eggs due in 10 seconds plus 10 fresh eggs make 20 eggs due in about 7.5 minutes. Nothing is lost, but the stack you see as "fresh" holds eggs that were close to hatching. Where you can, let each batch start its own stack, so it keeps its own timer.
+- **Topped-up stacks share one timer.** When fresh eggs land on a stack, the game averages the stack's freshness by count: 10 eggs due in 10 seconds plus 10 fresh eggs make 20 eggs due in about 7.5 minutes. You can't choose where new eggs go, and you don't need to: the burner reads the stack's own timer, and with a stack size of 1 it stops as soon as the stack is no longer due, so nothing hatches and little is burned.
 - **Eggs spoil in 15 minutes.** A fresh egg lasts 15 minutes on Gleba; the 2-minute margin leaves 13 minutes for them to be used first.
 - **Pentapods die off Gleba.** A wriggler that hatches on another planet dies at once, so this build matters on Gleba.

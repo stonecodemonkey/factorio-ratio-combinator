@@ -3,18 +3,30 @@
 -- so 50 eggs an order), in a roboport's logistic network with a storage chest
 -- holding soil, seeds and spoilage for two batches, a requester chest feeding
 -- one assembling machine 3 set to overgrowth yumako soil, a radar in universe
--- mode on the biter-egg channel, and a landing pad set to Set requests.
--- A platform over Gleba: a radar on the same channel, a Ratio combinator
--- running scene_scripts.overgrowth_platform, the hub reading its requests from
--- red and sending its contents on green, and a schedule: wait at Gleba until
--- E = 0, with a "Fetch eggs" interrupt (F > 0) to Nauvis until all requests
--- are satisfied.
+-- mode on the biter-egg channel, and a landing pad set to Set requests. The
+-- requester chest is also an egg burner's chest (scene_scripts.overgrowth_burner,
+-- margin 2 min): a Spoiled first inserter into a heating tower, so eggs that
+-- wait too long burn instead of hatching.
+-- A shuttle platform whose home is Nauvis: a radar on the same channel, a
+-- Ratio combinator running scene_scripts.overgrowth_platform, the hub reading
+-- its requests from red and sending its contents on green, and a schedule of
+-- two stops: Nauvis until G > 0 (the script's go: eggs on board and Gleba has
+-- confirmed the order), and Gleba until the hub holds no biter eggs.
+-- Nauvis: the egg burner (scene_scripts.overgrowth_nauvis, margin 20 min):
+-- a passive provider chest of biter eggs, a bulk inserter set to Spoiled
+-- first into a heating tower, and a radar on the same channel carrying N,
+-- the fresh eggs, to Gleba. It starts with 100 eggs 5 min from hatching, 100
+-- at 15 min and 30 fresh ones (28 min left), below the 50 an order needs.
 -- Simulated, because a test platform has no thrusters and Nauvis has no
--- silo: the trip (TRAVEL ticks, then space_location is set) and the rocket
--- from Nauvis (the hub gets what it asks for SUPPLY ticks after arriving).
--- The rest is the game: the radars, the interrupt, the cargo pod to the pad,
--- the robots and the assembler.
--- Expected: two orders, ten soils made, then Gathering with no third order.
+-- silo or spawners: the trip (TRAVEL ticks, then space_location is set), the
+-- rocket (SUPPLY ticks after the platform arrives, the eggs it asks for move
+-- from the Nauvis chest to the hub with their freshness), and the spawners
+-- (5 fresh eggs into the chest every 10 s).
+-- The rest is the game: the radars, the schedule, the cargo pod to the pad,
+-- the robots, the assembler, the burner inserter and the heating tower.
+-- Expected: two orders, each only once Nauvis reports 50 fresh eggs, ten
+-- soils made, the old eggs burned, every egg sent with 20 min or more left,
+-- then Gathering with no third order.
 -- Writes script-output/ratio-scene-overgrowth.txt. TEST SAVES ONLY.
 local entity = require("ratio/entity")
 local scripts = require("ratio/scene_scripts")
@@ -33,6 +45,10 @@ local SUPPLY = 180                           -- ticks before Nauvis "launches" t
 local QUIET = 1800                           -- ticks of Gathering after the last soil before the end
 local TIMEOUT = 60 * 60 * 20
 local SOIL = "overgrowth-yumako-soil"
+local MARGIN = 20 * 3600                     -- the Nauvis script's margin, in ticks
+local EGG_LIFE = 30 * 3600                   -- biter eggs spoil in 30 min
+local SPAWN = 600                            -- ticks between simulated spawner outputs
+local START_EGGS = { { 100, 5 }, { 100, 15 }, { 30, 28 } }   -- count, minutes left
 
 local function note(t, s) t.notes[#t.notes + 1] = s end
 local function add(t, s) t.lines[#t.lines + 1] = string.format("[%6.1f s] ", (game.tick - t.t0) / 60) .. s end
@@ -150,6 +166,23 @@ local function build_gleba(t)
   end)
   if not ok then note(t, "requester read contents: " .. tostring(err)) end
 
+  -- The egg burner on the requester chest: its own combinator, a Spoiled
+  -- first inserter and a heating tower.
+  x, y = at(7.5, 6.5); t.gleba_tower = place(t, s, "heating-tower", x, y)
+  x, y = at(9.5, 6.5); local burner = inserter_toward(t, s, x, y, { at(7.5, 6.5) })
+  ok, err = pcall(function()
+    burner.inserter_spoil_priority = "spoiled-first"
+    burner.inserter_stack_size_override = 1
+    local cb = burner.get_or_create_control_behavior()
+    cb.circuit_enable_disable = true
+    cb.circuit_condition = { first_signal = sig("E"), comparator = ">", constant = 0 }
+  end)
+  if not ok then note(t, "Gleba burner inserter: " .. tostring(err)) end
+  x, y = at(8.5, 3); t.gleba_burner = place(t, s, entity.HOST, x, y, D.north)
+  entity.register(t.gleba_burner, scripts.overgrowth_burner)
+  wire(t, t.requester, W.circuit_red, t.gleba_burner, W.combinator_input_red, "the requester chest to the Gleba burner")
+  wire(t, t.gleba_burner, W.combinator_output_red, burner, W.circuit_red, "the Gleba burner to its inserter")
+
   -- The network: a roboport with robots, and a storage chest of two batches.
   x, y = at(17, 11); place(t, s, "substation", x, y)
   x, y = at(22, 8); t.roboport = place(t, s, "roboport", x, y)
@@ -176,8 +209,39 @@ local function build_gleba(t)
   wire(t, t.combinator, W.combinator_output_green, t.pad, W.circuit_green, "the combinator to the landing pad")
 end
 
+local function build_nauvis(t)
+  local s = game.planets.nauvis.surface
+  t.nauvis = s
+  local ox, oy = AT.x, AT.y
+  clear_ground(s, { { ox, oy }, { ox + 22, oy + 14 } })
+  local function at(x, y) return ox + x, oy + y end
+  local x, y
+  power(t, s, at(6, 4))
+  x, y = at(10.5, 4.5); t.egg_chest = place(t, s, "passive-provider-chest", x, y)
+  x, y = at(10.5, 7.5); t.tower = place(t, s, "heating-tower", x, y)
+  x, y = at(10.5, 5.5); local burner = inserter_toward(t, s, x, y, { at(10.5, 7.5) })
+  local ok, err = pcall(function()
+    burner.inserter_spoil_priority = "spoiled-first"
+    burner.inserter_stack_size_override = 1
+    local cb = burner.get_or_create_control_behavior()
+    cb.circuit_enable_disable = true
+    cb.circuit_condition = { first_signal = sig("E"), comparator = ">", constant = 0 }
+  end)
+  if not ok then note(t, "burner inserter: " .. tostring(err)) end
+  x, y = at(13.5, 4); t.nauvis_combinator = place(t, s, entity.HOST, x, y, D.north)
+  entity.register(t.nauvis_combinator, scripts.overgrowth_nauvis)
+  x, y = at(13.5, 8.5); t.radar_n = radar(t, s, x, y)
+  wire(t, t.egg_chest, W.circuit_red, t.nauvis_combinator, W.combinator_input_red, "the egg chest to the Nauvis combinator")
+  wire(t, t.nauvis_combinator, W.combinator_output_green, burner, W.circuit_green, "the Nauvis combinator to the burner inserter")
+  wire(t, t.nauvis_combinator, W.combinator_output_red, t.radar_n, W.circuit_red, "the Nauvis combinator to its radar")
+  for _, e in ipairs(START_EGGS) do
+    t.egg_chest.insert({ name = "biter-egg", count = e[1], spoil_percent = 1 - e[2] / 30 })
+  end
+  t.next_spawn = game.tick + SPAWN
+end
+
 local function build_platform(t)
-  local p = t.force.create_space_platform({ name = PLATFORM_NAME, planet = "gleba", starter_pack = "space-platform-starter-pack" })
+  local p = t.force.create_space_platform({ name = PLATFORM_NAME, planet = "nauvis", starter_pack = "space-platform-starter-pack" })
   if not p then error("create_space_platform returned nil") end
   t.platform = p
   local hub = p.apply_starter_pack(true)
@@ -211,13 +275,10 @@ local function build_platform(t)
     local sch = p.get_schedule()
     sch.clear_records()
     sch.clear_interrupts()
+    sch.add_record({ station = "nauvis", wait_conditions = {
+      { type = "circuit", condition = { first_signal = sig("G"), comparator = ">", constant = 0 } } } })
     sch.add_record({ station = "gleba", wait_conditions = {
-      { type = "circuit", condition = { first_signal = sig("E"), comparator = "=", constant = 0 } } } })
-    sch.add_interrupt({
-      name = "Fetch eggs",
-      conditions = { { type = "circuit", condition = { first_signal = sig("F"), comparator = ">", constant = 0 } } },
-      targets = { { station = "nauvis", wait_conditions = { { type = "all_requests_satisfied" } } } },
-    })
+      { type = "item_count", condition = { first_signal = { type = "item", name = "biter-egg" }, comparator = "=", constant = 0 } } } })
     p.paused = false
   end)
   if not ok then note(t, "schedule: " .. tostring(err)) end
@@ -231,12 +292,14 @@ function M.build(player)
     return
   end
   local t = { player_index = player.index, t0 = game.tick, ents = {}, notes = {}, lines = {}, force = player.force,
-    asks = 0, made = 0, last = "" }
+    asks = 0, made = 0, last = "", last_nauvis = "", bad_asks = 0, sent_min = nil, spawned = 0 }
   storage.overgrowth_scene = t
   for _, name in ipairs({ "gleba", "nauvis" }) do pcall(function() player.force.unlock_space_location(name) end) end
   pcall(function() player.force.recipes[SOIL].enabled = true end)
   local ok, err = pcall(build_gleba, t)
   if not ok then note(t, "Gleba build stopped: " .. tostring(err)) end
+  ok, err = pcall(build_nauvis, t)
+  if not ok then note(t, "Nauvis build stopped: " .. tostring(err)) end
   ok, err = pcall(build_platform, t)
   if not ok then note(t, "platform build stopped: " .. tostring(err)) end
   add(t, string.format("Ratio overgrowth scene. Batch %d crafts = %d eggs an order; stock for 2 batches. Trips take %d s; Nauvis supplies after %d s.",
@@ -280,6 +343,20 @@ local function destination(p)
   return ok and v or nil
 end
 
+-- The stacks of biter eggs in an inventory, as minutes left, and the least.
+local function ages(inv)
+  local parts, least = {}, nil
+  for i = 1, #inv do
+    local st = inv[i]
+    if st.valid_for_read and st.name == "biter-egg" then
+      local left = (st.spoil_tick - game.tick) / 3600
+      parts[#parts + 1] = string.format("%d@%.1fmin", st.count, left)
+      if not least or left < least then least = left end
+    end
+  end
+  return #parts > 0 and table.concat(parts, " ") or "none", least
+end
+
 local function write(t)
   local lines = {}
   for _, l in ipairs(t.lines) do lines[#lines + 1] = l end
@@ -290,9 +367,14 @@ local function finish(t, why)
   t.done = true
   if why then add(t, why) end
   local want = BATCH * 2
-  local passed = t.made == want and t.asks == 2
-  add(t, string.format("%s: %d orders (2 expected), %d soil made (%d expected); eggs left: pad %d, network %s, requester %d, assembler %d",
-    passed and "PASS" or "FAIL", t.asks, t.made, want, count(t.pad, "biter-egg"), tostring(network_eggs(t)),
+  local chest_ages, least = "?", nil
+  pcall(function() chest_ages, least = ages(t.egg_chest.get_inventory(defines.inventory.chest)) end)
+  local fresh_chest = least == nil or least >= MARGIN / 3600 - 0.1
+  local fresh_sent = t.sent_min ~= nil and t.sent_min >= MARGIN / 3600
+  local passed = t.made == want and t.asks == 2 and t.bad_asks == 0 and fresh_chest and fresh_sent
+  add(t, string.format("%s: %d orders (2 expected), %d asked before Nauvis had 50 fresh (0 expected), %d soil made (%d expected); freshest-first check: least time left on an egg sent %s min (20 or more expected); Nauvis chest now %s (%s); eggs left on Gleba: pad %d, network %s, requester %d, assembler %d",
+    passed and "PASS" or "FAIL", t.asks, t.bad_asks, t.made, want, t.sent_min and string.format("%.1f", t.sent_min) or "none",
+    chest_ages, fresh_chest and "nothing under 20 min" or "SOME UNDER 20 MIN", count(t.pad, "biter-egg"), tostring(network_eggs(t)),
     count(t.requester, "biter-egg"), count(t.assembler, "biter-egg")))
   write(t)
   local player = game.get_player(t.player_index)
@@ -325,15 +407,37 @@ local function tick_body(t)
     end
   end
 
-  -- The scripted rocket from Nauvis: the hub gets what Gleba asks for.
+  -- The scripted spawners: 5 fresh eggs into the Nauvis chest every 10 s.
+  if t.egg_chest and t.egg_chest.valid and now >= t.next_spawn then
+    t.egg_chest.insert({ name = "biter-egg", count = 5 })
+    t.spawned = t.spawned + 5
+    t.next_spawn = now + SPAWN
+  end
+
+  -- The scripted rocket: the eggs the hub asks for move from the Nauvis chest,
+  -- freshest stacks first as the burner has left them, keeping their freshness.
   local wanted = signal_on(t.radar_p, W.circuit_red, sig("F"))
   local have = count(t.hub, "biter-egg")
   if here == "nauvis" and wanted > have then
     if not t.supply then
       t.supply = now + SUPPLY
     elseif now >= t.supply then
-      t.hub.insert({ name = "biter-egg", count = wanted - have })
-      add(t, "Nauvis sends " .. (wanted - have) .. " biter eggs to the hub (scripted rocket)")
+      local inv = t.egg_chest.get_inventory(defines.inventory.chest)
+      local need, moved, least = wanted - have, 0, nil
+      for i = 1, #inv do
+        local st = inv[i]
+        if need > 0 and st.valid_for_read and st.name == "biter-egg" and st.quality.name == "normal" then
+          local n = math.min(need, st.count)
+          local pct, left = st.spoil_percent, (st.spoil_tick - now) / 3600
+          t.hub.insert({ name = "biter-egg", count = n, spoil_percent = pct })
+          st.count = st.count - n
+          need, moved = need - n, moved + n
+          if not least or left < least then least = left end
+        end
+      end
+      if least and (not t.sent_min or least < t.sent_min) then t.sent_min = least end
+      add(t, string.format("Nauvis rocket: %d biter eggs from the Nauvis chest to the hub (asked %d), least time left %s min (scripted rocket)",
+        moved, wanted - have, least and string.format("%.1f", least) or "-"))
       t.supply = nil
     end
   else
@@ -344,7 +448,13 @@ local function tick_body(t)
   local f = signal_on(t.radar_g, W.circuit_red, sig("F"))
   local pad_req = signal_on(t.pad, W.circuit_green, { type = "item", name = "biter-egg" })
   local step = f > 0 and "Asked" or (pad_req > 0 and "Sent" or "Gathering")
-  if step == "Asked" and t.step ~= "Asked" then t.asks = t.asks + 1 end
+  local n_seen = signal_on(t.radar_g, W.circuit_red, sig("N"))
+  if step == "Asked" and t.step ~= "Asked" then
+    t.asks = t.asks + 1
+    -- The combinator decided on last tick's wires: N then was at most what it is now plus a spawn.
+    if n_seen < BATCH * 10 then t.bad_asks = t.bad_asks + 1 end
+    add(t, string.format("order %d: Gleba asks with N = %d fresh eggs on Nauvis", t.asks, n_seen))
+  end
   t.step = step
   t.made = count(t.out_chest, SOIL) + count(t.assembler, SOIL)
   local line = string.format("Gleba %s (F %d, pad request %d) | platform %s at %s, heading %s, eggs on board %d, E %d | Gleba eggs: pad %d, network %s, requester %d, assembler %d | soil made %d",
@@ -354,6 +464,13 @@ local function tick_body(t)
   if line ~= t.last then
     add(t, line)
     t.last = line
+  end
+  if now % 600 == 0 and t.egg_chest and t.egg_chest.valid then
+    local chest = ages(t.egg_chest.get_inventory(defines.inventory.chest))
+    local nline = string.format("Nauvis chest %s | N on Gleba's radar %d | Nauvis tower holds %d | Gleba requester chest %s, Gleba tower holds %d",
+      chest, n_seen, count(t.tower, "biter-egg"),
+      (ages(t.requester.get_inventory(defines.inventory.chest))), count(t.gleba_tower, "biter-egg"))
+    if nline ~= t.last_nauvis then add(t, nline); t.last_nauvis = nline end
   end
 
   if t.made >= BATCH * 2 and step == "Gathering" then

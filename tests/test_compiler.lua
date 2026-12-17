@@ -1944,6 +1944,9 @@ test("scene scripts match their guides", function()
     eq(scene_scripts[key], guide_script(doc), key .. " against " .. doc)
   end
   eq(scene_scripts.crusher, guide_script("asteroid-crusher-control.md", 2), "crusher against its guide")
+  for key, nth in pairs({ overgrowth_gleba = 1, overgrowth_platform = 2, overgrowth_nauvis = 3, overgrowth_burner = 4 }) do
+    eq(scene_scripts[key], guide_script("overgrowth-soil.md", nth), key .. " against overgrowth-soil.md")
+  end
 end)
 
 ---------------------------------------------------------------------------
@@ -2212,16 +2215,19 @@ test("wagon: two-way cargo unloads what is not on the list, then loads the list"
   eq(r, {}, "the train left")
 end)
 
-test("overgrowth: ask when a batch is ready, stop when loaded, land, then wait for the eggs to be used", function()
+test("overgrowth: ask when a batch is ready and Nauvis has the eggs, stop when loaded, land, then wait for the eggs to be used", function()
   local run, env = runner(scene_scripts.overgrowth_gleba)
   local stock = { [I("artificial-yumako-soil")] = 100, [I("yumako-seed")] = 250, [I("spoilage")] = 2499 }
   env.logistics = { exists = true, contents = stock, robots = 0, idle_robots = 0 }
-  local r, g = run({}, {}, 0)
+  local nauvis = { [V("N")] = 500 }
+  local r, g = run(nauvis, {}, 0)
   eq(r, {}, "spoilage one short: gathering")
   eq(g, {})
   stock[I("spoilage")] = 2500
-  r, g = run({}, {})
-  eq(r, { [V("F")] = 500 }, "a batch is ready: ask for 500")
+  r, g = run({ [V("N")] = 499 }, {})
+  eq(r, {}, "a batch is ready but Nauvis has 499 fresh eggs: wait")
+  r, g = run(nauvis, {})
+  eq(r, { [V("F")] = 500 }, "Nauvis has 500: ask for 500")
   r, g = run({ [V("E")] = 300 }, {})
   eq(r, { [V("F")] = 500 }, "300 on board: still asking")
   r, g = run({ [V("E")] = 500 }, {})
@@ -2230,31 +2236,57 @@ test("overgrowth: ask when a batch is ready, stop when loaded, land, then wait f
   r, g = run({}, {})
   eq(g, { [I("biter-egg")] = 500 }, "dropped but not landed: keep the pad's request")
   stock[I("biter-egg")] = 500
-  r, g = run({}, {})
+  r, g = run(nauvis, {})
   eq(r, {}, "landed")
   eq(g, {}, "landed: the pad's request ends")
   stock[I("biter-egg")] = 0
-  r, g = run({}, { [I("biter-egg")] = 40 })
+  r, g = run(nauvis, { [I("biter-egg")] = 40 })
   eq(r, {}, "eggs still in the requester chest: don't ask again")
-  r, g = run({}, {})
+  r, g = run(nauvis, {})
   eq(r, { [V("F")] = 500 }, "all used and another batch ready: ask again")
   r, g = run({ [V("E")] = 500 }, {})
   stock[I("biter-egg")] = 500
-  r, g = run({}, {})
+  r, g = run(nauvis, {})
   eq(r, {}, "second batch landed")
   -- The requester chest topped itself up with the next batch: it still counts.
   stock[I("biter-egg")] = 0
   stock[I("artificial-yumako-soil")], stock[I("yumako-seed")], stock[I("spoilage")] = 0, 0, 0
-  r, g = run({}, { [I("artificial-yumako-soil")] = 100, [I("yumako-seed")] = 250, [I("spoilage")] = 2500 })
+  r, g = run(nauvis, { [I("artificial-yumako-soil")] = 100, [I("yumako-seed")] = 250, [I("spoilage")] = 2500 })
   eq(r, { [V("F")] = 500 }, "a batch in the requester chest counts")
 end)
 
-test("overgrowth platform: request what Gleba asks for, answer with what is on board", function()
-  local run = runner(scene_scripts.overgrowth_platform)
+test("overgrowth Nauvis: burn eggs that won't last 20 min, report the fresh normal ones", function()
+  local run, env = runner(scene_scripts.overgrowth_nauvis)
+  local egg, legendary = I("biter-egg"), "item/biter-egg/legendary"
+  -- Spoil ticks from tick 0: 5 min, 15 min and 28 min left; a legendary stack at 10 min.
+  env.spoiling = { { egg, 5 * 3600, 100 }, { egg, 15 * 3600, 100 }, { egg, 28 * 3600, 30 }, { legendary, 10 * 3600, 20 } }
+  local r, g = run({ [egg] = 230, [legendary] = 20 }, {}, 0)
+  eq(g, { [V("E")] = 1 }, "old eggs: burn")
+  eq(r, {}, "still burning: no fresh count for Gleba yet, the silo could take an old egg")
+  env.spoiling = { { egg, 28 * 3600, 30 } }
+  r, g = run({ [egg] = 30 }, {})
+  eq(g, {}, "only fresh eggs left: stop burning")
+  eq(r, { [V("N")] = 30 })
+end)
+
+test("overgrowth platform: request what Gleba asks for, answer with what is on board, time the trip", function()
+  local run, env = runner(scene_scripts.overgrowth_platform)
+  local function at(where) return { here = where, exists = true, at = where, destination = "", moving = false, progress = 0, speed = 0 } end
+  env.space = at(L("nauvis"))
   local r = run({ [V("F")] = 500 }, { [I("biter-egg")] = 200 }, 0)
-  eq(r, { [I("biter-egg")] = 500, [V("E")] = 200 })
-  r = run({}, {})
+  eq(r, { [I("biter-egg")] = 500, [V("E")] = 200 }, "loading: no G while Gleba still asks")
+  r = run({}, { [I("biter-egg")] = 500 }, 0)
+  eq(r, { [V("E")] = 500, [V("G")] = 1 }, "loaded and Gleba has dropped F: go")
+  for tick = 1, 60 do r = run({}, {}, tick) end
   eq(r, {}, "nothing asked, nothing on board")
+  -- Leave Nauvis at tick 61, arrive at Gleba at tick 661: a 10 s trip.
+  env.space = { here = "", exists = true, at = "", destination = L("gleba"), moving = true, progress = 0.5, speed = 1 }
+  for tick = 61, 660 do run({}, {}, tick) end
+  env.space = at(L("gleba"))
+  local ctx
+  run({}, {}, 661)
+  r, _, ctx = run({}, {}, 662)   -- a mem shows its new value a tick later
+  eq(ctx.shows[3][2], "0.17", "10 s is 0.17 min")
 end)
 
 test("a Bundle shows its signal count, singular for one", function()

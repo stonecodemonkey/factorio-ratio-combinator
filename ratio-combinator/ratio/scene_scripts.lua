@@ -598,7 +598,8 @@ show "Ticks counted" n
 -- everything else for a batch is ready, so no egg waits long enough to hatch.
 -- Stand it in Gleba's logistic network.
 -- Red in and out: a radar in universe mode. Gleba sends F (eggs wanted);
--- the platform answers E (eggs it has on board).
+-- the platform answers E (eggs it has on board); Nauvis sends N (fresh eggs
+-- it has ready).
 -- Green in: the requester chest that feeds the assemblers, read contents.
 -- Green out: the landing pad, set to Set requests.
 input radio  = red_in
@@ -610,12 +611,13 @@ const batch = 50                                        -- crafts per order
 const order = need[#biter-egg] * batch                  -- 500 eggs
 
 const IDLE  = 0     -- gathering soil, seeds and spoilage
-const ASKED = 1     -- F sent; the platform is fetching
+const ASKED = 1     -- F sent; the shuttle is loading on Nauvis
 const SENT  = 2     -- the platform has the eggs; the landing pad asks for them
 
 let stock  = logistics.contents
 let eggs   = stock[#biter-egg] + buffer[#biter-egg]
 let aboard = radio[#E]
+let nauvis = radio[#N]
 -- The network's storage chests and the requester chest together: a
 -- requester keeps topping itself up, so the rest of a batch may sit there.
 let soils  = stock[#artificial-yumako-soil] + buffer[#artificial-yumako-soil]
@@ -626,7 +628,7 @@ let ready  = soils >= need[#artificial-yumako-soil] * batch
          and spoil >= need[#spoilage] * batch
 
 mem step = IDLE
-let now_step = if step == IDLE and ready and eggs == 0 then ASKED
+let now_step = if step == IDLE and ready and eggs == 0 and nauvis >= order then ASKED
           else if step == ASKED and aboard >= order then SENT
           else if step == SENT and aboard == 0 and eggs > 0 then IDLE
           else step
@@ -639,21 +641,80 @@ show "Gathering" when now_step == IDLE
 show "Asked the platform" when now_step == ASKED
 show "On the way" aboard when now_step == SENT
 show "Eggs here" eggs
+show "Fresh on Nauvis" nauvis
+warn "Batch ready, Nauvis short of fresh eggs for 5 min" when held(now_step == IDLE and ready and eggs == 0 and nauvis < order, 5min)
 warn "Asked 10 min ago, platform hasn't loaded" when held(now_step == ASKED, 10min)
 alert "Eggs on the way 10 min, not landed" when held(now_step == SENT, 10min)
 ]==],
   overgrowth_platform = [==[
--- Overgrowth soil, platform side: fetch biter eggs when Gleba asks.
+-- Overgrowth soil, the shuttle: its home is Nauvis. Load biter eggs when
+-- Gleba asks, and tell Gleba what is on board.
 -- Red in and out: a radar in universe mode, also wired to the hub. The hub
--- reads its requests from red and sends its contents on green.
+-- reads its requests from red and sends its contents on green, and sends
+-- the signals to the platform's schedule.
 -- Green in: the hub, read contents.
+-- Schedule: Nauvis, wait until G > 0; Gleba, wait until biter eggs = 0.
 input radio = red_in
 input hub   = green_in
 
+-- How long the last trip from Nauvis to Gleba took: set Nauvis's margin from it.
+mem trip = 0s
+trip := since(platform.at == #location:nauvis) when rose(platform.at == #location:gleba)
+
 out red #biter-egg = radio[#F]          -- the hub's request while Gleba asks
 out red #E = hub[#biter-egg]            -- the answer: eggs on board
+out red #G = 1 when hub[#biter-egg] > 0 and radio[#F] == 0   -- loaded, and Gleba has confirmed: go
 
 show "Gleba wants" radio[#F]
 show "On board" hub[#biter-egg]
+show "Last trip from Nauvis, min" trip in min
+]==],
+  overgrowth_nauvis = [==[
+-- Overgrowth soil, Nauvis side: the egg burner with a margin long enough for
+-- the trip and the crafting, plus the count of fresh eggs for Gleba.
+-- Wiring:
+--   Egg chest (a logistic chest the rocket silo takes from) -> red wire ->
+--     this combinator's input (straight to it, not through a pole).
+--   This combinator's output -> green wire -> the inserter (chest to heating tower):
+--     Spoil priority "Spoiled first", Enable if E > 0.
+--   This combinator's output -> red wire -> a radar in universe mode, on
+--     Gleba's channel. Red, like the rest of the channel; the burner's E stays
+--     off it, because on the channel E is the shuttle's eggs on board.
+
+-- At least the trip from Nauvis to Gleba (the platform combinator shows the
+-- last one), plus the time Gleba needs to craft a batch, plus some spare.
+const margin = 20min                   -- burn eggs that won't last the trip and the crafting
+
+let soon  = (spoiling(margin) by sig.base)[#biter-egg]       -- every quality, for the burner
+let fresh = red_in[#biter-egg] - spoiling(margin)[#biter-egg]  -- normal quality: what Gleba orders
+
+out green #E = 1 when soon > 0         -- the burner inserter
+out red #N = fresh when soon == 0      -- to Gleba, once nothing old is left to burn
+
+show "Eggs" red_in[#biter-egg]
+show "Hatching soon" soon
+show "Burning" soon > 0
+show "Fresh for Gleba" fresh
+]==],
+  overgrowth_burner = [==[
+-- Egg burner: burns eggs before they hatch. An inserter set to take
+-- the most spoiled eggs first moves them into a heating tower, but only while
+-- some stack in the chest hatches within the margin, so fresh eggs stay.
+-- Guide: Egg burner.
+--
+-- Wiring:
+--   Egg chest -> red wire -> this combinator's input (straight to it, not through a pole).
+--   This combinator's output -> red wire -> the inserter (chest to heating tower):
+--     Spoil priority "Spoiled first", Enable if E > 0.
+
+const margin = 2min                    -- burn eggs that hatch within this
+
+let soon = (spoiling(margin) by sig.base)[#biter-egg]
+
+out red #E = 1 when soon > 0
+
+show "Eggs" red_in[#biter-egg]
+show "Hatching soon" soon
+show "Burning" soon > 0
 ]==],
 }

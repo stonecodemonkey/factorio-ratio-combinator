@@ -1,6 +1,6 @@
 # Scenarios
 
-Worked builds, each run by one Ratio combinator. Every guide has a screenshot, the complete script, wiring steps, an explanation and the limits to know about. Paste the script into the combinator's editor and adjust the constants at the top.
+Worked builds, each run by one Ratio combinator. Every guide has the complete script, wiring steps (with a screenshot, or a table of every entity's settings), an explanation and the limits to know about. Paste the script into the combinator's editor and adjust the constants at the top.
 
 For the language itself, see the [manual](../manual.md). For general-purpose scripts, open **Load script…** in the combinator's editor.
 
@@ -55,6 +55,7 @@ For the language itself, see the [manual](../manual.md). For general-purpose scr
 | --- | --- |
 | [Asteroid crusher control](asteroid-crusher-control.md) | Collectors pick up only the chunk types that are short; crushers load the commonest chunk quality and set their recipe to match. |
 | [Thruster speed control](thruster-speed-control.md) | Holds a platform at a cruise speed with one fuel pump, learning the fuel level that holds it, with a smooth ramp up and down or a fast run straight to the cruise speed. |
+| [Overgrowth soil on demand](overgrowth-soil.md) | Orders biter eggs from Nauvis over a radar channel only when a batch of overgrowth soil is ready on Gleba; the platform answers when the eggs are aboard, and egg burners at both ends send only eggs fresh enough for the flight. |
 
 ## Adding a scenario
 
