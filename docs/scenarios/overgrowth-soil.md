@@ -2,6 +2,8 @@
 
 Make overgrowth soil on Gleba from biter eggs that come from Nauvis, and order the eggs only when everything else for a batch is ready, so none wait long enough to hatch. A dedicated shuttle platform waits at home on Nauvis, carries each order to Gleba and comes back. Three Ratio combinators, one on each planet and one on the shuttle, talk over one radar channel:
 
+*Suggested by [Alfonse215](https://www.reddit.com/user/Alfonse215/) on r/factorio.*
+
 | Signal | From | To | Means |
 | --- | --- | --- | --- |
 | `F` | Gleba | the platform | how many eggs Gleba wants: load them |
