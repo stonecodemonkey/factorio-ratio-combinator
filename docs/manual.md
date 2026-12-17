@@ -929,6 +929,56 @@ out #F = clamp(steer(e, delta(e), 0.5, 0.1), 0, 100)
 
 Billboards take functions too. The editor's **Reference** panel lists the script's own functions at the top, under **This script**.
 
+### From a real save: when a function helps
+
+A function doesn't let a script do anything new. It pays off when one script writes the same rule several times: the rule then lives in one place, so a change is one edit instead of several, and there's no copy left behind with a typo or an old number. In one large Space Age save, these were the two scripts it helped most.
+
+**Quality buckets.** This Vulcanus combinator sends the logistic network's copper plates above a bucket, one quality per line. The rule is written twice on every line, once as the value and once as the condition:
+
+```ratio
+let s = logistics.contents
+let bucket = 500
+out #copper-plate@normal   = s[#copper-plate@normal]   - bucket when s[#copper-plate@normal]   > bucket
+out #copper-plate@uncommon = s[#copper-plate@uncommon] - bucket when s[#copper-plate@uncommon] > bucket
+out #copper-plate@rare     = s[#copper-plate@rare]     - bucket when s[#copper-plate@rare]     > bucket
+```
+
+With a function, the rule is written once:
+
+```ratio
+fn spare(stock, item, keep) = max(stock[item] - keep, 0)
+
+let s = logistics.contents
+let bucket = 500
+out #copper-plate@normal   = spare(s, #copper-plate@normal, bucket)
+out #copper-plate@uncommon = spare(s, #copper-plate@uncommon, bucket)
+out #copper-plate@rare     = spare(s, #copper-plate@rare, bucket)
+```
+
+Both send the same signals on every tick and cost the same. Each call is written out in place, so the program still names each item and still reads only those three from the network, as the first version did.
+
+**Thruster speed control.** The [thruster guide](scenarios/thruster-speed-control.md)'s controller reads optional settings from a wire, each with a default, and works out the distance to two points of the trip the same way:
+
+```ratio
+fn setting(given, fallback) = if given > 0 then given else fallback
+fn km_until(mark, done, speed, per_s) = if per_s > 0 then (mark - done) * speed / per_s else 1000000
+
+input cfg = green_in
+let cruise  = setting(cfg[#T], 75)
+let arrive  = setting(cfg[#A], 30)
+let down_km = setting(cfg[#D], 6000)
+
+let v = platform.speed in /s
+let p = platform.progress
+let p_rate = rate(p, 5s) in /s
+let left_km   = km_until(1, p, v, p_rate)
+let to_mid_km = km_until(0.5, p, v, p_rate)
+```
+
+Before, each of those five lines spelled out its own `if ... then ... else`. The parameters have new names (`given`, `done`, `speed`), because a function can't reuse a name the script already has, such as `v` or `p`.
+
+**When a function doesn't help.** A top-ten list that takes the largest, then the largest of the rest, needs each step's answer for the next one; that's a loop, and Ratio has none. And a function belongs to its script: the same rule in two scripts is still written in both.
+
 ---
 
 ## 15. Signals and quality

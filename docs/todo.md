@@ -6,7 +6,7 @@ Everything waiting to be done, in one place. Tick items off by deleting them onc
 
 Fixes already made in the code, waiting for the next release. When a release is prepared, add each to `changelog.txt`, check it in game, and clear this section. Small fixes are made right away and wait here, rather than getting a release of their own.
 
-- **"1 signal":** a Bundle on a `show` line read "1 signals" for one signal (since 1.0); now "1 signal" (`R.show` in runtime.lua). Found while testing the 1.5.0 zip.
+Nothing waiting.
 
 ## Features
 

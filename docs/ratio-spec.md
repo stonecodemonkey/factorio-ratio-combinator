@@ -2466,7 +2466,7 @@ Things the probe (`/ratio-probe daylight`, dev only) answers before the code:
 4. **`signal_of`.** Catalogue, the third place for quoted text, a cached lookup, tests (found, not found, negative and fractional n, kind prefixes), manual. (Built Dec 17, 2026. No shipped guide had a `places` table: it was in the dropped even-unloading work.)
 5. **Window statistics.** Catalogue, bucket state, tests (window edges, before a full window, inside `every`, the three types), manual.
 6. **`daylight`.** The probe, its answers recorded here, then the record, tests with a mock surface, manual, and a scenario guide if one earns it (solar day and night).
-7. **Release.** After the current queue (spoiling, belt balancing, the wagon reader) is released. Everything stays local until then.
+7. **Release.** Released as Ratio 1.6.0 on Dec 17, 2026, after 1.5.0 (spoiling, belt balancing, the wagon reader).
 
 ### 19.9 Decisions
 

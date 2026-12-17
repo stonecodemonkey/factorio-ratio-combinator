@@ -1,4 +1,18 @@
 ---------------------------------------------------------------------------------------------------
+Version: 1.6.0
+Date: 2026-12-17
+  Features:
+    - integral(x): a running total over time, such as the plates a belt carried or the error term of a PID controller; integral(x, lo, hi) keeps the total between two limits.
+    - signal_of("signal-", n): the signal for a number, so copies of one script can each send their own signal, for example signal_of("signal-", wagon.place).
+    - max_over, min_over and avg_over: the highest, lowest and average value over a window from 1 second to 1 hour, such as min_over(charge, 1h).
+    - daylight: day and night on the combinator's surface. Its darkness, whether it is night, what a solar panel gives now (as a share of a Nauvis panel at noon, so 4 on Vulcanus and 3 on a platform over Nauvis), the time until dusk and until dawn, and the length of a day.
+    - Your own functions: fn name(a, b) = formula, or a block of let lines ending in return. Write a rule once and call it like a built-in, instead of repeating it on several lines. A function works only with its arguments, so it gives the same answer wherever it is called. The Reference panel lists the script's functions under "This script".
+  Bugfixes:
+    - A Bundle with one signal on a show line now reads "1 signal" instead of "1 signals".
+    - An error at the end of a line, such as a line ending in +, is now reported on that line instead of the next.
+  Info:
+    - Scripts that already use the names integral, signal_of, max_over, min_over, avg_over or daylight keep working: their own name wins. Scripts that use fn or return as names also keep working.
+---------------------------------------------------------------------------------------------------
 Version: 1.5.0
 Date: 2026-12-17
   Features:
