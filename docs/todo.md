@@ -6,7 +6,7 @@ Everything waiting to be done, in one place. Tick items off by deleting them onc
 
 Fixes already made in the code, waiting for the next release. When a release is prepared, add each to `changelog.txt`, check it in game, and clear this section. Small fixes are made right away and wait here, rather than getting a release of their own.
 
-Nothing waiting.
+- **Wagon readers in blueprints:** a blueprint pasted with its track lost every wagon reader (the check found only rail ghosts under it and removed it), robots building a reader before its rail took it back, and a rotated blueprint dropped readers altogether (the not-rotatable flag). Readers now stay over rail ghosts, and the flag is gone (`wagon_reader.lua`, `data.lua`; needs a game restart). Checked with `/ratio-probe wagonbp` on Dec 17, 2026: all six cases keep the reader, registered and wired. Found by the open "wagon reader blueprint check".
 
 ## Features
 

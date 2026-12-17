@@ -19,18 +19,24 @@ local function box(p, half)
   return { { p.x - half, p.y - half }, { p.x + half, p.y + half } }
 end
 
--- True when the plate's centre lies on the centre line of a straight rail.
+-- True when the plate's centre lies on the centre line of a straight rail, or
+-- of a straight rail's ghost: a blueprint pasted with its track places the
+-- plate before the rails are built, and robots may build it first too.
 -- Orthogonal rails must line up exactly; diagonal ones only need to be there.
+local RAIL_FILTERS = { { type = "straight-rail" }, { ghost_type = "straight-rail" } }
 local function on_track(ent)
   local p = ent.position
-  for _, rail in ipairs(ent.surface.find_entities_filtered({ type = "straight-rail", area = box(p, 0.05) })) do
-    local d, rp = rail.direction, rail.position
-    if d == D.north or d == D.south then
-      if math.abs(p.x - rp.x) < 0.01 then return true end
-    elseif d == D.east or d == D.west then
-      if math.abs(p.y - rp.y) < 0.01 then return true end
-    else
-      return true
+  for _, f in ipairs(RAIL_FILTERS) do
+    f.area = box(p, 0.05)
+    for _, rail in ipairs(ent.surface.find_entities_filtered(f)) do
+      local d, rp = rail.direction, rail.position
+      if d == D.north or d == D.south then
+        if math.abs(p.x - rp.x) < 0.01 then return true end
+      elseif d == D.east or d == D.west then
+        if math.abs(p.y - rp.y) < 0.01 then return true end
+      else
+        return true
+      end
     end
   end
   return false

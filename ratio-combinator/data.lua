@@ -278,7 +278,9 @@ reader.name = "ratio-wagon-reader"
 reader.icon = WR .. "wagon-reader-icon.png"
 reader.icon_size = 64
 reader.icons = nil
-reader.flags = { "placeable-neutral", "player-creation", "not-rotatable" }
+-- Rotatable, though it looks the same every way: a rotated blueprint drops a
+-- not-rotatable entity that has a direction (/ratio-probe wagonbp, Dec 17, 2026).
+reader.flags = { "placeable-neutral", "player-creation" }
 reader.minable = { mining_time = 0.2, result = "ratio-wagon-reader" }
 reader.collision_box = { { -0.9, -0.9 }, { 0.9, 0.9 } }
 reader.selection_box = { { -0.45, -0.45 }, { 0.45, 0.45 } }
