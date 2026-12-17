@@ -152,6 +152,19 @@ function M.generate(ast, info)
       return PREFIX[d.k] .. d.name
     end
     if k == "call" then return gen_call(n) end
+    -- Spec 19.2.5: a function's body, with its bound arguments and lets computed
+    -- once each, in a small Lua function of its own.
+    if k == "local" then return "V" .. n.entry.id end
+    if k == "fncall" then
+      if #n.binds == 0 and #n.lets == 0 then return g(n.body) end
+      local names, vals, lets = {}, {}, {}
+      for i, e in ipairs(n.binds) do
+        names[i] = "V" .. e.id
+        vals[i] = g(e.val)
+      end
+      for _, e in ipairs(n.lets) do lets[#lets + 1] = fmt("local V%d = %s; ", e.id, g(e.val)) end
+      return fmt("(function(%s) %sreturn %s end)(%s)", table.concat(names, ", "), table.concat(lets), g(n.body), table.concat(vals, ", "))
+    end
     if k == "bundle" then
       local parts = {}
       for _, e in ipairs(n.entries) do

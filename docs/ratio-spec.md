@@ -2248,8 +2248,8 @@ fn full(chest, item) = 100 * chest[item] / (item.stack * 48)
 A block, like `every` and `when`: a colon, indented `let` lines, then `return` with the value as the last line:
 
 ```text
-fn owed(prev, inflow, outflow, share, slack):
-    let want = prev + inflow * share - outflow
+fn owed(before, inflow, outflow, share, slack):
+    let want = before + inflow * share - outflow
     return clamp(want, -slack, slack)
 ```
 
@@ -2360,8 +2360,8 @@ out #F = clamp(pid(e, integral(e, -500, 500), delta(e), 0.5, 0.01, 0.1), 0, 100)
 
 ```text
 -- The steered split's account (steered-belt-split.md), as a block.
-fn owed(prev, inflow, outflow, share, slack):
-    let want = prev + inflow * share - outflow
+fn owed(before, inflow, outflow, share, slack):
+    let want = before + inflow * share - outflow
     return clamp(want, -slack, slack)
 ```
 

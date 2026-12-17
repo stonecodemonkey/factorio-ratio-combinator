@@ -3,6 +3,7 @@
 -- { line, col, msg } tables; checking stops at the first one.
 local TICKS = require("ratio/lexer").TICKS
 local builtins = require("ratio/builtins")
+local functions = require("ratio/functions")
 
 local M = {}
 
@@ -441,6 +442,9 @@ M.MAX_SITES = 64
 -- the built-in is unavailable in that program.
 local SHADOWABLE = { trains = true, spoiling = true, wagon = true }
 
+-- Built-ins a function body may not call (spec 19.2.2): they read the game or the clock.
+local IMPURE = { random = true, made = true, used = true, spoiling = true }
+
 local function is_builtin_name(name)
   return B[name] or RAW[name] or T[name] or GLOBALS[name] or RECORDS[name]
     or builtins.by_kind.fn[name] or builtins.by_kind.global[name]
@@ -514,6 +518,9 @@ function M.check(ast, res, opts)
     end
     if n.k == "bin" then return is_constant(n.a) and is_constant(n.b) end
     if n.k == "un" or n.k == "conv" then return is_constant(n.a) end
+    -- Spec 19.2.4: a function's value is constant when its expansion is.
+    if n.k == "local" then return is_constant(n.entry.val) end
+    if n.k == "fncall" then return is_constant(n.body) end
     return false
   end
 
@@ -532,7 +539,8 @@ function M.check(ast, res, opts)
   end
 
   -- Node kinds that only name a value: no ops of their own.
-  local FREE = { num = true, bool = true, none = true, sig = true, qual = true, it = true, sigvar = true, port = true, name = true }
+  local FREE = { num = true, bool = true, none = true, sig = true, qual = true, it = true, sigvar = true, port = true, name = true,
+    ["local"] = true, fncall = true }
 
   local function decl_type(name, ref)
     local d = decls[name]
@@ -617,6 +625,25 @@ function M.check(ast, res, opts)
       if scope.const then fail(n, "a const or a mem's starting value cannot read the wires") end
       use_port(n.port, scope)
       return bundle(N)
+    end
+    if k == "local" then return n.entry.ty end
+    if k == "fncall" then
+      -- Spec 19.2.5-19.2.6: the arguments bound once are checked where the call is;
+      -- an error in the function's own text names both places.
+      for _, e in ipairs(n.binds) do e.ty = ex(e.val, scope) end
+      local ok, ty = pcall(function()
+        for _, e in ipairs(n.lets) do e.ty = ex(e.val, scope) end
+        return ex(n.body, scope)
+      end)
+      if not ok then
+        local d = n.def
+        if type(ty) == "table" and ty.msg and ty.line and ty.line >= d.line and ty.line <= d.last_line then
+          ty.msg = "line " .. ty.line .. " in " .. d.name .. ", called on line " .. n.line .. ": " .. ty.msg
+          ty.line, ty.col = n.line, n.col
+        end
+        error(ty, 0)
+      end
+      return ty
     end
     if k == "name" then
       local d = decls[n.name]
@@ -1096,6 +1123,18 @@ function M.check(ast, res, opts)
       end
     end
   end
+
+  -- Spec 19.2: replace every call to a fn by its body before anything is typed.
+  local fns, fn_warnings = functions.expand(ast, {
+    decls = decls, is_builtin = is_builtin_name, globals = GLOBALS, records = RECORDS, temporal = T, impure = IMPURE,
+  })
+  info.fns = {}
+  for i, f in ipairs(fns) do
+    local params = {}
+    for j, p in ipairs(f.params) do params[j] = p.name end
+    info.fns[i] = { name = f.name, params = params, line = f.line }
+  end
+  for _, w in ipairs(fn_warnings) do info.warnings[#info.warnings + 1] = w end
 
   local top = {}
   local mems = 0

@@ -277,9 +277,65 @@ function M.parse(tokens)
 
   local block
 
+  -- Spec 19.2: fn name(params) = expr, or a block of let lines ending in
+  -- return expr. fn and return are ordinary names everywhere else, so scripts
+  -- that already use them as names keep compiling (19.2.8).
+  local function last_line() return tokens[pos - 1].line end
+  local function fn_def(t)
+    pos = pos + 1
+    local name = expect("IDENT", nil, "the function's name")
+    expect("OP", "(")
+    if is("OP", ")") then
+      fail(name, "a function needs at least one parameter; a value without any is a const or a let")
+    end
+    local params = {}
+    repeat
+      local p = expect("IDENT", nil, "a parameter name")
+      params[#params + 1] = { name = p.v, line = p.line, col = p.col }
+    until not accept("OP", ",")
+    expect("OP", ")", "')' to close the parameter list")
+    local f = node("fn", t, { name = name.v, params = params, lets = {} })
+    if accept("OP", "=") then
+      f.body = expr()
+      f.last_line = last_line()
+      end_line()
+      return f
+    end
+    if not accept("OP", ":") then
+      fail(peek(), "expected '=' and the function's value, or ':' to start a block, but found " .. describe(peek()))
+    end
+    expect("NEWLINE", nil, "the end of the line after ':'")
+    expect("INDENT", nil, "the function's indented lines")
+    while true do
+      local l = peek()
+      if l.k == "IDENT" and l.v == "return" then
+        pos = pos + 1
+        f.body = expr()
+        f.last_line = last_line()
+        end_line()
+        if not accept("DEDENT") then fail(peek(), "return must be the last line of the function") end
+        return f
+      elseif l.k == "KW" and l.v == "let" then
+        pos = pos + 1
+        local ln = expect("IDENT", nil, "a name")
+        expect("OP", "=", "'='")
+        f.lets[#f.lets + 1] = node("let", l, { name = ln.v, expr = expr() })
+        end_line()
+      elseif l.k == "DEDENT" then
+        fail(l, "the function '" .. name.v .. "' must end with a return line: return followed by its value")
+      else
+        fail(l, "a function block holds only let lines and one return line at the end")
+      end
+    end
+  end
+
   -- where: "top", "when" or "every" (what kind of block the statement is in)
   local function statement(where)
     local t = peek()
+    if t.k == "IDENT" and t.v == "fn" and peek(1).k == "IDENT" and peek(2).k == "OP" and peek(2).v == "(" then
+      if where ~= "top" then fail(t, "functions are defined at the top level, not inside a when or every block") end
+      return fn_def(t)
+    end
     if t.k == "KW" then
       local v = t.v
       if v == "input" or v == "const" or v == "let" or v == "mem" then

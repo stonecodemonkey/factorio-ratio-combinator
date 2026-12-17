@@ -141,6 +141,8 @@ function M.compile(source, resolver, opts)
     warnings = warnings,
     -- The same warnings as { line, col, msg }, for editors that underline them.
     warning_list = result.info.warnings,
+    -- The program's own functions (spec 19.2): { name, params, line }, for the Reference panel.
+    fns = result.info.fns,
     code = result.code,
   }
 end

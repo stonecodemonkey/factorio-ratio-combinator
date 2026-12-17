@@ -2216,5 +2216,158 @@ test("a Bundle shows its signal count, singular for one", function()
   eq(runtime.show({ [I("iron-plate")] = 5, [I("coal")] = 2 }, "Bundle"), "2 signals")
 end)
 
+-- Spec 19.2: functions written in the script.
+local function run_once(src, red)
+  local run = runner(src)
+  return (run(red, {}, 0))
+end
+test("fn: one line, called twice with different arguments", function()
+  local run = runner('fn full(chest, item) = 100 * chest[item] / 50\nshow "Iron" full(red_in, #iron-plate)\nshow "Copper" full(red_in, #copper-plate)\nout #W = 1 when full(red_in, #iron-plate) > 40')
+  local r, _, ctx = run({ [I("iron-plate")] = 25, [I("copper-plate")] = 10 }, {}, 0)
+  eq(ctx.shows[1][2], "50")
+  eq(ctx.shows[2][2], "20")
+  eq(r, { [V("W")] = 1 })
+end)
+
+test("fn: a block with lets and return; two calls keep their lets apart", function()
+  local src = table.concat({
+    "fn owed(before, inflow, outflow, share, slack):",
+    "    let want = before + inflow * share - outflow",
+    "    let capped = clamp(want, -slack, slack)",
+    "    return capped",
+    "out #A = owed(red_in[#A], red_in[#B], red_in[#C], 2, 100)",
+    "out #B = owed(1, 1, 1, 1, 1) + owed(0, 10, 0, 1, 5)",
+  }, "\n")
+  local r = run_once(src, { [V("A")] = 5, [V("B")] = 10, [V("C")] = 3 })
+  eq(r, { [V("A")] = 22, [V("B")] = 6 })
+end)
+
+test("fn: generic over Number, Rate and Bundle", function()
+  local run = runner('fn twice(x) = x * 2\nshow "n" twice(4)\nshow "r" twice(3/s)\nout red twice(red_in)')
+  local r, _, ctx = run({ [I("coal")] = 7 }, {}, 0)
+  eq(ctx.shows[1][2], "8")
+  eq(ctx.shows[2][2], "6/s")
+  eq(r, { [I("coal")] = 14 })
+end)
+
+test("fn: an argument used twice is computed once", function()
+  -- delta is a temporal call: computed once, it has one history; twice would give a wrong answer.
+  local run = runner('fn sq(x) = x * x\nout #A = sq(delta(red_in[#A]))')
+  run({ [V("A")] = 1 }, {}, 0)
+  local r = run({ [V("A")] = 4 }, {}, 1)
+  eq(r, { [V("A")] = 9 })
+  eq(compile('fn sq(x) = x * x\nout #A = sq(delta(red_in[#A]))').sites, 1)
+end)
+
+test("fn: an argument holding `it` keeps the caller's entry inside the function's own where", function()
+  -- above(b, lim): the entries of b over lim. Called from each, lim is the caller's it.
+  local run = runner('fn above(b, lim) = b where it > lim\nout red red_in each count(above(red_in, it))')
+  local r = run({ [V("A")] = 1, [V("B")] = 2, [V("C")] = 3 }, {}, 0)
+  eq(r, { [V("A")] = 2, [V("B")] = 1 })
+end)
+
+test("fn: called inside where, each and by bodies", function()
+  local run = runner('fn big(v) = v > 10\nout red red_in where big(it)')
+  local r = run({ [V("A")] = 5, [V("B")] = 20 }, {}, 0)
+  eq(r, { [V("B")] = 20 })
+end)
+
+test("fn: a const and an every period may call a function", function()
+  local run = runner('fn twice(x) = x * 2\nconst k = twice(5)\nevery twice(30t):\n    out #K = k')
+  local r = run({}, {}, 0)
+  eq(r, { [V("K")] = 10 })
+end)
+
+test("fn: functions may call each other in any order, and use consts and game data", function()
+  local src = 'const per = 2\nfn outer(x) = inner(x) + per\nfn inner(y) = y * #iron-plate.stack\nout #A = outer(1)'
+  eq(run_once(src, {}), { [V("A")] = 102 })
+end)
+
+test("fn: rule-breaking bodies are refused at the definition", function()
+  local function err(src, want, line)
+    local e = compile_error(src)
+    has(e.msg, want)
+    if line then eq(e.line, line) end
+  end
+  err('fn f(x) = x + red_in[#A]\nout #A = f(1)', "can't read red_in: pass it in", 1)
+  err('let a = 1\nfn f(x) = x + a', "can't read the let 'a'")
+  err('mem m = 0\nfn f(x) = x + m', "can't read the mem 'm'")
+  err('fn f(x) = x + tick', "can't read tick")
+  err('fn f(x) = held(x, 1s)', "can't use held: compute it outside")
+  err('fn f(x) = x + random(5)', "can't use random")
+  err('fn f(x) = wagon.free + x', "can't read wagon")
+  err('fn f(x) = logistics.contents[x]', "can't read logistics")
+  err('fn f(x) = x + it', "can't read it: pass it in")
+  err('fn f(x) = x + spoiling(1min)[#coal]', "can't use spoiling")
+  -- it inside the function's own where is fine:
+  compile('fn pos(b) = b where it > 0\nout red pos(red_in)')
+end)
+
+test("fn: names must be new", function()
+  has(compile_error('fn max(a) = a').msg, "built-in name")
+  has(compile_error('fn f(a) = a\nfn f(b) = b').msg, "already defined on line 1")
+  has(compile_error('let f = 1\nfn f(a) = a').msg, "already declared on line 1")
+  has(compile_error('fn f(a, a) = a').msg, "already a parameter")
+  has(compile_error('let x = 1\nfn f(x) = x').msg, "already declared")
+  has(compile_error('fn f(sum) = 1').msg, "built-in name")
+  has(compile_error('fn f(a):\n    let a = 2\n    return a').msg, "already a parameter")
+  has(compile_error('fn g(a) = a\nfn f(g) = g').msg, "name of a function")
+end)
+
+test("fn: calls are counted, and functions can't call themselves", function()
+  has(compile_error('fn pid(a, b, c, d, e, f) = a\nout #A = pid(1, 2, 3, 4, 5)').msg, "pid takes 6 arguments, got 5")
+  has(compile_error('fn one(a) = a\nout #A = one(1, 2)').msg, "one takes 1 argument, got 2")
+  has(compile_error('fn one(a) = a\nout #A = one(x: 1)').msg, "takes no named arguments")
+  has(compile_error('fn f(a) = f(a)').msg, "fn f calls itself")
+  has(compile_error('fn a(x) = b(x)\nfn b(x) = c(x)\nfn c(x) = a(x)').msg, "calls itself through")
+  has(compile_error('fn f(a) = a\nout #A = f').msg, "is a function; call it")
+  has(compile_error('fn f() = 1').msg, "at least one parameter")
+end)
+
+test("fn: block rules", function()
+  has(compile_error('fn f(a):\n    let b = a\n    return b\n    let c = 1').msg, "return must be the last line")
+  has(compile_error('fn f(a):\n    let b = a').msg, "must end with a return line")
+  has(compile_error('fn f(a):\n    show "x" a\n    return a').msg, "only let lines and one return")
+  has(compile_error('when true:\n    fn f(a) = a').msg, "top level")
+end)
+
+test("fn: an error in the body names both places; an error in the argument doesn't", function()
+  local e = compile_error('fn full(chest, item) = chest[item]\n\nout #A = full(3, #coal)')
+  eq(e.line, 3)
+  has(e.msg, "line 1 in full, called on line 3:")
+  has(e.msg, "Bundle")
+  e = compile_error('fn twice(x) = x * 2\nout #A = twice(#coal + 1)')
+  eq(e.line, 2)
+  eq(e.msg:find("in twice", 1, true), nil)
+end)
+
+test("fn: a cap on how far calls inside calls expand", function()
+  local lines = { "fn f0(x) = x + x" }
+  for i = 1, 14 do lines[#lines + 1] = string.format("fn f%d(x) = f%d(x) + f%d(x + 1)", i, i - 1, i - 1) end
+  lines[#lines + 1] = "out #A = f14(1)"
+  has(compile_error(table.concat(lines, "\n")).msg, "functions expand to more than 5000 nodes")
+end)
+
+test("fn: unused functions are checked and warned about", function()
+  local prog = compile('fn f(a) = a * 2\nout #A = 1')
+  eq(#prog.warnings, 1)
+  has(prog.warnings[1], "fn f is never used")
+  eq(prog.fns[1].name, "f")
+  eq(prog.fns[1].params, { "a" })
+  has(compile_error('fn f(a) = a + red_in[#A]').msg, "can't read red_in")
+end)
+
+test("fn: old scripts that use fn and return as names keep compiling", function()
+  eq(run_once('let fn = 3\nlet return = 4\nout #A = fn + return', {}), { [V("A")] = 7 })
+  local run = runner('mem fn = 0\nfn += 1\nout #A = fn')
+  run({}, {}, 0)
+  local r = run({}, {}, 1)
+  eq(r, { [V("A")] = 1 })
+end)
+
+test("fn: a program of pure functions stays pure", function()
+  eq(compile('fn twice(x) = x * 2\nout red twice(red_in)').pure, true)
+end)
+
 print(string.format("%d passed, %d failed", passed, failed))
 return failed
