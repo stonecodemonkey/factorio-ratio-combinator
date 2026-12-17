@@ -40,6 +40,7 @@ Run `ratio-check --signal "<words>"` for every item, fluid or virtual signal you
 
 - Built-ins first: `latch`, `held`, `pulse`, `since`, `rate`, `smooth`, `rose` replace whole vanilla circuits.
 - One bundle expression instead of a line per signal: `target - chest where it > 0`, not one `out` per item.
+- A function (`fn`) only when the script writes the same rule two or more times, such as one formula on a line per quality or per item: it keeps the rule in one place, so a change is one edit and no copy keeps a typo. Never for a formula used once, and never to split a short script into parts.
 - Put the numbers to tune as `const`s at the top, with a comment.
 - Start with a header comment: what it does, what to wire to each input, what the output drives.
 - Add a `show` line or two so the player can see it working.
