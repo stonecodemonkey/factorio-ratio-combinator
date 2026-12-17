@@ -275,7 +275,11 @@ blockquote { margin: 1em 0; padding: .2em 1em; border-left: 4px solid var(--acce
   a { color: inherit; }
   pre code { white-space: pre-wrap; }
 }
-@page { margin: 18mm 16mm; }
+@page {
+  margin: 18mm 16mm;
+  @bottom-center { content: counter(page); font: 9pt "Segoe UI", Helvetica, Arial, sans-serif; color: #6a737d; }
+}
+@page :first { @bottom-center { content: none; } }
 """
 
 TEMPLATE = """<!DOCTYPE html>
