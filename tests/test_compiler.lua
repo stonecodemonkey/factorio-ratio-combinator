@@ -1034,7 +1034,16 @@ test("how logistics.contents is read: not at all, by named items, or in full", f
   -- any other use reads the whole network
   eq(reads("show \"c\" logistics.contents[#coal]\nshow \"n\" count(logistics.contents)"), "full")
   eq(reads("let s = #coal\nshow \"c\" logistics.contents[s]"), "full")
-  eq(reads("let c = logistics.contents\nshow \"c\" c[#coal]"), "full")
+  -- a let holding logistics.contents: its own uses decide (named while every use is c[#literal])
+  eq(reads("let c = logistics.contents\nshow \"c\" c[#coal]\nshow \"q\" c[#iron-plate@rare]"),
+    I("coal") .. "," .. I("iron-plate", "rare"))
+  eq(reads("let c = logistics.contents\nshow \"c\" c[#coal]\nshow \"n\" count(c)"), "full")
+  eq(reads("let c = logistics.contents\nlet d = c\nshow \"c\" d[#coal]"), "full")
+  eq(reads("let c = logistics.contents\nshow \"n\" logistics.robots"), "nil")
+  eq(reads("let c = logistics.contents\nevery 1s:\n    show \"c\" c[#coal]"), I("coal"))
+  eq(reads("every 1s:\n    let c = logistics.contents\nshow \"c\" c[#coal]"), I("coal"))
+  eq(reads("let c = logistics.contents\nshow \"c\" c[#coal]\nshow \"d\" logistics.contents[#stone]"),
+    I("coal") .. "," .. I("stone"))
   eq(reads("every 1s:\n    let c = logistics.contents[#coal]\nshow \"c\" c"), I("coal"))
 end)
 
@@ -1047,7 +1056,9 @@ test("logistics.contents: a named read gives the same values as a full one", fun
     return r
   end
   local named = value("out red #A = logistics.contents[#coal]\nout red #B = logistics.contents[#iron-plate@rare]")
-  local full = value("let c = logistics.contents\nout red #A = c[#coal]\nout red #B = c[#iron-plate@rare]")
+  local alias = value("let c = logistics.contents\nout red #A = c[#coal]\nout red #B = c[#iron-plate@rare]")
+  local full = value("let c = logistics.contents\nout red #A = c[#coal]\nout red #B = c[#iron-plate@rare]\nshow \"n\" count(c)")
+  eq(named, alias)
   eq(named, full)
   eq(named, { [V("A")] = 120, [V("B")] = 7 })
 end)

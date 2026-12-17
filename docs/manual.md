@@ -1006,6 +1006,8 @@ show "Plates in network" logistics.contents[#iron-plate]
 
 A roboport can put the same numbers on a wire, which costs less. `logistics` is for places where no roboport is nearby.
 
+**Keep big networks cheap.** A script that names its items, `logistics.contents[#iron-plate]`, asks the network for those items alone. So does `let c = logistics.contents` when every use of `c` is `c[#an-item]`. Anything else, such as `count(c)`, `argmax(c)` or `c where ...`, reads every item in the network, which can take hundreds of microseconds a tick in a large base. A board or alarm that doesn't need tick-by-tick numbers can also put its lines inside `every 1s:`, and then reads the network once a second.
+
 ### Trains
 
 `trains` counts the trains on the combinator's surface, by what they are doing, and tells you how long the worst one has been stuck. A train is **stuck** while it waits at a signal or has no path. A train waiting for a full station is counted under `.full`, not as stuck, because that's normal at stations with train limits.

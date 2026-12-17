@@ -6,6 +6,8 @@ Everything waiting to be done, in one place. Tick items off by deleting them onc
 
 Fixes already made in the code, waiting for the next release. When a release is prepared, add each to `changelog.txt`, check it in game, and clear this section. Small fixes are made right away and wait here, rather than getting a release of their own.
 
+- **Faster logistics reads through a let:** `let c = logistics.contents` used only as `c[#item]` now reads those items by name instead of the whole network (spec 2.7 list; manual Logistics). Check in game with `/ratio-probe cost` on a board written that way.
+
 ## Features
 
 - **Queued for the next release (not pushed; releases are batched, the user's decision Dec 16, 2026):** the `spoiling(d)` built-in (spec 17) and the Egg burner guide, `/ratio-scene eggs`; the steered belt split and merge guides; the **wagon reader** building and the `wagon` built-in (spec 18), with the Two-way cargo guide (`/ratio-scene cargo`), the Biter farm guide's wagon reader section, the manual's Wagons section and its wrong-item alarm. Changelog entry to write at release.

@@ -487,6 +487,9 @@ function M.check(ast, res, opts)
   local env = { info = info, res = res }
   -- Set while checking the Bundle of an index `x[#literal]`: the literal's key.
   local index_key
+  -- Set while checking `let c = logistics.contents`: the let's own uses decide how the
+  -- network is read, so c[#literal] alone still reads only the named items.
+  local alias_def = false
   local function use_port(port, scope)
     info.ports[port] = true
     if index_key then
@@ -541,7 +544,11 @@ function M.check(ast, res, opts)
     busy[name] = true
     local saved, saved_est = mult, info.est
     mult = 1
-    local ty = ex(d.expr, { const = d.k ~= "let", what = d.k, every = d.every })
+    local saved_alias = alias_def
+    alias_def = d.logistics_alias or false
+    local ok_ty, ty = pcall(ex, d.expr, { const = d.k ~= "let", what = d.k, every = d.every })
+    alias_def = saved_alias
+    if not ok_ty then error(ty, 0) end
     mult = saved
     -- A const or a mem's starting value is computed once, not every tick.
     if d.k ~= "let" then info.est = saved_est end
@@ -638,6 +645,9 @@ function M.check(ast, res, opts)
         fail(n, "a const or a mem's starting value can only use literals and other consts, not the " .. d.k .. " '" .. n.name .. "'")
       end
       if d.k == "input" then use_port(d.port, scope) end
+      if d.logistics_alias then
+        if index_key then info.logistics_keys[index_key] = true else info.logistics_full = true end
+      end
       n.decl = d
       return decl_type(n.name, n)
     end
@@ -816,7 +826,8 @@ function M.check(ast, res, opts)
     if k == "index" then
       local ti = ex(n.i, scope)
       local a = n.a
-      local direct = n.i.k == "sig" and (a.k == "port" or (a.k == "name" and decls[a.name] and decls[a.name].k == "input")
+      local direct = n.i.k == "sig" and (a.k == "port" or (a.k == "name" and decls[a.name]
+          and (decls[a.name].k == "input" or decls[a.name].logistics_alias))
         or (a.k == "prop" and a.name == "contents" and a.a.k == "name" and a.a.name == "logistics" and not decls.logistics))
       if direct then index_key = n.i.key end
       local ok, ta = pcall(ex, a, scope)
@@ -852,7 +863,9 @@ function M.check(ast, res, opts)
         info.uses_silo = info.uses_silo or n.record == "silo"
         info.uses_logistics = info.uses_logistics or n.record == "logistics"
         if n.record == "logistics" and n.name == "contents" then
-          if index_key then info.logistics_keys[index_key] = true else info.logistics_full = true end
+          if alias_def then
+            -- let c = logistics.contents: counted at c's uses instead.
+          elseif index_key then info.logistics_keys[index_key] = true else info.logistics_full = true end
         end
         info.uses_space = info.uses_space or n.record == "platform"
         info.uses_trains = info.uses_trains or n.record == "trains"
@@ -1074,6 +1087,15 @@ function M.check(ast, res, opts)
     end
   end
   if ndecls > 120 then fail(ast.stmts[1], "a program can declare at most 120 names") end
+  -- `let c = logistics.contents` (the record, not a name the program declared itself).
+  if not decls.logistics then
+    for _, d in pairs(decls) do
+      local e = d.k == "let" and d.expr
+      if e and e.k == "prop" and e.name == "contents" and e.a.k == "name" and e.a.name == "logistics" then
+        d.logistics_alias = true
+      end
+    end
+  end
 
   local top = {}
   local mems = 0
