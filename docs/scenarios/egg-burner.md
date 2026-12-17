@@ -48,10 +48,45 @@ show "Burning" soon > 0
 
 ## Changing it
 
-- **A wider margin:** raise `margin` if the inserter can't keep up, such as a full chest of stacks that all come due together. A fast inserter moves about 150 eggs a minute.
+- **A wider margin:** raise `margin` if the inserter can't keep up, such as a full chest of stacks that all come due together. The heating tower burns each egg as it arrives, so the inserter's speed is the only limit: a fast inserter moves about 150 eggs a minute one at a time, and a bulk inserter swings just as fast. In practice the 2-minute margin is plenty: a bulk inserter set to a stack size of 1 kept a buffer chest of 800 eggs from hatching, with no misses.
 - **Other items:** any item that spoils works, such as `#bioflux` or `#yumako`, but most items only turn into spoilage, which is harmless. Eggs are the ones worth burning.
 - **Use them instead:** point the inserter at a biochamber or a chest that feeds one, instead of a heating tower, and the eggs that are about to hatch are used first.
 - **Several chests:** wire each egg chest to the combinator's input. `spoiling` adds them all up. Give each chest its own inserter and tower, or one combinator per chest.
+
+## A complete egg cell
+
+The build above protects a chest of eggs. The egg cell below is a whole egg farm in one blueprint: one biochamber making eggs, its burner, its nutrients and its spoilage, with nothing to wire between cells. Stamp out as many as you need. Each one makes **36 eggs a minute** with 4 speed module 3s; 17 of them make a flat 612 a minute, with no hatches.
+
+![The egg cell, top to bottom: the heating tower; the burner inserter and the Ratio combinator, showing "Eggs: 95", "Hatching soon: 0" and "Burning: no"; the egg chest, the seed chest and the inserter between them; the biochamber with 4 speed modules, fed water from the pipe on the left; and the spoilage chest, the lamp and the nutrients requester along the bottom](images/egg-cell.png)
+
+```text
+0eNrNWNtu4zYQ/RWC+9CkkILIsnMxugFaIGjft0AfkkCg7LFERCK1JOXUDfzvOxzJVuzQ7ibdbRsEsUQOD8+cGQ7HeeZ51UJjpHJ8+szlTCvLp3fP3MpCicqPKVEDn/IShJOqiJ1+AsPXEZdqDn/yabKOAta51LNS1PmO6Wj9EHFQTjoJ3S70sspUS5bTJNqsb2QDPOKNtmislUf2eyXnZ5OIr/BpPDqbrP3WexCjN0CkYYj0DRDjMMR4BwI1iwujWzU/DjYJg022YHlbPcZSWTAOJwJYyQYrvUasiM+lgVlncRVxDK4zuspyKMVSauOXzaSZtdJloERewZxPnWkh2g7jkvl2i4U01mVDrN2q8ayW0rgWR7Y0O4v41ofeJ5QTPrvO/UvdCCOc35rfcHSW6yUYI+eQodXsEcH/AsoD22hZZZiY2qAWHtQPwDwmEjwg08WgubBWLiFujF4itIlnJeCaY3qNz0mvYwptpXiXVhtqSFo0eh5DUezKk4T0Cbh5+Y5sGCfkXS2N8dAd7YWscF13DjdnOQryjPhnjG8XBqVNTbHe4fqR+6PdWsi2qH6TAP2r99CfEP2jhCk9RAHflOz1Fl7gKXpjRl2ET7OPc7CkBsBG2+N8eQAs+Xo5R3u5/qI2jP+D3Dh09ENeDkX9xb1y1MV030WPETrdBsTcn1yHe24TAUdnsgn42o1nAZelg7rXa/7ivNsGsGbVet5WEKd0F3aGXtdMqiXia7Pqhd6+YUBIFKyaXo/gTHJwZnRwJl0/rPE3IPFw6Vl0qIorUTfHJZ78bcX8LnXy/HV6YVyK/OvvJYOUCLLSJsPQACnWvVNKULIXtFVOf4VXO6Ta+D3H7yJw/P792pYMbQUuljpGnFwqwgnQTw/1FYcOlsB7u6zBydkQcMp7C/4924moboBIIB7/kfoCJwqypuHM6tbMPNU4ZrdFwfLWKDBT+rRskywMk8WyHBbaAHMlrFgp3Kw8Yz8rtgkNs+CY08yJR7hXCId2rNbWsb7B6EAoLXF8CdZb1LgeFwnWl2xGJTvC/R3TqlqxpxLXEp7VNTA6briG0Omu6Kgg2hPK0k/UwhRSRbiELQzYstsa167OCOrXFqvj9IXDNExTf0hs2YspPTOy6HaJbximN26CCuAzbmXZENgfLHJqkPOJdUbIoiQppIuY0vhYYo9alOhloys4PevBf3+FoVvnQV7tBYPKJx0dRN9R7HTDmLFPXm62afDYPf/U60/S3/OI3VL5YHLBbtkNO0c+94qypheOfWSjGj8CP7iHV6wT1KH0nfyD+NJ6tApzwWrtkSj6yPOkwz69+/CyBD14a3SbHP5wi/YJhhxUtxrJ+Xlb6if0A4Nh77m3xPr+CqY3+s3T8bJ4ALSmj83kL0gd5/rhDp4H68/Q81oHUB1uS9Kdyz8E9Ya+Mt3rK3e/Zfwfuszk6j3eTALeHOWvWmckNQ7/oA16+zedZOhLDXxuMeTHOtJ07+L57t9xBlX2vuDsX90/UaXvXRhkoSuivy52VP+GsfADrWc18axk3WiDDIyucbaoIBcYLR+vLTmcyvJ2sRiyzk/72uf53E2iJMIbNX2I7i66xwQf8W7E5xSfH7rGz+fj9v8tEccG2JKWk4vR9WQ8QjKjy/Pkar3+AmQQ6IM=
+```
+
+To use it, copy the string, click **Import string** in the game's blueprint library, and paste it. The Ratio combinator comes with the egg burner script already in it.
+
+**What's in it, top to bottom:**
+
+- **Heating tower and burner inserter.** The bulk inserter takes from the egg chest into the tower, with spoil priority **Spoiled first**, **Enable/disable** on **E > 0**, and a stack size of 1, so it takes eggs one at a time and stops as soon as `E` goes off.
+- **The Ratio combinator** runs the script above. A red wire goes from the egg chest to its input, and a red wire from its output to the burner inserter.
+- **The egg chest** is a passive provider. The biochamber's output inserter, filtered to eggs, fills it, and your robots take the eggs from it for the rest of the base.
+- **The seed chest** is a steel chest beside it. An inserter with a stack size of 1 moves eggs into it from the egg chest, and another feeds the biochamber from it. The egg recipe uses an egg to make eggs, so the cell feeds itself.
+- **The biochamber** runs the pentapod egg recipe with 4 speed module 3s.
+- **Nutrients** come from a requester chest asking for 500, through an inserter set to **Spoiled first**, so the oldest nutrients are used first.
+- **Spoilage** goes out to an active provider: one inserter takes it from the biochamber, another from the requester, both filtered to spoilage.
+- **The lamp** is wired to the biochamber (it reads its contents) and lights red when the biochamber holds no eggs, which means the cell has stopped.
+
+**How many eggs.** A biochamber with 4 speed module 3s crafts 24 times a minute. Each craft turns 1 egg into 2, plus half an egg from the biochamber's built-in 50% productivity, so 60 eggs come out a minute. 24 of them go back in through the seed chest, which leaves 36 for you. The game's production graph shows the 36; a machine's own figures, such as Factory Stats', show the 60.
+
+**An alert instead of the lamp.** The lamp shows a stopped cell only to someone standing next to it. To hear about it wherever you are, run a green wire from the biochamber to the combinator's input, add this line to the script, and tick **Game alerts** in the editor:
+
+```ratio
+alert "[item=pentapod-egg] Egg cell stopped: no egg in the biochamber" when held(green_in[#pentapod-egg] == 0, 30s)
+```
+
+`held(..., 30s)` waits out the short moments between crafts when the egg slot is empty. Use green for the biochamber: the red input must carry only the egg chest, which `spoiling` reads.
+
+**Watch the wire colours.** The burner inserter listens for `E` on the red wire. If the wire from the combinator's output to the inserter is green, the inserter never burns, the eggs hatch, and the wrigglers start on the cell.
 
 ## Things to know
 
