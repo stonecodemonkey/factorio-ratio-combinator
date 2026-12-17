@@ -19,7 +19,7 @@ Every example here compiles. You can paste any of them into a Ratio combinator's
 11. [State](#11-state)
 12. [Time](#12-time)
 13. [Sampled blocks: every](#13-sampled-blocks-every)
-14. [Maths functions](#14-maths-functions)
+14. [Functions](#14-functions)
 15. [Signals and quality](#15-signals-and-quality)
 16. [Game data](#16-game-data)
 17. [Space Age](#17-space-age)
@@ -804,7 +804,9 @@ out #W = chest[worst]                      -- worst can be read outside the bloc
 
 ---
 
-## 14. Maths functions
+## 14. Functions
+
+### Maths
 
 | Function | Gives | Example |
 | --- | --- | --- |
@@ -841,6 +843,52 @@ out green min(c, 100)      -- every value capped at 100
 ```
 
 With a single bundle, `min(b)` and `max(b)` give its smallest and largest values ([section 7](#7-bundles)).
+
+### Your own functions: fn
+
+When a script writes the same formula several times, write it once with `fn` and call it like a built-in:
+
+```ratio
+fn full(chest, item) = 100 * chest[item] / (item.stack * 48)
+
+show "Iron %"   full(red_in, #iron-plate)
+show "Copper %" full(red_in, #copper-plate)
+warn "Iron nearly full" when full(red_in, #iron-plate) > 90
+```
+
+A longer function is a block: indented `let` lines, then `return` and the value on the last line:
+
+```ratio
+fn owed(before, inflow, outflow, share, slack):
+    let want = before + inflow * share - outflow
+    return clamp(want, -slack, slack)
+
+mem left = 0
+left := owed(left, red_in[#A], red_in[#B], 0.5, 100)
+out #L = left
+```
+
+**A function is a formula.** It works only with what you give it: its parameters, its own `let` lines, `const`s, other functions, and game data such as `item.stack` or `recipe(...)`. It can't read the wires, the program's own `let` and `mem` names, `tick` or `now`, records such as `logistics` or `wagon`, or the `it` and `sig` of a `where` around the call. Pass those in as arguments. That's what makes a function give the same answer for the same arguments, wherever it's called.
+
+**Time functions stay outside.** `held`, `delta`, `rate` and the other time functions keep a history for the place they're written, so they can't go inside a function. Work them out where you call it and pass the result in:
+
+```ratio
+fn steer(err, change, kp, kd) = kp * err + kd * change
+
+let e = 80 - red_in[#T]
+out #F = clamp(steer(e, delta(e), 0.5, 0.1), 0, 100)
+```
+
+- **Arguments by position.** A call passes exactly as many arguments as the function has parameters, in the same order. There are no default values.
+- **Names are new.** A function, its parameters and its `let` lines can't reuse a built-in name or one of the program's names, so `fn max(...)` or a parameter called `prev` is refused. Two functions may use the same parameter names.
+- **Any order.** A function may call one defined further down, but never itself, directly or through others.
+- **Anywhere a value goes:** `let`, `out`, `show`, `when`, `if`, inside `where`, `each` and `by`, a `const`, and an `every` period.
+- **Any type that fits.** `fn twice(x) = x * 2` doubles a Number, a Rate or a whole Bundle.
+- **No cost of its own.** When you press Apply, each call is replaced by the function's formula, so a call costs exactly what its formula costs, and four calls cost four times as much. Each argument is worked out once per call.
+- **Errors name both places**, as in "line 1 in full, called on line 9: ...". A function nothing calls gets a warning.
+- **Old scripts keep working.** `fn` and `return` mean something only at the start of those lines; a script that already uses them as names is unchanged.
+
+Billboards take functions too. The editor's **Reference** panel lists the script's own functions at the top, under **This script**.
 
 ---
 
@@ -1229,10 +1277,11 @@ Common causes:
 | `every` period | 2t to 1h |
 | Inputs | red and green, one connector |
 | Output signals | no fixed limit |
+| Functions | at most 5,000 syntax nodes once every call is written out |
 
 ### Not in the language, on purpose
 
-There are no loops, user functions, text values, or reads of entities other than through wires. Every program therefore finishes within its tick, uses a fixed amount of memory, and gives the same result on every computer in multiplayer. Bundles replace loops over signals, and `mem` with `every` replaces loops over time.
+There are no loops, functions that call themselves, text values, or reads of entities other than through wires. Every program therefore finishes within its tick, uses a fixed amount of memory, and gives the same result on every computer in multiplayer. Bundles replace loops over signals, and `mem` with `every` replaces loops over time.
 
 ---
 
@@ -1244,6 +1293,10 @@ input  name = red_in | green_in | both_in
 const  name = expression          -- fixed, worked out on Apply
 let    name = expression          -- recomputed every tick
 mem    name = starting value      -- saved between ticks
+fn     name(a, b) = expression    -- your own function
+fn     name(a, b):                -- or a block:
+    let x = expression
+    return expression
 
 -- Actions (each can end with: when condition)
 name := expression                -- one per mem cell

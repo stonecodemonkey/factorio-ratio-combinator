@@ -138,8 +138,12 @@ local function toolbar(parent, rec)
     caption = { "ratio-gui.game-alerts" }, tooltip = { "ratio-gui.game-alerts-tooltip" } })
 end
 
--- The reference panel (spec 5.5), drawn from the built-in catalogue.
+-- The reference panel (spec 5.5), drawn from the built-in catalogue. Returns the
+-- flow at its top that lists the program's own functions (spec 19.2.7).
 local function build_reference(pane)
+  local mine = pane.add({ type = "flow", direction = "vertical" })
+  mine.style.vertical_spacing = 2
+  mine.visible = false
   local list = pane.add({ type = "flow", direction = "vertical" })
   list.style.vertical_spacing = 2
   for _, group in ipairs(builtins.GROUPS) do
@@ -163,6 +167,31 @@ local function build_reference(pane)
         if later then desc.style.font_color = GREY end
       end
     end
+  end
+  return mine
+end
+
+-- Spec 19.2.7: the "This script" group, rebuilt when the program's functions change.
+local function refresh_script_ref(ed, prog)
+  local flow = ed.script_ref
+  if not (flow and flow.valid) then return end
+  local fns = prog and prog.fns or {}
+  local parts = {}
+  for i, f in ipairs(fns) do parts[i] = f.name .. "(" .. table.concat(f.params, ", ") .. ")@" .. f.line end
+  local key = table.concat(parts, ";")
+  if key == ed.script_ref_key then return end
+  ed.script_ref_key = key
+  flow.clear()
+  flow.visible = #fns > 0
+  if #fns == 0 then return end
+  local h = flow.add({ type = "label", style = "caption_label", caption = { "ratio-gui.ref-this-script" } })
+  h.style.top_margin = 8
+  for _, f in ipairs(fns) do
+    local sig = flow.add({ type = "label", caption = "fn " .. f.name .. "(" .. table.concat(f.params, ", ") .. ")" })
+    sig.style.font = "default-semibold"
+    local where = flow.add({ type = "label", caption = { "ratio-gui.ref-fn-line", f.line } })
+    where.style.left_padding = 8
+    where.style.bottom_margin = 4
   end
 end
 
@@ -227,14 +256,14 @@ function M.open(player, rec)
   ref.style.width = SIDE
   ref.style.height = HEIGHT + 36
   ref.visible = show_ref
-  build_reference(ref)
+  local script_ref = build_reference(ref)
 
   local footer = frame.add({ type = "label" })
   footer.style.top_margin = 6
 
   storage.editors[player.index] = {
     unit = unit, frame = frame, source = box, error = err, values = values, footer = footer, stuck = stuck,
-    side_title = side_title, values_pane = pane, ref_pane = ref, alerts_box = alerts_box,
+    side_title = side_title, values_pane = pane, ref_pane = ref, alerts_box = alerts_box, script_ref = script_ref,
     note = draft and { "ratio-gui.draft-note" } or (rec.ghost and { "ratio-gui.ghost-note" }) or nil,
   }
   recount()
@@ -434,6 +463,7 @@ function M.refresh(player_index)
   if ed.alerts_box and ed.alerts_box.valid then ed.alerts_box.state = rec.game_alerts == true end
   local prog = not rec.ghost and program.program(ed.unit) or nil
   local r = rows(ed, rec, prog)
+  refresh_script_ref(ed, prog)
   if prog then
     -- Live values belong to the source they were made for: a paste, undo or
     -- re-register changes the source without clearing them, and an old Boolean
