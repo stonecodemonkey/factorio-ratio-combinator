@@ -49,7 +49,7 @@ show "Burning" soon > 0
 ## Changing it
 
 - **A wider margin:** raise `margin` if the inserter can't keep up, such as a full chest of stacks that all come due together. The heating tower burns each egg as it arrives, so the inserter's speed is the only limit: a fast inserter moves about 150 eggs a minute one at a time, and a bulk inserter swings just as fast. In practice the 2-minute margin is plenty: a bulk inserter set to a stack size of 1 kept a buffer chest of 800 eggs from hatching, with no misses.
-- **Other items:** any item that spoils works, such as `#bioflux` or `#yumako`, but most items only turn into spoilage, which is harmless. Eggs are the ones worth burning.
+- **Other items:** any item that spoils works, such as `#bioflux` or `#yumako`, but most items only turn into spoilage, which is harmless. Eggs are the ones worth burning: pentapod eggs on Gleba, and biter eggs (`#biter-egg`), which last 30 minutes and hatch big biters.
 - **Use them instead:** point the inserter at a biochamber or a chest that feeds one, instead of a heating tower, and the eggs that are about to hatch are used first.
 - **Several chests:** wire each egg chest to the combinator's input. `spoiling` adds them all up. Give each chest its own inserter and tower, or one combinator per chest.
 
@@ -91,6 +91,7 @@ alert "[item=pentapod-egg] Egg cell stopped: no egg in the biochamber" when held
 ## Things to know
 
 - **Wired straight to the combinator.** `spoiling` reads the chests whose red or green wire runs directly to the combinator's input: the wooden, iron and steel chests and the logistic chests. A chest reached through a pole or another building on the way isn't found. A chest that isn't there just reads 0.
+- **Quality eggs need `by sig.base`.** `#pentapod-egg` is the normal-quality egg only; rare or legendary eggs are signals of their own, and the script reads 0 for them. To burn eggs of every quality, add the qualities together: `let soon = (spoiling(margin) by sig.base)[#pentapod-egg]`.
 - **Read once a second.** The chest is looked at, at most, once a second, so the count can trail by up to a second. Near the end, the inserter can take an egg or two more after the near-hatching stack is gone. With Spoiled first, those come from the next stalest stack.
 - **Don't top up stacks.** When fresh eggs land on a stack, the game averages the stack's freshness by count: 10 eggs due in 10 seconds plus 10 fresh eggs make 20 eggs due in about 7.5 minutes. Nothing is lost, but the stack you see as "fresh" holds eggs that were close to hatching. Where you can, let each batch start its own stack, so it keeps its own timer.
 - **Eggs spoil in 15 minutes.** A fresh egg lasts 15 minutes on Gleba; the 2-minute margin leaves 13 minutes for them to be used first.

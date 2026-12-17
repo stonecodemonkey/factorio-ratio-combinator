@@ -1165,6 +1165,8 @@ let soon = spoiling(2min)[#pentapod-egg]
 out red #E = 1 when soon > 0          -- enables an inserter set to Spoiled first
 ```
 
+`#pentapod-egg` is the normal-quality egg only. For eggs of every quality, add the qualities together: `(spoiling(2min) by sig.base)[#pentapod-egg]`.
+
 ---
 
 ## 18. Cost, errors and limits
