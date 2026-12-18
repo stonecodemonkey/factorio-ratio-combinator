@@ -101,33 +101,42 @@ show "Last trip from Nauvis, min" trip in min
 
 ### Nauvis
 
-This is the [Egg burner](egg-burner.md) with a longer margin and one more line, `out red #N = fresh when soon == 0`, which tells Gleba how many eggs are fresh enough to send, but only once the burner has nothing left to burn. The burner's `E` moves to the green wire, so it stays off the channel.
+This is the [Egg burner](egg-burner.md) with a longer margin and one more line, `out red #N = fresh when soon == 0`, which tells Gleba how many eggs are fresh enough to send, but only once the burner has nothing left to burn. It burns the spawners' spoilage too, as the Egg burner guide's [Spoilage too](egg-burner.md#spoilage-too) explains: the script sets the burner inserter's filter and hand size. The burner's signals go on the green wire, so they stay off the channel.
 
 ```ratio
 -- Overgrowth soil, Nauvis side: the egg burner with a margin long enough for
--- the trip and the crafting, plus the count of fresh eggs for Gleba.
+-- the trip and the crafting, plus the count of fresh eggs for Gleba. It also
+-- burns the spoilage the spawners put out with their eggs, as soon as it comes.
 -- Wiring:
 --   Egg chest (a logistic chest the rocket silo takes from) -> red wire ->
 --     this combinator's input (straight to it, not through a pole).
 --   This combinator's output -> green wire -> the inserter (chest to heating tower):
---     Spoil priority "Spoiled first", Enable if E > 0.
+--     Spoil priority "Spoiled first", Set filters on (whitelist),
+--     Set stack size on (signal S), Enable if E > 0.
 --   This combinator's output -> red wire -> a radar in universe mode, on
---     Gleba's channel. Red, like the rest of the channel; the burner's E stays
---     off it, because on the channel E is the shuttle's eggs on board.
+--     Gleba's channel. Red, like the rest of the channel; the burner's signals
+--     stay off it, because on the channel E is the shuttle's eggs on board.
 
 -- At least the trip from Nauvis to Gleba (the platform combinator shows the
 -- last one), plus the time Gleba needs to craft a batch, plus some spare.
 const margin = 20min                   -- burn eggs that won't last the trip and the crafting
 
-let soon  = (spoiling(margin) by sig.base)[#biter-egg]       -- every quality, for the burner
+let due   = spoiling(margin) where sig.base == #biter-egg   -- every quality, for the burner
+let soon  = sum(due)
+let spoil = red_in where sig.base == #spoilage               -- from the spawners' bioflux
 let fresh = red_in[#biter-egg] - spoiling(margin)[#biter-egg]  -- normal quality: what Gleba orders
 
-out green #E = 1 when soon > 0         -- the burner inserter
+-- The burner inserter's filter and hand, one kind at a time: due eggs first,
+-- then spoilage. Every egg in a due stack is due, so a hand of soon takes no fresh egg.
+out green due each 1 when soon > 0
+out green spoil each 1 when soon == 0
+out green #S = if soon > 0 then soon else sum(spoil)
+out green #E = 1 when soon > 0 or sum(spoil) > 0
 out red #N = fresh when soon == 0      -- to Gleba, once nothing old is left to burn
 
 show "Eggs" red_in[#biter-egg]
 show "Hatching soon" soon
-show "Burning" soon > 0
+show "Spoilage" sum(spoil)
 show "Fresh for Gleba" fresh
 ```
 
@@ -179,8 +188,8 @@ Choose a channel first: any signal will do, as long as the three radars use the 
 ### Nauvis
 
 1. **Collect the spawners' eggs in a logistic chest** your rocket silo takes from, and set the silo to launch for orbital requests as you would for any other item.
-2. **Build the egg burner on that chest:** an inserter set to **Spoiled first**, stack size **1** and **Enable/disable** on **E > 0** into a heating tower, and a Ratio combinator running the *Nauvis* script. Red wire from the chest to its input, and a **green** wire from its output to the inserter.
-3. **Place a radar** in universe mode on the same channel, and run a **red wire from the combinator's output to the radar**. Only `N` goes on the channel: the burner's `E` stays on the green wire, because on the channel `E` means the shuttle's eggs on board.
+2. **Build the egg burner on that chest:** an inserter set to **Spoiled first**, with **Set filters** (whitelist), **Set stack size** (signal S) and **Enable/disable** on **E > 0** in its circuit settings, into a heating tower, and a Ratio combinator running the *Nauvis* script. Red wire from the chest to its input, and a **green** wire from its output to the inserter.
+3. **Place a radar** in universe mode on the same channel, and run a **red wire from the combinator's output to the radar**. Only `N` goes on the channel: the burner's signals stay on the green wire, because on the channel `E` means the shuttle's eggs on board.
 4. **Set `margin`** to cover the flight, as below.
 
 ### Settings at a glance
@@ -214,7 +223,7 @@ Every entity, its settings and its wires. Radars use 300 kW, so each needs power
 | Entity | Settings | Wires |
 | --- | --- | --- |
 | Egg chest | A logistic chest, such as a passive provider, in the silo's network. The spawners' eggs go into it | Red to the Nauvis combinator's input |
-| Burner inserter (egg chest to heating tower) | Spoil priority **Spoiled first**; stack size **1**; **Enable/disable** on **E > 0** | Green from the Nauvis combinator's output |
+| Burner inserter (egg chest to heating tower) | Spoil priority **Spoiled first**; circuit: **Set filters** (whitelist), **Set stack size** (signal S), **Enable/disable** on **E > 0** | Green from the Nauvis combinator's output |
 | Heating tower | Nothing to set | None |
 | Nauvis combinator | The *Nauvis* script, with `margin` set for your flight | Red in from the egg chest; green out to the burner inserter; red out to the radar |
 | Radar | Mode **Universe**, the same channel | Red from the Nauvis combinator's output |

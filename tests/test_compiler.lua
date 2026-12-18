@@ -2261,12 +2261,16 @@ test("overgrowth Nauvis: burn eggs that won't last 20 min, report the fresh norm
   -- Spoil ticks from tick 0: 5 min, 15 min and 28 min left; a legendary stack at 10 min.
   env.spoiling = { { egg, 5 * 3600, 100 }, { egg, 15 * 3600, 100 }, { egg, 28 * 3600, 30 }, { legendary, 10 * 3600, 20 } }
   local r, g = run({ [egg] = 230, [legendary] = 20 }, {}, 0)
-  eq(g, { [V("E")] = 1 }, "old eggs: burn")
+  eq(g, { [egg] = 1, [legendary] = 1, [V("S")] = 220, [V("E")] = 1 }, "old eggs of each quality: filter them, take all 220 due")
   eq(r, {}, "still burning: no fresh count for Gleba yet, the silo could take an old egg")
   env.spoiling = { { egg, 28 * 3600, 30 } }
   r, g = run({ [egg] = 30 }, {})
   eq(g, {}, "only fresh eggs left: stop burning")
   eq(r, { [V("N")] = 30 })
+  local spoilage = I("spoilage")
+  r, g = run({ [egg] = 30, [spoilage] = 7 }, {})
+  eq(g, { [spoilage] = 1, [V("S")] = 7, [V("E")] = 1 }, "spoilage goes at once, with no egg due")
+  eq(r, { [V("N")] = 30 }, "spoilage doesn't hold back the fresh count")
 end)
 
 test("overgrowth platform: request what Gleba asks for, answer with what is on board, time the trip", function()

@@ -671,29 +671,38 @@ show "Last trip from Nauvis, min" trip in min
 ]==],
   overgrowth_nauvis = [==[
 -- Overgrowth soil, Nauvis side: the egg burner with a margin long enough for
--- the trip and the crafting, plus the count of fresh eggs for Gleba.
+-- the trip and the crafting, plus the count of fresh eggs for Gleba. It also
+-- burns the spoilage the spawners put out with their eggs, as soon as it comes.
 -- Wiring:
 --   Egg chest (a logistic chest the rocket silo takes from) -> red wire ->
 --     this combinator's input (straight to it, not through a pole).
 --   This combinator's output -> green wire -> the inserter (chest to heating tower):
---     Spoil priority "Spoiled first", Enable if E > 0.
+--     Spoil priority "Spoiled first", Set filters on (whitelist),
+--     Set stack size on (signal S), Enable if E > 0.
 --   This combinator's output -> red wire -> a radar in universe mode, on
---     Gleba's channel. Red, like the rest of the channel; the burner's E stays
---     off it, because on the channel E is the shuttle's eggs on board.
+--     Gleba's channel. Red, like the rest of the channel; the burner's signals
+--     stay off it, because on the channel E is the shuttle's eggs on board.
 
 -- At least the trip from Nauvis to Gleba (the platform combinator shows the
 -- last one), plus the time Gleba needs to craft a batch, plus some spare.
 const margin = 20min                   -- burn eggs that won't last the trip and the crafting
 
-let soon  = (spoiling(margin) by sig.base)[#biter-egg]       -- every quality, for the burner
+let due   = spoiling(margin) where sig.base == #biter-egg   -- every quality, for the burner
+let soon  = sum(due)
+let spoil = red_in where sig.base == #spoilage               -- from the spawners' bioflux
 let fresh = red_in[#biter-egg] - spoiling(margin)[#biter-egg]  -- normal quality: what Gleba orders
 
-out green #E = 1 when soon > 0         -- the burner inserter
+-- The burner inserter's filter and hand, one kind at a time: due eggs first,
+-- then spoilage. Every egg in a due stack is due, so a hand of soon takes no fresh egg.
+out green due each 1 when soon > 0
+out green spoil each 1 when soon == 0
+out green #S = if soon > 0 then soon else sum(spoil)
+out green #E = 1 when soon > 0 or sum(spoil) > 0
 out red #N = fresh when soon == 0      -- to Gleba, once nothing old is left to burn
 
 show "Eggs" red_in[#biter-egg]
 show "Hatching soon" soon
-show "Burning" soon > 0
+show "Spoilage" sum(spoil)
 show "Fresh for Gleba" fresh
 ]==],
   overgrowth_burner = [==[

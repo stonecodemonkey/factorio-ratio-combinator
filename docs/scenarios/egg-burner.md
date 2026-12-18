@@ -53,6 +53,79 @@ show "Burning" soon > 0
 - **Use them instead:** point the inserter at a biochamber or a chest that feeds one, instead of a heating tower, and the eggs that are about to hatch are used first.
 - **Several chests:** wire each egg chest to the combinator's input. `spoiling` adds them all up. Give each chest its own inserter and tower, or one combinator per chest.
 
+## Spoilage too
+
+Captive biter spawners run on bioflux, and bioflux spoils. The inserter that takes the eggs out of a spawner takes its spoilage too, so the egg chest collects both. The same burner can burn the spoilage, the moment it arrives: heating towers burn spoilage like any other fuel.
+
+![Three captive biter spawners fed bioflux from requester chests, their eggs on a belt into a buffer chest, a burner inserter from the chest onto a belt that feeds three heating towers, and the Ratio combinator showing "Eggs: 443", "Hatching soon: 0", "Spoilage: 0" and "Hand: 0". A billboard beside it shows the eggs per second: Live 1.43, Last full minute 1.50, Spawners' worth 2.85, Total 2505](images/egg-burner-spawners.png)
+
+This version sets the burner inserter's filter and its hand size by circuit, as well as switching it on:
+
+```ratio
+-- Egg burner with spoilage: burns eggs before they hatch, and sends spoilage
+-- to the burner as soon as no eggs are due. An inserter set to take the most
+-- spoiled items first moves them to the heating tower; this script sets its
+-- filter and its hand size, so each swing takes as many as are due and never
+-- a fresh egg.
+-- Red input: the egg chest, wired straight to this combinator.
+-- Red output: the burner inserter (chest -> heating tower): spoil priority
+--   "Spoiled first", Set filters on (whitelist), Set stack size on (signal S),
+--   Enable/disable with condition E > 0.
+
+const margin = 2min                     -- burn eggs that hatch within this
+
+input chest = red_in
+
+let soon  = spoiling(margin)[#biter-egg]
+let spoil = chest[#spoilage]
+let eggs_due = soon > 0                 -- eggs first; spoilage waits for them
+
+-- One kind at a time, so the hand can't fill up with fresh eggs:
+-- a stack's eggs share one timer, so every egg counted in soon is due.
+out red #biter-egg = 1 when eggs_due
+out red #spoilage = 1 when not eggs_due and spoil > 0
+out red #S = if eggs_due then soon else spoil   -- hand size: all that is due
+out red #E = 1 when eggs_due or spoil > 0
+
+show "Eggs" chest[#biter-egg]
+show "Hatching soon" soon
+show "Spoilage" spoil
+show "Hand" if eggs_due then soon else spoil
+```
+
+- **On the inserter,** tick **Set filters** (whitelist) and **Set stack size** (signal S) in its circuit settings, beside **Enable/disable** on **E > 0** and spoil priority **Spoiled first**. The circuit replaces any filter or stack size set by hand.
+- **Spoilage goes at once.** Whenever no egg is due, the filter is spoilage and the hand takes all of it.
+- **One kind at a time.** While eggs are due, the filter is eggs only. With both filters set, Spoiled first would rank fresh eggs above spoilage, which has no timer, and a big hand could fill up with fresh eggs. Spoilage waits only the few swings it takes to burn a due stack.
+- **A hand of everything due.** Every egg in a stack shares one timer, so all the eggs `soon` counts are due, and Spoiled first takes them before any other. A bulk inserter's hand holds up to 16 with research, so a due stack of 100 burns in 7 swings instead of 100.
+- **Pentapod eggs** work the same way: use `#pentapod-egg`.
+
+**Counting the eggs.** The billboard in the picture counts what the spawners make. The inserter that fills the egg chest is set to **Read hand contents**, **Pulse**, and wired red to a Ratio billboard running:
+
+```ratio
+-- Biter eggs per second: counts the eggs an inserter puts into a chest.
+-- Red input: the inserter that fills the chest, set to Read hand contents, Pulse.
+
+input hand = red_in      -- one-tick pulses, one per inserter swing
+
+let eggs = (hand by sig.base)[#biter-egg]   -- any quality
+
+mem total = 0
+total += eggs
+
+let per_s = rate(total, 1min) in /s      -- averaged over the last minute
+
+every 1min:
+    let last = (total - prev(total)) / 60   -- per second
+
+show "[item=biter-egg] Eggs per second"
+show "Live" per_s
+show "Last full minute" last
+show "Spawners' worth" per_s / 0.5   -- a captive spawner makes 0.5 a second
+show "Total" total
+```
+
+It counts the inserter rather than the chest, because the burner and the robots take eggs out of the chest too. A captive spawner makes 0.5 eggs a second, so **Spawners' worth** below the number you built means some spawners are short of bioflux.
+
 ## A complete egg cell
 
 The build above protects a chest of eggs. The egg cell below is a whole egg farm in one blueprint: one biochamber making eggs, its burner, its nutrients and its spoilage, with nothing to wire between cells. Stamp out as many as you need. Each one makes **36 eggs a minute** with 4 speed module 3s; 17 of them make a flat 612 a minute, with no hatches.

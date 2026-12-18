@@ -222,10 +222,13 @@ local function build_nauvis(t)
   x, y = at(10.5, 5.5); local burner = inserter_toward(t, s, x, y, { at(10.5, 7.5) })
   local ok, err = pcall(function()
     burner.inserter_spoil_priority = "spoiled-first"
-    burner.inserter_stack_size_override = 1
+    burner.use_filters = true                    -- the script sets them: due eggs, then spoilage
+    burner.inserter_filter_mode = "whitelist"
     local cb = burner.get_or_create_control_behavior()
     cb.circuit_enable_disable = true
     cb.circuit_condition = { first_signal = sig("E"), comparator = ">", constant = 0 }
+    cb.circuit_set_filters = true
+    cb.circuit_set_stack_size = true             -- signal S: every egg that is due
   end)
   if not ok then note(t, "burner inserter: " .. tostring(err)) end
   x, y = at(13.5, 4); t.nauvis_combinator = place(t, s, entity.HOST, x, y, D.north)
