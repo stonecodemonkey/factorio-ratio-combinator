@@ -240,10 +240,45 @@ Every entity, its settings and its wires. Radars use 300 kW, so each needs power
 ## Changing it
 
 - **The margin.** Set Nauvis's `margin` to the flight from Nauvis to Gleba, plus the time Gleba needs to craft a batch, plus some spare. The platform combinator shows **Last trip from Nauvis** after each trip; use the slowest you've seen. One assembling machine 3 crafts a batch of 50 in about 7 minutes.
-- **How many spawners.** The margin caps how many fresh eggs Nauvis can hold: a captive spawner makes 30 eggs a minute and an egg lasts 30 minutes, so with a 20-minute margin each spawner keeps at most 10 minutes of eggs, about 300. A 500-egg order then needs two spawners. A slower platform means a bigger margin, and more spawners.
+- **How many spawners.** The margin caps how many fresh eggs Nauvis can hold: a captive spawner makes 30 eggs a minute and an egg lasts 30 minutes, so with a 20-minute margin each spawner keeps at most 10 minutes of eggs, about 300. A 500-egg order then needs two spawners. A slower platform means a bigger margin, and more spawners. The chart under [Eggs per second for a trip](#eggs-per-second-for-a-trip) gives the numbers.
 - **The batch.** `batch` is crafts per order; each craft takes 10 eggs. Change the requester chest's requests to match.
 - **Jellynut soil.** Use `#overgrowth-jellynut-soil`, `#artificial-jellynut-soil` and `#jellynut-seed` instead of the yumako names.
 - **Alarms anywhere.** Tick **Game alerts** on the Gleba combinator, and its three alarms reach you on any planet: a batch ready but Nauvis short of fresh eggs for 5 minutes, eggs not loaded after 10 minutes, and eggs not landed after 10 minutes. See [Remote alarms](remote-alarms.md).
+
+### Eggs per second for a trip
+
+The production a trip needs is **eggs per second = eggs per trip ÷ ((30 − margin) × 60)**, and it climbs fast past 20 minutes:
+
+![Minimum biter eggs per second against the freshness margin, for trips of 100, 250, 500 and 1000 eggs. At the guide's 20-minute margin they need 0.17, 0.42, 0.83 and 1.67 eggs a second; all four curves rise steeply past 20 minutes.](images/overgrowth-egg-rate.png)
+
+| Margin | 100 eggs a trip | 250 | 500 | 1000 |
+| --- | --- | --- | --- | --- |
+| 10 min | 1 spawner | 1 | 1 | 2 |
+| 15 min | 1 | 1 | 2 | 3 |
+| 20 min | 1 | 1 | 2 | 4 |
+| 25 min | 1 | 2 | 4 | 7 |
+
+Captive spawners, rounded up, at 0.5 eggs a second each. That is the least for having one trip's eggs fresh at once. If trips leave more often than every (30 − margin) minutes, production must also cover eggs per trip ÷ the time between trips, whichever is higher. Build one spare: new eggs that join an older stack share its timer, so a few fresh ones burn early.
+
+### Where an egg's 30 minutes go
+
+The margin has to cover everything after an egg leaves the Nauvis chest, not just the flight. Here it is for the guide's 20-minute margin, a 5-minute flight and one assembling machine 3:
+
+![One biter egg's 30 minutes as a timeline: up to 10 minutes waiting on Nauvis, then 30 s of robots, a 30 s rocket launch, a 5-minute flight, a 20 s cargo pod, 30 s of robots, 6.7 minutes crafting the batch, Gleba's 2-minute burner margin, and 4.5 minutes spare.](images/overgrowth-egg-timeline.png)
+
+| Stage | Time | Where the figure comes from |
+| --- | --- | --- |
+| Waiting on Nauvis | up to 10 min | 30 − margin; the burner takes any egg older than that |
+| Robots to the silo | about 30 s | assumed; depends on distance |
+| Rocket launch | about 30 s | estimate: the silo's doors, rise and engines take 17 s, then the climb to the platform |
+| Flight to Gleba | 5 min | your platform; the shuttle combinator's **Last trip** shows it |
+| Cargo pod to the pad | about 20 s | measured |
+| Robots to the requester | about 30 s | assumed; depends on distance |
+| Crafting the batch | 6.7 min | 50 crafts × 10 s ÷ 1.25: the batch's last eggs wait for every craft before theirs |
+| Gleba's burner margin | 2 min | Gleba's egg burner takes eggs with less than that left |
+| Spare | 4.5 min | what is left for a slower trip or a busy robot network |
+
+Crafting takes more of the margin than the flight. Two assemblers cut it to 3.3 minutes and four to 1.7, which is the cheapest way to make room for a slower platform, or to lower the margin and need fewer spawners.
 
 ## Things to know
 
