@@ -207,7 +207,7 @@ end)
 -- GUI, blueprints and paste
 ------------------------------------------------------------------------
 script.on_event(defines.events.on_gui_opened, function(e)
-  if e.entity and e.entity.valid and e.entity.name == wagon_reader.NAME then
+  if wagon_reader.is_reader(e.entity) then   -- its ghost too: never the constant combinator's window
     wagon_reader.on_opened(game.get_player(e.player_index), e.entity)
     return
   end

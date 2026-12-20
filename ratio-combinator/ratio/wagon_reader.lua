@@ -55,13 +55,27 @@ function M.forget(unit)
   storage.wagon_readers[unit] = nil
 end
 
+-- The plate is a constant combinator underneath but sends nothing. Signals set
+-- in a ghost's vanilla window (before that window was replaced for ghosts too)
+-- travel into the built plate and its blueprints, so drop them on every build.
+local function clear_signals(ent)
+  local cb = ent.get_control_behavior()
+  if not cb then return end
+  for i = cb.sections_count, 1, -1 do
+    cb.remove_section(i)
+  end
+end
+
 -- Built by a player, a robot or a script: keep it on a straight track, or take
 -- it back. A ghost off the track is removed.
 function M.on_built(e)
   local ent = e.entity
   local ghost = ent.name == "entity-ghost"
   if on_track(ent) then
-    if not ghost then M.register(ent) end
+    if not ghost then
+      clear_signals(ent)
+      M.register(ent)
+    end
     return
   end
   local surface, pos, force = ent.surface, ent.position, ent.force
