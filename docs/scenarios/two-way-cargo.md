@@ -54,7 +54,7 @@ const send = {#holmium-plate: 100, #superconductor: 20}   -- what the wagon leav
 
 Build the same thing at both stations.
 
-1. **Wagon reader:** place it on the straight track where the wagon stops: under its middle, on the track's centre line. It only goes on a straight rail; anywhere else it is picked back up. It's made from 5 steel plates and 2 advanced circuits, and unlocked with the Ratio combinator.
+1. **Wagon reader:** place it on the straight track where the wagon stops: under its middle, on the track's centre line. It only goes on a straight rail; anywhere else it is picked back up. It's made from 5 steel plates and 2 advanced circuits, and unlocked with the Ratio combinator. The [wagon reader guide](../wagon-reader.md) has more on placing and wiring it.
 
    ![The wagon reader, a round cap with a yellow ring, on the track between the rails, wired to the combinator; its window says "No wagon standing here."](images/two-way-cargo-cap.png)
 

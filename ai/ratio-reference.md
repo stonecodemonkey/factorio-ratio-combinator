@@ -355,7 +355,7 @@ Records and their fields:
 | `logistics` | `.exists`, `.contents`, `.robots`, `.idle_robots` |
 | `trains`, `trains("Group")` | `.count .moving .at_signal .no_path .full .no_schedule .manual .stuck` (Numbers), `.longest_stuck` (Duration), `.arrivals` (Rate) |
 | `silo` | `.exists`, `.ready` (a silo wired straight to the input) |
-| `wagon` | `.exists .fluid .at_station` (Booleans), `.contents` (bundle: items by quality, or the fluid), `.free .size .place .cars` (Numbers). The cargo or fluid wagon standing still over the **wagon reader** (a Ratio-mod building on the track) wired straight to the input; one reader per combinator |
+| `wagon` | `.exists .fluid .at_station` (Booleans), `.contents` (bundle: items by quality, or the fluid), `.free .size .place .cars` (Numbers). The cargo or fluid wagon standing still over the **wagon reader** (a Ratio-mod building on the track) wired straight to the input, never through a pole (to reach further, a combinator wired to the reader forwards its fields with `out`); one reader per combinator |
 | `platform` | `.exists .at .destination .moving .progress .speed` (`.speed in /s` is km/s) |
 | `daylight` | this surface's day and night: `.darkness` (0 day to 0.85 night), `.night` (Boolean, every lamp on), `.solar` (a solar panel's output now as a share of a Nauvis panel at noon: 4 on Vulcanus, 0 at night; follow power with this, not darkness), `.until_dusk .until_dawn .day_length` (Durations; 0 when they don't apply). A platform is always day, `.solar` 3 over Nauvis |
 | `here` | this surface's location signal, such as `#location:fulgora` |

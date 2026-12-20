@@ -33,6 +33,7 @@ EDGE = r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe"
 PARTS = [
     ("Learning Ratio", [("tutorial.md", 2)]),
     ("Billboards", [("billboards.md", 2)]),
+    ("The wagon reader", [("wagon-reader.md", 2)]),
     ("Scenarios", "scenarios"),          # read from docs/scenarios/README.md
     ("The language", [("manual.md", 2)]),
     ("Coming from fCPU", [("fcpu-users.md", 2)]),

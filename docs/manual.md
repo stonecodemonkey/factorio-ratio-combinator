@@ -1199,7 +1199,7 @@ If your program already has its own name `trains`, it keeps working: your name w
 
 ### Wagons
 
-A **wagon reader** is a small cap that lies on a straight track, under where a wagon stops. Wire it directly to the combinator's input, in either colour, and `wagon` reads the cargo or fluid wagon standing still over it. The train stop can only report the whole train; the wagon reader gives you one wagon. It's made from 5 steel plates and 2 advanced circuits and unlocked with the Ratio combinator. Opening it shows the wagon it sees.
+A **wagon reader** is a small cap that lies on a straight track, under where a wagon stops. Wire it directly to the combinator's input, in either colour and not through a pole, and `wagon` reads the cargo or fluid wagon standing still over it. The train stop can only report the whole train; the wagon reader gives you one wagon. It's made from 5 steel plates and 2 advanced circuits and unlocked with the Ratio combinator. Opening it shows the wagon it sees.
 
 | Field | Gives |
 | --- | --- |
@@ -1226,6 +1226,8 @@ show "How many" sum(wrong)
 ```
 
 A combinator reads one wagon reader. Wired to two, it reads neither and warns "More than one wagon reader is wired". For several wagons, give each wagon its own reader and combinator. The [two-way cargo](scenarios/two-way-cargo.md) guide loads and unloads one wagon to exact amounts this way.
+
+The [wagon reader guide](wagon-reader.md) covers placing and wiring it, a forwarder that sends what it reads through poles or to vanilla circuits, and what to check when it shows nothing.
 
 If your program already has its own name `wagon`, it keeps working: your name wins, and the built-in isn't available in that program.
 

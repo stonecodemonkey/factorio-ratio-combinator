@@ -74,7 +74,7 @@ The combinator shows which item it is loading, how many are still needed, how ma
 **Read train contents** counts both wagons, so anything that strays into wagon 2 counts toward wagon 1's load, and the combinator can't tell what wagon 1 itself holds. A **wagon reader** fixes that: a small cap that lies on the track under where wagon 1 stops and tells the combinator what that one wagon holds. It's made from 5 steel plates and 2 advanced circuits and unlocked with the Ratio combinator.
 
 1. Place the wagon reader on the track's centre line, under the middle of wagon 1.
-2. Wire it to the combinator's input. The red wire from the train stop can carry it too: the reader sends no signals.
+2. Wire it straight to the combinator's input, not through a pole. The red wire from the train stop can carry it too: the reader sends no signals. If the combinator stands too far away, see the [forwarder](../wagon-reader.md#4-reaching-further-a-forwarder).
 3. Use this script. The changes are `cargo`, which reads wagon 1 alone, and the surplus, which now also counts anything in wagon 1 that isn't one of the three items:
 
 ```ratio
