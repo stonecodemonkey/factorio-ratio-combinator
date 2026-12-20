@@ -1637,6 +1637,7 @@ None. Possible later work: the per-run overhead of non-pure programs, and writin
 | Tooling | **In design:** Ratio for VS Code, an extension with highlighting, the game's own error checks, hover help and the game's icons ([vscode-spec.md](vscode-spec.md)) | The user's request, Dec 9, 2026 |
 | 1.3 | **Built:** `show` templates: values inside the label, signals drawn as icons (section 15) | The user's request, Dec 13, 2026: a billboard's top 10 with icons |
 | Declined (Dec 1, 2026) | Making `alert` and `warn` raise game alerts | Would change what released scripts do. Game alerts come from programmable speakers on a wire; see the logistics stock alarms guide |
+| Parked (Dec 20, 2026) | A `platforms` built-in: every platform of the force, and one by name, with an ETA learned from each platform's trips. Built, tested and checked in game on branch `platforms-builtin` (its spec is section 20 there) | The user's call: that much fleet information suits a mod with a dedicated view, not a combinator |
 | In design (Dec 15, 2026) | A **Raise game alerts** checkbox, off by default, so released scripts don't change (section 16) | The user's request: a remote planet's alarms without a speaker per message |
 
 ## 14. The Ratio billboard

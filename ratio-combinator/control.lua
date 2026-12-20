@@ -143,6 +143,9 @@ script.on_event(defines.events.on_train_created, function(e)
   safe_call(trains.on_created, e)
   if devtools and devtools.on_train_created then devtools.on_train_created(e) end
 end)
+script.on_event(defines.events.on_space_platform_changed_state, function(e)
+  if devtools and devtools.on_platform_state then devtools.on_platform_state(e) end
+end)
 
 ------------------------------------------------------------------------
 -- Running programs

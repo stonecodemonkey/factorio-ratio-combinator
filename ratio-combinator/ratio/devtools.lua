@@ -29,6 +29,7 @@ local probe_wirereads = require("ratio/probe_wirereads")
 local probe_eggburn = require("ratio/probe_eggburn")
 local probe_splitter = require("ratio/probe_splitter")
 local probe_wagon = require("ratio/probe_wagon")
+local probe_platforms = require("ratio/probe_platforms")
 local undo = require("ratio/undo")
 
 -- The undo module reports to the board probe's log while a board probe is on.
@@ -88,6 +89,14 @@ function M.after_tick(timing, total, writes, over, skipped)
   if storage.eggburn_probe then safe_call(probe_eggburn.tick) end
   if storage.splitter_probe then safe_call(probe_splitter.tick) end
   if storage.wagon_probe then safe_call(probe_wagon.tick) end
+  if storage.platform_watch then
+    local ok, err = safe_call(probe_platforms.tick)
+    if not ok then
+      storage.platform_watch = nil
+      log("[ratio] Platform watch failed: " .. tostring(err))
+      game.print("[Ratio] Platform watch failed and stopped: " .. tostring(err))
+    end
+  end
   if storage.gleba_watch then
     local ok, err = safe_call(probe_gleba.tick)
     if not ok then
@@ -125,6 +134,11 @@ function M.on_gui_opened(e)
   if storage.board_probe then safe_call(probe_board.on_opened, e) end
 end
 
+-- Space platform state changes, for /ratio-probe platforms.
+function M.on_platform_state(e)
+  if storage.platform_watch then safe_call(probe_platforms.on_state, e) end
+end
+
 function M.on_train_state(e)
   if storage.train_probe then safe_call(probe_trains.on_state, e) end
   if storage.railnet then safe_call(railnet.count_event, e) end
@@ -141,7 +155,7 @@ local ensure_kit
 local NO_KIT = { [""] = true, logistics = true, gleba = true, export = true, library = true, scripts = true, clear = true, shots = true, report = true }
 local function wants_kit(param)
   param = param or ""
-  if NO_KIT[param] or param:match("^gleba") or param:match("^cost") then return false end
+  if NO_KIT[param] or param:match("^gleba") or param:match("^cost") or param:match("^platforms") then return false end
   local last = param:match("(%S+)$")
   return not (last == "clear" or last == "report")
 end
@@ -152,7 +166,7 @@ commands.add_command("ratio-selftest", "Builds a test rig to your right and meas
   selftest.start(player, cmd.parameter == "keep")
 end)
 
-commands.add_command("ratio-probe", "Writes the game data Ratio reads (quality rolls, machines, recipes, statistics) to script-output/ratio-probe.txt. Stand in a logistic network for the full report. /ratio-probe space builds a platform and a silo and tests the hub, the silo and platform travel (script-output/ratio-probe-space.txt). /ratio-probe logistics checks and times logistics.contents reads on this surface, read-only (script-output/ratio-probe-logistics.txt). /ratio-probe gleba reads Gleba's production and kill statistics and its Ratio combinators, read-only (script-output/ratio-probe-gleba.txt and .csv); /ratio-probe gleba watch [minutes] logs every new premature wriggler on Gleba and whether eggs were beside it, plus eggs made and losses each minute, read-only (script-output/ratio-probe-gleba-watch.txt); /ratio-probe gleba stop ends it. /ratio-probe cost [seconds] times every Ratio combinator, read-only (script-output/ratio-probe-cost.txt). /ratio-probe library compiles every library script against the game's prototypes (script-output/ratio-probe-library.txt). /ratio-probe trains builds test tracks and records train states and events (script-output/ratio-probe-trains.txt); /ratio-probe trains clear removes them. /ratio-probe scenarios answers the open questions of the planned scenario guides on its own surfaces (script-output/ratio-probe-scenarios.txt); /ratio-probe scenarios clear removes it. /ratio-probe board builds Ratio billboards and checks their prototypes, wires, editor and blueprints (script-output/ratio-probe-board.txt); /ratio-probe board clear removes them; /ratio-probe board b1 researches Ratio, gives the kit and builds the B1 check scene (TEST SAVES); /ratio-probe board report lists every board the mod knows. /ratio-probe gamealerts raises custom alerts on Nauvis and moves you to a platform and Fulgora to see whether they follow, one step per /ratio-probe gamealerts next (script-output/ratio-probe-gamealerts.txt; TEST SAVES); /ratio-probe gamealerts clear removes it. /ratio-probe spoil puts pentapod eggs set to spoil in 10 s into three chests and logs how they hatch and merge (script-output/ratio-probe-spoil.txt; TEST SAVES); /ratio-probe spoil clear removes the chests. /ratio-probe eggburn moves you to Gleba if needed (TEST SAVES), builds three chest-inserter-heating tower lanes and logs which eggs the inserters take and when the towers stop (script-output/ratio-probe-eggburn.txt; TEST SAVES); /ratio-probe eggburn clear removes it. /ratio-probe splitter builds twelve splitters with script-fed belts and logs where items go under each circuit setting (script-output/ratio-probe-splitter.txt; TEST SAVES); /ratio-probe splitter clear removes them. /ratio-probe wagon builds a station and a train of four wagons and logs where wagons stop, what a search at each point of the track finds, and each wagon's reads and their cost (script-output/ratio-probe-wagon.txt; TEST SAVES); /ratio-probe wagon clear removes it. /ratio-probe daylight builds a solar panel and an accumulator on each planet and on a platform, sweeps daytime and logs darkness and solar output (script-output/ratio-probe-daylight.txt; TEST SAVES); /ratio-probe daylight clear removes them. /ratio-probe overgrowth builds universe-mode radars on Gleba, Nauvis and a platform over Gleba, a landing pad with wire-set requests and a platform schedule interrupt on a radar signal, and logs what crosses and when (script-output/ratio-probe-overgrowth.txt; TEST SAVES); /ratio-probe overgrowth clear removes it. /ratio-probe wagonbp blueprints a track with a wagon reader wired to a Ratio combinator and pastes it onto empty ground, onto existing track and rotated, then builds the ghosts in both orders and logs which readers survive (script-output/ratio-probe-wagonbp.txt; TEST SAVES); /ratio-probe wagonbp clear removes it. /ratio-probe wirereads builds a wall with a gate and a stocked lab, both set to read, and logs signal G and signal L for 40 s while it opens the gate and starts research (script-output/ratio-probe-wirereads.txt; TEST SAVES); /ratio-probe wirereads clear removes it. /ratio-probe scripts writes the source of every Ratio combinator and billboard, grouped, read-only (script-output/ratio-probe-scripts.txt). /ratio-probe export writes the prototype data the VS Code extension needs (script-output/ratio-vscode-data.json).", function(cmd)
+commands.add_command("ratio-probe", "Writes the game data Ratio reads (quality rolls, machines, recipes, statistics) to script-output/ratio-probe.txt. Stand in a logistic network for the full report. /ratio-probe space builds a platform and a silo and tests the hub, the silo and platform travel (script-output/ratio-probe-space.txt). /ratio-probe logistics checks and times logistics.contents reads on this surface, read-only (script-output/ratio-probe-logistics.txt). /ratio-probe gleba reads Gleba's production and kill statistics and its Ratio combinators, read-only (script-output/ratio-probe-gleba.txt and .csv); /ratio-probe gleba watch [minutes] logs every new premature wriggler on Gleba and whether eggs were beside it, plus eggs made and losses each minute, read-only (script-output/ratio-probe-gleba-watch.txt); /ratio-probe gleba stop ends it. /ratio-probe cost [seconds] times every Ratio combinator, read-only (script-output/ratio-probe-cost.txt). /ratio-probe platforms [minutes] watches every platform of your force (default 30 min): states and their events, renames, each trip's ETA predictions against the real arrival, and the cost of reading the fleet, read-only (script-output/ratio-probe-platforms.txt); /ratio-probe platforms stop ends it. /ratio-probe library compiles every library script against the game's prototypes (script-output/ratio-probe-library.txt). /ratio-probe trains builds test tracks and records train states and events (script-output/ratio-probe-trains.txt); /ratio-probe trains clear removes them. /ratio-probe scenarios answers the open questions of the planned scenario guides on its own surfaces (script-output/ratio-probe-scenarios.txt); /ratio-probe scenarios clear removes it. /ratio-probe board builds Ratio billboards and checks their prototypes, wires, editor and blueprints (script-output/ratio-probe-board.txt); /ratio-probe board clear removes them; /ratio-probe board b1 researches Ratio, gives the kit and builds the B1 check scene (TEST SAVES); /ratio-probe board report lists every board the mod knows. /ratio-probe gamealerts raises custom alerts on Nauvis and moves you to a platform and Fulgora to see whether they follow, one step per /ratio-probe gamealerts next (script-output/ratio-probe-gamealerts.txt; TEST SAVES); /ratio-probe gamealerts clear removes it. /ratio-probe spoil puts pentapod eggs set to spoil in 10 s into three chests and logs how they hatch and merge (script-output/ratio-probe-spoil.txt; TEST SAVES); /ratio-probe spoil clear removes the chests. /ratio-probe eggburn moves you to Gleba if needed (TEST SAVES), builds three chest-inserter-heating tower lanes and logs which eggs the inserters take and when the towers stop (script-output/ratio-probe-eggburn.txt; TEST SAVES); /ratio-probe eggburn clear removes it. /ratio-probe splitter builds twelve splitters with script-fed belts and logs where items go under each circuit setting (script-output/ratio-probe-splitter.txt; TEST SAVES); /ratio-probe splitter clear removes them. /ratio-probe wagon builds a station and a train of four wagons and logs where wagons stop, what a search at each point of the track finds, and each wagon's reads and their cost (script-output/ratio-probe-wagon.txt; TEST SAVES); /ratio-probe wagon clear removes it. /ratio-probe daylight builds a solar panel and an accumulator on each planet and on a platform, sweeps daytime and logs darkness and solar output (script-output/ratio-probe-daylight.txt; TEST SAVES); /ratio-probe daylight clear removes them. /ratio-probe overgrowth builds universe-mode radars on Gleba, Nauvis and a platform over Gleba, a landing pad with wire-set requests and a platform schedule interrupt on a radar signal, and logs what crosses and when (script-output/ratio-probe-overgrowth.txt; TEST SAVES); /ratio-probe overgrowth clear removes it. /ratio-probe wagonbp blueprints a track with a wagon reader wired to a Ratio combinator and pastes it onto empty ground, onto existing track and rotated, then builds the ghosts in both orders and logs which readers survive (script-output/ratio-probe-wagonbp.txt; TEST SAVES); /ratio-probe wagonbp clear removes it. /ratio-probe wirereads builds a wall with a gate and a stocked lab, both set to read, and logs signal G and signal L for 40 s while it opens the gate and starts research (script-output/ratio-probe-wirereads.txt; TEST SAVES); /ratio-probe wirereads clear removes it. /ratio-probe scripts writes the source of every Ratio combinator and billboard, grouped, read-only (script-output/ratio-probe-scripts.txt). /ratio-probe export writes the prototype data the VS Code extension needs (script-output/ratio-vscode-data.json).", function(cmd)
   local player = cmd.player_index and game.get_player(cmd.player_index)
   if not player then return end
   if wants_kit(cmd.parameter) then ensure_kit(player) end
@@ -245,6 +259,17 @@ commands.add_command("ratio-probe", "Writes the game data Ratio reads (quality r
   if watch then
     local ok, err = safe_call(probe_gleba.watch_start, player, tonumber(watch) or 60)
     if not ok then player.print("[Ratio] Gleba watch failed: " .. tostring(err)) end
+    return
+  end
+  local pw = cmd.parameter and cmd.parameter:match("^platforms%s*(%d*)$")
+  if pw then
+    local ok, err = safe_call(probe_platforms.start, player, tonumber(pw) or 30)
+    if not ok then player.print("[Ratio] Platform watch failed: " .. tostring(err)) end
+    return
+  end
+  if cmd.parameter == "platforms stop" then
+    local ok, err = safe_call(probe_platforms.stop, player)
+    if not ok then player.print("[Ratio] Platform watch stop failed: " .. tostring(err)) end
     return
   end
   local cost_s = cmd.parameter and cmd.parameter:match("^cost%s*(%d*)$")
