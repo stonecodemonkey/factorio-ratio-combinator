@@ -107,24 +107,25 @@ input fwd  = green_in   -- from the forwarder
 let flux     = (hand by sig.base)[#bioflux]   -- any quality
 let present  = fwd[#signal-H] > 0
 let in_wagon = (fwd by sig.base)[#bioflux]
+let gone     = since(present) > 1s     -- a second after a train left
 
 mem total    = 0
+mem start    = 0      -- the total when this train arrived
 mem brought  = 0      -- in the wagon when the last train arrived
-mem left     = 0      -- still in it when the last train left
-mem unloaded = 0      -- taken from the last train
+mem unloaded = 0      -- taken from the last train, by the inserter count
 mem stay     = 0s     -- how long the last train stood
 mem cycle    = 0s     -- one departure to the next
 mem arrived  = 0s
 mem departed = 0s
 
 total    += flux
+start    := total - flux when rose(present)       -- before its first swing
 brought  := in_wagon when rose(present)
 arrived  := now when rose(present)
-left     := prev(in_wagon) when fell(present)          -- a moving wagon sends nothing
-unloaded := brought - prev(in_wagon) when fell(present)
 stay     := now - arrived when fell(present)
-cycle    := now - departed when fell(present) and departed > 0s
-departed := now when fell(present)
+unloaded := total - start when rose(gone)
+cycle    := now - departed when rose(gone) and departed > 0s
+departed := now when rose(gone)
 
 show "[item=bioflux] Bioflux unloaded, per min"
 show "Last hour" rate(total, 1h) in /min
@@ -136,11 +137,10 @@ show "Last train brought" brought
 show "Last train unloaded in, s" stay in s
 show "Between trains, min" cycle in min
 show "Total" total
-warn "Last train left with bioflux still in it" when left > 0
 ```
 
 - **Why the inserter, not the chest:** bots empty the chest while it fills, so its contents say nothing about the flow. Every swing's pulse is counted once.
-- **`prev(in_wagon)`** on departure: the tick the train moves, the wagon is no longer read, so the value from the tick before is the one that counts.
+- **What came off is counted by the inserter, not the wagon.** With a wait condition such as *Bioflux = 0*, the inserter takes its last hand in the same tick the train leaves, so the wagon is never seen empty at the station: its last reading there is that final hand. The inserter's count misses nothing, and it is taken a second after the train leaves (`gone`), once the last swing's pulse is in.
 - The rows about the last train fill once a train has arrived and left after you press **Apply**.
 
 ## 6. When it shows nothing
