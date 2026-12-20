@@ -14,6 +14,11 @@ Fixes already made in the code, waiting for the next release. When a release is 
 
 ## Guides
 
+- **Ratio for fCPU users (agreed Dec 20, 2026; not started).** An easier path for players invested in fCPU (https://gitlab.com/konstg/fcpu). An automatic fCPU-to-Ratio converter was researched and dropped (the user's decision, Dec 20, 2026): of 9 real programs from public repos (MS07112/fCPU-Scripts, Geoffery10/fCPU, cid0rz/CTS-Cidorz-Train-System, singularcitrus/factorio-fcpu), only 1 (a time-since-incident counter) would translate into readable Ratio; the rest are sequences over time (timed pulses, variable sleeps) or a wire protocol that sends one value per tick and reads by position (`red1`), which only a program-counter emulation could copy, unreadably. None uses fCPU's SIMD instructions. fCPU runs one instruction per tick with registers, jumps and a stack; Ratio runs the whole program every tick on one snapshot.
+  - The guide: a table of fCPU idioms and their Ratio forms (`slp` loops -> `every` or `pulse`; `btr` waits -> `when` or `rose`; register counters -> `mem`; timed pulse sequences -> `latch` and `held`; values sent one per tick -> one bundle in one tick), then worked conversions, such as the reactor control and the train system's request handshake (only MS07112 and cid0rz are MIT; describe the unlicensed programs rather than copy them).
+  - Plus a section in `ai/rules.md` on translating an fCPU program: work out what it is for, then write it the Ratio way, never step by step.
+  - The remote interface for konstg is separate and on hold (branch `remote-interface`).
+
 - **Belt balancing with Ratio (after game alerts; agreed Dec 15, 2026).** Balancers get complex because fixed 1:1 splitters reach evenness only by mixing again and again. A Ratio combinator can steer a splitter's input priority, output priority and filter through its circuit conditions (API 2.1.27), so a plain splitter row plus a script can do the evening out. Ratio steers items; it can't move them, so designs that need more connections than a plain row stay vanilla.
 
   | Guide | What it replaces | The Ratio build | Include |
