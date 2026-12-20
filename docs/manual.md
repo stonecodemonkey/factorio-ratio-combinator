@@ -1,6 +1,6 @@
 # Ratio language manual
 
-This manual teaches the Ratio language by example, one construct at a time. It is for players who have used vanilla combinators and want to write their own programs. The [README](../README.md) covers installing the mod and using the editor. The [specification](ratio-spec.md) holds the full grammar and the design reasoning.
+This manual teaches the Ratio language by example, one construct at a time. It is for players who have used vanilla combinators and want to write their own programs. The [README](../README.md) covers installing the mod and using the editor. The [specification](ratio-spec.md) holds the full grammar and the design reasoning. If you know fCPU, [Ratio for fCPU users](fcpu-users.md) maps its idioms onto Ratio.
 
 Every example here compiles. You can paste any of them into a Ratio combinator's editor and press **Apply**.
 

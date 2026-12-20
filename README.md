@@ -37,7 +37,7 @@ A Ratio combinator has the same footprint, the same connectors and exactly the s
 2. Craft one from an arithmetic combinator, a decider combinator and 5 advanced circuits.
 3. Place it and wire it like any combinator: inputs on one end, outputs on the other.
 4. Open it. The editor replaces the usual combinator window.
-5. Pick a script from **Load script…**, check the wiring notes at the top, and press **Apply**. Or write your own: new to scripting? Start with the [tutorial](docs/tutorial.md). Otherwise, see the [language manual](docs/manual.md).
+5. Pick a script from **Load script…**, check the wiring notes at the top, and press **Apply**. Or write your own: new to scripting? Start with the [tutorial](docs/tutorial.md). Otherwise, see the [language manual](docs/manual.md). Coming from fCPU? [Ratio for fCPU users](docs/fcpu-users.md) maps what you know onto Ratio.
 
 The side panel shows the live value of every `let`, `mem` and `show` line while the program runs. **Reference** switches it to a list of every built-in function, with examples. In alt-mode, the first four `show` lines appear above the combinator.
 

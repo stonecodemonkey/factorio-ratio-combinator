@@ -35,6 +35,7 @@ PARTS = [
     ("Billboards", [("billboards.md", 2)]),
     ("Scenarios", "scenarios"),          # read from docs/scenarios/README.md
     ("The language", [("manual.md", 2)]),
+    ("Coming from fCPU", [("fcpu-users.md", 2)]),
     ("Writing Ratio in VS Code", [("vscode-tutorial.md", 2)]),
     ("Appendices", [
         ("appendix-a-signal-names.md", 1), ("appendix-b-wire-signals.md", 1),
